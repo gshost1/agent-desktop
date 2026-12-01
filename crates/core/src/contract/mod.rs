@@ -38,7 +38,7 @@ pub(crate) mod window_model;
 pub(crate) mod window_summary;
 
 /// Bumped with every change to spec/engine-contract-2.0.md that changes these types.
-pub const CONTRACT_VERSION: u32 = 17;
+pub const CONTRACT_VERSION: u32 = 18;
 
 #[cfg(test)]
 #[path = "mod_tests.rs"]
