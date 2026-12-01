@@ -6,9 +6,7 @@ pub(super) fn configured() -> Result<PathBuf, EngineError> {
     std::env::var_os("DESKREF_HOME")
         .map(PathBuf::from)
         .or_else(|| crate::refs::home_dir().map(|home| home.join(".deskref")))
-        .ok_or_else(|| {
-            AdapterError::internal("No home directory; set DESKREF_HOME to a storage root").into()
-        })
+        .ok_or_else(|| AdapterError::internal("no home directory; set DESKREF_HOME").into())
 }
 
 pub(super) fn legacy_directory(root: &Path) -> PathBuf {

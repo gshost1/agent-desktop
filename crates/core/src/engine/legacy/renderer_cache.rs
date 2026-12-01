@@ -14,10 +14,15 @@ pub(super) enum RendererCache {
 }
 
 impl RendererCache {
-    pub(super) fn probe(&mut self, adapter: &dyn PlatformAdapter, pid: ProcessId) -> bool {
+    pub(super) fn probe(
+        &mut self,
+        adapter: &dyn PlatformAdapter,
+        pid: ProcessId,
+        deadline: Deadline,
+    ) -> bool {
         if matches!(self, Self::Unchecked) {
             *self = Self::Checked {
-                kind: adapter.renderer_kind(pid),
+                kind: adapter.renderer_kind(pid, deadline).ok().flatten(),
                 activated: false,
             };
             return true;

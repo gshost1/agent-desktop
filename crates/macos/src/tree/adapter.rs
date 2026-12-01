@@ -42,9 +42,13 @@ impl ObservationOps for MacOSAdapter {
     fn renderer_kind(
         &self,
         pid: agent_desktop_core::ProcessId,
-    ) -> Option<agent_desktop_core::RendererKind> {
-        let pid = i32::try_from(pid.get()).ok().filter(|pid| *pid > 0)?;
-        crate::system::renderer_kind::detect_chromium(pid)
+        deadline: Deadline,
+    ) -> Result<Option<agent_desktop_core::RendererKind>, AdapterError> {
+        deadline.ensure_remaining()?;
+        let Some(pid) = i32::try_from(pid.get()).ok().filter(|pid| *pid > 0) else {
+            return Ok(None);
+        };
+        Ok(crate::system::renderer_kind::detect_chromium(pid))
     }
 
     fn process_started_ms(

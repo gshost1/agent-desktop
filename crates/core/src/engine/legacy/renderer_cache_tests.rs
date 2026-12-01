@@ -2,7 +2,7 @@ use crate::adapter::minimal_accessibility_node as node;
 use crate::engine::legacy::{
     fake_adapter::FakeAdapter, legacy_engine::LegacyEngine, legacy_home::LegacyHome,
 };
-use crate::{Deadline, Engine, RendererKind};
+use crate::{AdapterError, Deadline, Engine, RendererKind};
 
 #[test]
 fn chromium_is_activated_once_and_all_reads_ask_for_renderer_accessibility() {
@@ -66,4 +66,39 @@ fn unknown_renderer_is_cached_without_forcing_and_rechecked_after_pid_reuse() {
     assert_eq!(seams.effects.renderer.probes, 1);
     assert_eq!(seams.effects.renderer.observation_flags, [false, true]);
     assert_eq!(seams.effects.renderer.activations.len(), 1);
+}
+
+#[test]
+fn renderer_probe_errors_leave_reads_usable_without_activation() {
+    for error in [
+        AdapterError::not_supported("renderer_kind"),
+        AdapterError::timeout("renderer probe failed"),
+    ] {
+        let _home = LegacyHome::new();
+        let engine = LegacyEngine::new(FakeAdapter::new());
+        let deadline = Deadline::standard().unwrap();
+        let app = engine.apps(&deadline).unwrap().remove(0);
+        {
+            let mut seams = engine.adapter.seams.lock().unwrap();
+            seams.effects.renderer.kind = Some(RendererKind::Chromium);
+            seams.effects.renderer.probe_error = Some(error);
+        }
+        let model = engine.model(&app, None, &deadline).unwrap();
+        assert!(!model.windows[0].body.items.is_empty());
+
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .renderer
+            .probe_error = None;
+        engine.model(&app, None, &deadline).unwrap();
+
+        let seams = engine.adapter.seams.lock().unwrap();
+        assert_eq!(seams.effects.renderer.probes, 1);
+        assert_eq!(seams.effects.renderer.observation_flags, [false; 2]);
+        assert!(seams.effects.renderer.activations.is_empty());
+    }
 }

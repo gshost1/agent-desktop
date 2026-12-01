@@ -60,11 +60,13 @@ impl ObservationOps for FakeAdapter {
         Ok(*self.started_ms.lock().unwrap())
     }
 
-    fn renderer_kind(&self, pid: ProcessId) -> Option<RendererKind> {
+    fn renderer_kind(
+        &self,
+        pid: ProcessId,
+        _deadline: Deadline,
+    ) -> Result<Option<RendererKind>, AdapterError> {
         assert_eq!(pid, app().pid);
-        let renderer = &mut self.seams.lock().unwrap().effects.renderer;
-        renderer.probes += 1;
-        renderer.kind
+        self.seams.lock().unwrap().effects.renderer.probe()
     }
 
     fn list_windows(

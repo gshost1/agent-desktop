@@ -90,7 +90,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         }
         deadline.ensure_remaining()?;
         let mut state = LegacyAppState::load(&file)?;
-        if state.renderer.probe(&self.adapter, live.info.pid) {
+        if state.renderer.probe(&self.adapter, live.info.pid, deadline) {
             live.verify(&self.adapter, deadline)?;
             state.save(&file)?;
         }
