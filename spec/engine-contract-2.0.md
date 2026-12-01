@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v18 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v18.1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
