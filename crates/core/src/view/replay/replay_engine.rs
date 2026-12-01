@@ -25,7 +25,9 @@ use crate::contract::wait_outcome::WaitOutcome;
 use crate::contract::window_summary::WindowSummary;
 
 /// Answers `Engine` calls from a recording, in order. A call that differs from the recorded one, or one past the
-/// end, fails with `INTERNAL` and does not advance, so a test sees exactly where the surface diverged.
+/// end, fails with `internal` and does not advance, so a test sees exactly where the surface diverged. A matching
+/// call whose recorded result does not fit its type, or could not be recorded, also fails but does advance: the
+/// call itself was the expected one.
 pub struct ReplayEngine {
     calls: Vec<RecordedCall>,
     next: Mutex<usize>,
@@ -76,6 +78,10 @@ impl ReplayEngine {
                 ))
             }),
             RecordedResult::Err { error } => Err(error.clone()),
+            RecordedResult::Unrecordable { reason } => Err(replay_failure(format!(
+                "call {position} ({}) returned a result that could not be recorded: {reason}",
+                call.method()
+            ))),
         }
     }
 }
@@ -225,4 +231,4 @@ impl Engine for ReplayEngine {
 
 #[cfg(test)]
 #[path = "replay_engine_tests.rs"]
-pub(crate) mod tests;
+mod tests;

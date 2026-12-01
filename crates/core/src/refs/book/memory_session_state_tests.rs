@@ -11,6 +11,7 @@ fn app(pid: i32) -> AppId {
         pid,
         bundle_id: None,
         name: format!("App {pid}"),
+        started_ms: 1_764_547_200_000,
     }
 }
 
@@ -62,4 +63,13 @@ fn a_sixth_note_evicts_the_oldest_and_a_long_note_is_refused() {
     assert_eq!(state.add_note(&"é".repeat(80)), Ok(5));
     state.clear_notes();
     assert!(state.notes().is_empty());
+}
+
+#[test]
+fn an_exhausted_counter_gives_no_number_and_refuses_the_commit() {
+    let mut state = MemorySessionState::new();
+    state.last_number = u64::MAX;
+    assert_eq!(state.number(&owner(1, 5)), RefNumber(0));
+    assert_eq!(state.owner(RefNumber(0)), None);
+    assert!(matches!(state.commit(), Err(SessionError::Storage { .. })));
 }

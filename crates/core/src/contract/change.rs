@@ -27,6 +27,7 @@ pub enum Change {
         id: NodeId,
         kind: BlockKind,
         label: Option<String>,
+        rows_below: Option<u32>,
     },
     WindowMeta {
         id: NodeId,
