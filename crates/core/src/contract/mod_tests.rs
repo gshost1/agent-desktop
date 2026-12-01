@@ -302,3 +302,18 @@ fn a_control_role_is_one_of_the_fixed_words() {
     let bad = json.to_string().replace("\"button\"", "\"AXButton\"");
     assert!(serde_json::from_str::<Control>(&bad).is_err());
 }
+
+#[test]
+fn legacy_codes_map_onto_the_shared_core_table() {
+    assert_eq!(
+        RefusalCode::from(&ErrorCode::ElementNotFound),
+        RefusalCode::LocateNotFound
+    );
+    assert_eq!(
+        RefusalCode::from(&ErrorCode::AmbiguousTarget),
+        RefusalCode::LocateAmbiguous
+    );
+    let json = serde_json::to_string(&RefusalCode::LocateNthOutOfRange).unwrap();
+    assert_eq!(json, r#""locate_nth_out_of_range""#);
+    assert!(serde_json::from_str::<RefusalCode>(r#""element_not_found""#).is_err());
+}
