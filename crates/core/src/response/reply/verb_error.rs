@@ -92,6 +92,18 @@ impl From<SessionError> for VerbError {
         match error {
             SessionError::NoteTooLong { .. } => Self::new("note_too_long", error.to_string()),
             SessionError::Storage { .. } => Self::refusal(RefusalCode::Internal, error.to_string()),
+            SessionError::Busy { .. } => {
+                let mut busy = Self::refusal(RefusalCode::Timeout, error.to_string());
+                busy.hint = Some(
+                    "another command of this session is still running; wait for it, or raise --timeout".into(),
+                );
+                busy
+            }
+            SessionError::InvalidId { .. } => Self::usage(error.to_string()),
         }
     }
 }
+
+#[cfg(test)]
+#[path = "verb_error_tests.rs"]
+mod tests;

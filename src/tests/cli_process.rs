@@ -12,6 +12,7 @@ fn fresh_home() -> PathBuf {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
+    let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     home
 }
@@ -295,4 +296,17 @@ fn refs_from_one_command_resolve_in_the_next_through_the_disk_session() {
         .output()
         .unwrap();
     assert_eq!(reply(&other_session)["error"]["code"], "stale_ref");
+}
+
+#[test]
+fn a_bad_session_id_is_a_usage_error_and_touches_nothing() {
+    let home = fresh_home();
+    let output = deskref_at(&home)
+        .env("DESKREF_ENGINE", replay("open.json"))
+        .args(["open", "Editor", "--session", "Work", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(reply(&output)["error"]["code"], "usage");
+    assert!(!home.join("sessions").exists());
 }
