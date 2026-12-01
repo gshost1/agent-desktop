@@ -37,7 +37,11 @@ fn identity_changed(old: &Control, new: &Control) -> bool {
 }
 
 fn sorted_difference(from: &[String], without: &[String]) -> Vec<String> {
-    let mut difference: Vec<String> = from.iter().filter(|state| !without.contains(state)).cloned().collect();
+    let mut difference: Vec<String> = from
+        .iter()
+        .filter(|state| !without.contains(state))
+        .cloned()
+        .collect();
     difference.sort();
     difference.dedup();
     difference
@@ -125,7 +129,10 @@ impl<'a> ElementDiff<'a> {
         let added = sorted_difference(&new.state.states, &old.state.states);
         let removed = sorted_difference(&old.state.states, &new.state.states);
         if identity_changed(old, new) || states_after(old, &added, &removed) != new.state.states {
-            self.records.push(Change::Replaced { id: new.id, item: item.clone() });
+            self.records.push(Change::Replaced {
+                id: new.id,
+                item: item.clone(),
+            });
             return;
         }
         if old.value != new.value {
@@ -136,7 +143,11 @@ impl<'a> ElementDiff<'a> {
             });
         }
         if !added.is_empty() || !removed.is_empty() {
-            self.records.push(Change::States { id: new.id, added, removed });
+            self.records.push(Change::States {
+                id: new.id,
+                added,
+                removed,
+            });
         }
     }
 
@@ -156,7 +167,11 @@ impl<'a> ElementDiff<'a> {
     }
 
     fn walk(&mut self, parent: NodeId, items: &'a [Item], parent_fresh: bool) {
-        let fixed = if parent_fresh { HashSet::new() } else { self.fixed_ids(parent, items) };
+        let fixed = if parent_fresh {
+            HashSet::new()
+        } else {
+            self.fixed_ids(parent, items)
+        };
         let mut after = None;
         for item in items {
             let id = item_id(item);
@@ -169,7 +184,11 @@ impl<'a> ElementDiff<'a> {
                     self.records.push(Change::Moved { id, parent, after });
                 }
             } else if !parent_fresh {
-                self.records.push(Change::Added { parent, after, item: self.prune(item) });
+                self.records.push(Change::Added {
+                    parent,
+                    after,
+                    item: self.prune(item),
+                });
             }
             if let Item::Block(block) = item {
                 self.walk(block.id, &block.items, !retained);
@@ -201,7 +220,10 @@ impl<'a> ElementDiff<'a> {
             for_each_item(container, &body.items, &mut |parent, _, item| {
                 let id = item_id(item);
                 if !self.retained(id) && self.survives(parent) {
-                    removed.push(Change::Removed { id, item: self.prune(item) });
+                    removed.push(Change::Removed {
+                        id,
+                        item: self.prune(item),
+                    });
                 }
             });
         }

@@ -14,7 +14,12 @@ fn platform_roles_map_to_the_format_role_words() {
 
 #[test]
 fn the_printed_word_matches_the_serialized_word() {
-    for word in [RoleWord::Textbox, RoleWord::Menuitem, RoleWord::Item, RoleWord::Disclosure] {
+    for word in [
+        RoleWord::Textbox,
+        RoleWord::Menuitem,
+        RoleWord::Item,
+        RoleWord::Disclosure,
+    ] {
         let serialized = serde_json::to_value(word).unwrap_or_default();
         assert_eq!(serialized.as_str(), Some(role_word_text(word)));
     }

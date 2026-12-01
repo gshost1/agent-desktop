@@ -10,6 +10,9 @@ pub(crate) fn settle_window_order(old: &AppModel, new: &mut AppModel) {
         .enumerate()
         .map(|(position, window)| (window.id, position))
         .collect();
-    new.windows
-        .sort_by_key(|window| old_positions.get(&window.id).map_or((0, 0), |position| (1, *position)));
+    new.windows.sort_by_key(|window| {
+        old_positions
+            .get(&window.id)
+            .map_or((0, 0), |position| (1, *position))
+    });
 }

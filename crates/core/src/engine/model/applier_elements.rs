@@ -7,9 +7,15 @@ use std::mem::discriminant;
 impl Applier {
     pub(crate) fn apply_element(&mut self, record: &Change) -> Result<(), String> {
         match record {
-            Change::Added { parent, after, item } => self.insert(*parent, *after, item.clone()),
+            Change::Added {
+                parent,
+                after,
+                item,
+            } => self.insert(*parent, *after, item.clone()),
             Change::Moved { id, parent, after } => {
-                let item = self.take_live(*id).ok_or_else(|| format!("moved item {} not found", id.0))?;
+                let item = self
+                    .take_live(*id)
+                    .ok_or_else(|| format!("moved item {} not found", id.0))?;
                 self.insert(*parent, *after, item)
             }
             Change::Removed { id, item } => self.remove(*id, item),
@@ -19,14 +25,20 @@ impl Applier {
             Change::Value { id, old, new } => {
                 let control = self.control_mut(*id)?;
                 if &control.value != old {
-                    return Err(format!("control {} value is {:?}, not {old:?}", id.0, control.value));
+                    return Err(format!(
+                        "control {} value is {:?}, not {old:?}",
+                        id.0, control.value
+                    ));
                 }
                 control.value = new.clone();
                 Ok(())
             }
             Change::States { id, added, removed } => {
                 let control = self.control_mut(*id)?;
-                control.state.states.retain(|state| !removed.contains(state));
+                control
+                    .state
+                    .states
+                    .retain(|state| !removed.contains(state));
                 control.state.states.extend(added.iter().cloned());
                 control.state.states.sort();
                 control.state.states.dedup();
@@ -43,7 +55,8 @@ impl Applier {
 
     fn insert(&mut self, parent: NodeId, after: Option<NodeId>, item: Item) -> Result<(), String> {
         let removals = self.removal_filter();
-        let block = block_mut(&mut self.model, parent).ok_or_else(|| format!("parent {} not found", parent.0))?;
+        let block = block_mut(&mut self.model, parent)
+            .ok_or_else(|| format!("parent {} not found", parent.0))?;
         let position = match after {
             None => 0,
             Some(after) => {
@@ -73,7 +86,10 @@ impl Applier {
 
     fn replace(&mut self, id: NodeId, item: &Item) -> Result<(), String> {
         if !matches!(item, Item::Control(control) if control.id == id) {
-            return Err(format!("replacement for {} is not a control with that id", id.0));
+            return Err(format!(
+                "replacement for {} is not a control with that id",
+                id.0
+            ));
         }
         let removals = self.removal_filter();
         let held = model_item_mut(&mut self.model, id, &|candidate| {
@@ -84,8 +100,14 @@ impl Applier {
         Ok(())
     }
 
-    fn block_meta(&mut self, id: NodeId, kind: &BlockKind, label: &Option<String>) -> Result<(), String> {
-        let block = block_mut(&mut self.model, id).ok_or_else(|| format!("block {} not found", id.0))?;
+    fn block_meta(
+        &mut self,
+        id: NodeId,
+        kind: &BlockKind,
+        label: &Option<String>,
+    ) -> Result<(), String> {
+        let block =
+            block_mut(&mut self.model, id).ok_or_else(|| format!("block {} not found", id.0))?;
         block.kind = kind.clone();
         block.label = label.clone();
         Ok(())
@@ -104,7 +126,9 @@ impl Applier {
 
     fn control_mut(&mut self, id: NodeId) -> Result<&mut Control, String> {
         let removals = self.removal_filter();
-        match model_item_mut(&mut self.model, id, &|item| matches!(item, Item::Control(_)) && !removals(item)) {
+        match model_item_mut(&mut self.model, id, &|item| {
+            matches!(item, Item::Control(_)) && !removals(item)
+        }) {
             Some(Item::Control(control)) => Ok(control),
             _ => Err(format!("control {} not found", id.0)),
         }
