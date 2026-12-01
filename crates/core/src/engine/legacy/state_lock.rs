@@ -1,8 +1,10 @@
 //! A directory lock prevents a concurrent open from acquiring a state lock after its folder is removed.
 //! State operations hold the directory lock only while opening and trying the app lock.
+//! A held lock is released by another process or thread as real time passes, so the wait for it runs on the
+//! real clock: it is bounded both by the caller's deadline and by that deadline's remaining time measured in real
+//! time, and never ends early because an injected clock jumped ahead.
 
 use crate::storage::{private_file::open_private_lock, state_io_error::state_io_error};
-use crate::wait::deadline::sleep;
 use crate::{AdapterError, Deadline};
 use std::fs::{File, TryLockError};
 use std::path::Path;
@@ -16,13 +18,19 @@ pub(super) fn acquire(
     deadline: Deadline,
 ) -> Result<File, AdapterError> {
     let mut contention_count = 0_u64;
-    while !deadline.is_expired() {
+    let budget = deadline.remaining();
+    let started = std::time::Instant::now();
+    while !deadline.is_expired() && started.elapsed() < budget {
         if let Some(lock) = try_acquire(root, directory)? {
             deadline.ensure_remaining()?;
             return Ok(lock);
         }
         contention_count = contention_count.saturating_add(1);
-        sleep(deadline.remaining().min(LOCK_POLL_INTERVAL));
+        std::thread::sleep(
+            budget
+                .saturating_sub(started.elapsed())
+                .min(LOCK_POLL_INTERVAL),
+        );
     }
     Err(deadline.timeout_error().with_details(serde_json::json!({
         "kind": "lock_timeout",
@@ -56,3 +64,7 @@ pub(super) fn try_prune_lock(root: &Path) -> Option<File> {
     gate.try_lock().ok()?;
     Some(gate)
 }
+
+#[cfg(test)]
+#[path = "state_lock_tests.rs"]
+mod tests;
