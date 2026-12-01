@@ -111,3 +111,115 @@ fn a_held_block_appears_with_the_first_descendant_and_leaves_with_the_last() {
     check_order(&during, &leaves).expect("leaving held block is in order");
     assert_eq!(apply(&during, &leaves, after.version).unwrap(), after);
 }
+
+fn texts(items: &[Item], out: &mut Vec<String>) {
+    for item in items {
+        match item {
+            Item::Text(text) => out.push(text.text.clone()),
+            Item::Block(block) => texts(&block.items, out),
+            Item::Control(_) => {}
+        }
+    }
+}
+
+#[test]
+fn a_scroll_area_with_a_ref_projects_as_a_block_that_keeps_its_text_and_its_ref() {
+    let mut status = node("group");
+    status.children.push(named_node("statictext", "set"));
+    let mut readout = named_node("statictext", "click-status");
+    readout.identity.value = Some("click-1".to_string());
+    let mut scroll = actionable("scrollarea", "fixture-title", "scroll");
+    scroll.presentation.available_actions = vec!["Scroll".to_string()];
+    scroll.children = vec![
+        actionable("button", "primary-button", "primary"),
+        readout,
+        status,
+    ];
+    let projection = project_root(&window_with(vec![scroll]), 1, &mut SeqIds::new());
+    let [Item::Block(area)] = body(&projection.model) else {
+        panic!(
+            "the scroll area is one block: {:?}",
+            body(&projection.model)
+        );
+    };
+    assert_eq!(area.label.as_deref(), Some("fixture-title"));
+    assert!(!matches!(area.kind, BlockKind::Held { .. }));
+    let mut shown = Vec::new();
+    texts(&area.items, &mut shown);
+    assert_eq!(
+        shown,
+        vec!["click-status: click-1".to_string(), "set".to_string()]
+    );
+    let scroll_refs: Vec<_> = projection
+        .refs
+        .iter()
+        .filter(|(_, reference)| reference == "@scroll")
+        .collect();
+    assert_eq!(scroll_refs, vec![&(area.id, "@scroll".to_string())]);
+}
+
+#[test]
+fn a_clickable_group_with_text_stays_a_control_that_locators_can_name() {
+    let mut card = actionable("group", "Settings", "card");
+    card.presentation.available_actions = vec!["Click".to_string(), "SetFocus".to_string()];
+    card.children
+        .push(named_node("statictext", "Open settings"));
+    let projection = project_root(&window_with(vec![card]), 1, &mut SeqIds::new());
+    assert!(
+        matches!(body(&projection.model), [Item::Control(control)] if control.name == "Settings"),
+        "{:?}",
+        body(&projection.model)
+    );
+}
+
+#[test]
+fn an_unlabelled_anchor_with_one_item_keeps_its_block_and_its_ref() {
+    let mut anchor = actionable("scrollarea", "", "anchor");
+    anchor.identity.name = None;
+    anchor.children.push(named_node("statictext", "only line"));
+    let projection = project_root(&window_with(vec![anchor]), 1, &mut SeqIds::new());
+    let [Item::Block(block)] = body(&projection.model) else {
+        panic!("the anchor is not elided: {:?}", body(&projection.model));
+    };
+    assert_eq!(projection.refs, vec![(block.id, "@anchor".to_string())]);
+}
+
+#[test]
+fn a_ref_bearing_container_with_nothing_to_show_stays_a_control() {
+    let mut scroll = actionable("scrollarea", "", "scroll");
+    scroll.identity.name = None;
+    scroll.children.push(node("group"));
+    let projection = project_root(&window_with(vec![scroll]), 1, &mut SeqIds::new());
+    assert!(
+        matches!(body(&projection.model), [Item::Control(_)]),
+        "{:?}",
+        body(&projection.model)
+    );
+}
+
+#[test]
+fn a_ref_bearing_row_stays_a_control_holding_its_cells() {
+    let mut row = actionable("row", "list-item-1", "row");
+    row.children.push(actionable("cell", "list-item-1", "cell"));
+    let projection = project_root(&window_with(vec![row]), 1, &mut SeqIds::new());
+    assert!(
+        matches!(
+            body(&projection.model),
+            [Item::Control(_), Item::Block(held)] if matches!(held.kind, BlockKind::Held { .. })
+        ),
+        "{:?}",
+        body(&projection.model)
+    );
+}
+
+#[test]
+fn a_text_leaf_whose_value_repeats_its_name_shows_it_once() {
+    let mut line = named_node("statictext", "Ready");
+    line.identity.value = Some("Ready".to_string());
+    let projection = project_root(&window_with(vec![line]), 1, &mut SeqIds::new());
+    assert!(
+        matches!(body(&projection.model), [Item::Text(text)] if text.text == "Ready"),
+        "{:?}",
+        body(&projection.model)
+    );
+}
