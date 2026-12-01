@@ -1,0 +1,3 @@
+app "Editor" window "Fixture"
+[e1 button Open]
+-- 1 line, 17 chars, all shown

@@ -1,0 +1,6 @@
+app "Editor" window "Fixture"
+2 items:
+- [e56 button First]
+- [e57 button Last]
+… 40 more items below: deskref scroll down e57
+-- 4 lines, 97 chars, all shown

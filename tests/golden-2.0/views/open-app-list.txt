@@ -1,0 +1,5 @@
+apps (frontmost first):
+  TextEdit: window 1 "deskref fixture.txt" (front), window 2 "Untitled"
+  Finder: window 1 "Applications"
+  Safari: no windows
+  Mail: windows not read (app_unresponsive)

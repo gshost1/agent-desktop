@@ -332,6 +332,15 @@ fn script_refuses_bad_lines_with_original_line_numbers() {
 }
 
 #[test]
+fn snap_accepts_all_with_an_explicit_row_range() {
+    let Verb::Snap(options) = command(&["snap", "--all", "--rows", "4-6"]) else {
+        panic!("expected snap");
+    };
+    assert!(options.all);
+    assert_eq!(options.rows, Some((4, Some(6))));
+}
+
+#[test]
 fn pointer_is_a_global_flag_even_after_typed_text() {
     for words in [
         ["type", "--pointer", "textbox", "Password", "secret"],

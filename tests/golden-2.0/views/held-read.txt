@@ -1,0 +1,5 @@
+Details
+A short description
+First
+Second
+-- 4 lines, 41 chars, all shown

@@ -1,0 +1,24 @@
+{
+  "command": ["deskref", "open", "TextEdit"],
+  "session": {},
+  "recording": {
+    "contract_version": 19,
+    "calls": [
+      {
+        "call": {"method": "launch", "name": "TextEdit"},
+        "result": "ok",
+        "value": {"pid": 43, "name": "TextEdit", "started_ms": 1}
+      },
+      {
+        "call": {
+          "method": "observe",
+          "app": {"pid": 43, "name": "TextEdit", "started_ms": 1},
+          "window": null,
+          "since": null
+        },
+        "result": "err",
+        "error": {"code": "timeout", "message": "no window yet"}
+      }
+    ]
+  }
+}

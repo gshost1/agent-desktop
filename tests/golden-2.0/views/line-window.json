@@ -1,0 +1,106 @@
+{
+  "command": [
+    "deskref",
+    "snap",
+    "--from",
+    "2",
+    "--to",
+    "3"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 19,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "Fixture",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "control",
+                      "id": 2,
+                      "role": "button",
+                      "name": "Skipped long control that must start the view",
+                      "stable": {
+                        "key": "node 2"
+                      },
+                      "state": {
+                        "visible": true
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": 3,
+                      "text": "Second"
+                    },
+                    {
+                      "type": "control",
+                      "id": 4,
+                      "role": "textbox",
+                      "name": "Third",
+                      "stable": {
+                        "key": "node 4"
+                      },
+                      "state": {
+                        "visible": true
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": 5,
+                      "text": "Fourth is a long item that cannot share a line"
+                    },
+                    {
+                      "type": "control",
+                      "id": 6,
+                      "role": "button",
+                      "name": "Also skipped",
+                      "stable": {
+                        "key": "node 6"
+                      },
+                      "state": {
+                        "visible": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "changes": null
+        }
+      }
+    ]
+  }
+}

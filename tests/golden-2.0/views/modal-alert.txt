@@ -1,0 +1,6 @@
+app "Editor" window "Fixture" · window 1 of 2
+alert:
+  Retry \[now\]?
+  [e1 button Retry]
+Main body
+-- 4 lines, 54 chars, all shown

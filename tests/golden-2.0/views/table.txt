@@ -1,0 +1,9 @@
+app "Editor" window "Fixture"
+table "Files" 6 rows: Name | Size
+  \# File 1 | [e1 cell 1]
+  \# File 2 | [e2 cell 2]
+  \# File 3 | [e3 cell 3]
+  \# File 4 | [e4 cell 4]
+  \# File 5 | [e5 cell 5]
+  \# File 6 | [e6 cell 6]
+-- 7 lines, 190 chars, all shown

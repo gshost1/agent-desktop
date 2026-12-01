@@ -1,0 +1,39 @@
+app "Activity Monitor" window "Activity Monitor"
+25 items:
+- [e1 row]
+- [e2 row]
+- [e3 row]
+- [e4 row]
+- [e5 row]
+- [e6 row]
+- [e7 row]
+- [e8 row]
+- [e9 row]
+- [e10 row]
+- [e11 row]
+- [e12 row]
+… 13 more items (25 in all): deskref snap --rows 13-
+[e13 item = "0"] [e14 button] [e15 button] [e16 item = "0"] [e17 button] [e18 button] [e19 button]
+[e20 button]
+83.77%
+Processes:
+Idle:
+11.79%
+4.44%
+User:
+System:
+1,735
+498
+CPU LOAD
+Threads:
+toolbar:
+  [e21 button Stop (disabled)] [e22 button Inspector (disabled)] [e23 button Actions]
+  Categories:
+    [e24 radio CPU = "1" (checked)] [e25 radio Memory = "0"] [e26 radio Energy = "0"] [e27 radio Disk = "0"]
+    [e28 radio Network = "0"]
+  [e29 textbox]
+[e30 button Close] [e31 button Zoom] [e32 button Minimize]
+[e33 item Activity Monitor = "Activity Monitor"]
+My Processes
+not read: part of the app past the engine budget (1,624 nodes read); deskref find <text> searches all of it
+-- 36 lines, 774 chars; cut: 13 items; more: deskref snap --rows 13-

@@ -1,0 +1,5 @@
+app "Editor" window "Fixture"
+table 1 row:
+  Only text
+  … 40 more rows below
+-- 3 lines, 48 chars, all shown

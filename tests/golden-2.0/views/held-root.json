@@ -1,0 +1,146 @@
+{
+  "command": [
+    "deskref",
+    "snap",
+    "--root",
+    "e1"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    },
+    "refs": [
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 3
+      }
+    ]
+  },
+  "recording": {
+    "contract_version": 19,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "Fixture",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "control",
+                      "id": 2,
+                      "role": "button",
+                      "name": "Another",
+                      "stable": {
+                        "key": "node 2"
+                      },
+                      "state": {
+                        "visible": true
+                      }
+                    },
+                    {
+                      "type": "control",
+                      "id": 3,
+                      "role": "disclosure",
+                      "name": "Details",
+                      "stable": {
+                        "key": "node 3"
+                      },
+                      "state": {
+                        "visible": true
+                      }
+                    },
+                    {
+                      "type": "block",
+                      "id": 11,
+                      "kind": {
+                        "held": {
+                          "owner": 3
+                        }
+                      },
+                      "label": "Do not print this label",
+                      "rows_below": 2,
+                      "items": [
+                        {
+                          "type": "text",
+                          "id": 10,
+                          "text": "A short description"
+                        },
+                        {
+                          "type": "control",
+                          "id": 5,
+                          "role": "button",
+                          "name": "First",
+                          "stable": {
+                            "key": "node 5"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        },
+                        {
+                          "type": "control",
+                          "id": 6,
+                          "role": "button",
+                          "name": "Second",
+                          "stable": {
+                            "key": "node 6"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "control",
+                      "id": 4,
+                      "role": "button",
+                      "name": "Unrelated",
+                      "stable": {
+                        "key": "node 4"
+                      },
+                      "state": {
+                        "visible": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "changes": null
+        }
+      }
+    ]
+  }
+}

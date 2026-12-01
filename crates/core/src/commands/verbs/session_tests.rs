@@ -46,7 +46,7 @@ fn open_focuses_selected_window_and_snap_reuses_current_app() {
         .execute(&mut ctx)
         .unwrap()
         .data();
-    let at = "/observation/model/windows/0/body/items/0/ref";
+    let at = "/view/windows/0/body/items/0/ref";
     assert_eq!(open.pointer(at).unwrap(), "e1");
     assert_eq!(snap.pointer(at).unwrap(), "e1");
     assert_eq!(state.cursor(&app), Some(7));
@@ -155,9 +155,7 @@ fn snapshot_refs_are_session_wide_and_move_the_action_cursor() {
         .unwrap()
         .data();
     assert_eq!(
-        reply
-            .pointer("/observation/model/windows/0/body/items/0/ref")
-            .unwrap(),
+        reply.pointer("/view/windows/0/body/items/0/ref").unwrap(),
         "e2"
     );
     assert_eq!(ctx.session.owner(RefNumber(1)).unwrap().app, first);

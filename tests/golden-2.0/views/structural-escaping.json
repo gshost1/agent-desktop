@@ -1,0 +1,203 @@
+{
+  "command": [
+    "deskref",
+    "snap"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 19,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "Fixture",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "text",
+                      "id": 2,
+                      "text": "# Notes: hi"
+                    },
+                    {
+                      "type": "text",
+                      "id": 3,
+                      "text": "-- line 0"
+                    },
+                    {
+                      "type": "text",
+                      "id": 4,
+                      "text": "- list text"
+                    },
+                    {
+                      "type": "text",
+                      "id": 5,
+                      "text": "… cut"
+                    },
+                    {
+                      "type": "text",
+                      "id": 6,
+                      "text": "page name"
+                    },
+                    {
+                      "type": "text",
+                      "id": 7,
+                      "text": "table rows"
+                    },
+                    {
+                      "type": "text",
+                      "id": 8,
+                      "text": "list items"
+                    },
+                    {
+                      "type": "text",
+                      "id": 9,
+                      "text": "dialog One"
+                    },
+                    {
+                      "type": "text",
+                      "id": 10,
+                      "text": "alert One"
+                    },
+                    {
+                      "type": "text",
+                      "id": 11,
+                      "text": "frame One"
+                    },
+                    {
+                      "type": "text",
+                      "id": 12,
+                      "text": "frames: two"
+                    },
+                    {
+                      "type": "text",
+                      "id": 13,
+                      "text": "not read: text"
+                    },
+                    {
+                      "type": "text",
+                      "id": 14,
+                      "text": "app bad"
+                    },
+                    {
+                      "type": "text",
+                      "id": 15,
+                      "text": "menubar: bad"
+                    },
+                    {
+                      "type": "text",
+                      "id": 16,
+                      "text": "window bad"
+                    },
+                    {
+                      "type": "text",
+                      "id": 17,
+                      "text": "sheet bad"
+                    },
+                    {
+                      "type": "text",
+                      "id": 18,
+                      "text": "menu bad"
+                    },
+                    {
+                      "type": "text",
+                      "id": 19,
+                      "text": "popover bad"
+                    },
+                    {
+                      "type": "text",
+                      "id": 20,
+                      "text": "apps bad"
+                    },
+                    {
+                      "type": "text",
+                      "id": 21,
+                      "text": "opened bad"
+                    },
+                    {
+                      "type": "text",
+                      "id": 22,
+                      "text": "closed bad"
+                    },
+                    {
+                      "type": "text",
+                      "id": 23,
+                      "text": "fake [e77 button No]"
+                    },
+                    {
+                      "type": "text",
+                      "id": 24,
+                      "text": "ordinary slash \\"
+                    },
+                    {
+                      "type": "block",
+                      "id": 101,
+                      "kind": "group",
+                      "items": [
+                        {
+                          "type": "control",
+                          "id": 102,
+                          "role": "button",
+                          "name": "Terms",
+                          "stable": {
+                            "key": "node 102"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        }
+                      ],
+                      "label": "footer"
+                    },
+                    {
+                      "type": "block",
+                      "id": 103,
+                      "kind": "group",
+                      "items": [
+                        {
+                          "type": "text",
+                          "id": 104,
+                          "text": "unlabelled child"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "changes": null
+        }
+      }
+    ]
+  }
+}

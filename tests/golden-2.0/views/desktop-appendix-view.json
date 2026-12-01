@@ -1,0 +1,219 @@
+{
+  "command": [
+    "deskref",
+    "snap"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "TextEdit",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 19,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "TextEdit",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "TextEdit",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "deskref fixture.txt",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "block",
+                      "id": 11,
+                      "kind": "toolbar",
+                      "items": [
+                        {
+                          "type": "control",
+                          "id": 2,
+                          "role": "select",
+                          "name": "Paragraph style",
+                          "stable": {
+                            "key": "node 2"
+                          },
+                          "state": {
+                            "visible": true
+                          },
+                          "value": "Body"
+                        },
+                        {
+                          "type": "control",
+                          "id": 3,
+                          "role": "select",
+                          "name": "Font",
+                          "stable": {
+                            "key": "node 3"
+                          },
+                          "state": {
+                            "visible": true
+                          },
+                          "value": "Helvetica"
+                        },
+                        {
+                          "type": "control",
+                          "id": 4,
+                          "role": "button",
+                          "name": "Bold",
+                          "stable": {
+                            "key": "node 4"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        },
+                        {
+                          "type": "control",
+                          "id": 5,
+                          "role": "button",
+                          "name": "Italic",
+                          "stable": {
+                            "key": "node 5"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "control",
+                      "id": 6,
+                      "role": "textbox",
+                      "name": "Document",
+                      "stable": {
+                        "key": "node 6"
+                      },
+                      "state": {
+                        "visible": true,
+                        "states": [
+                          "focused"
+                        ]
+                      },
+                      "value": "deskref 2.0 fixture document. This file exists so the capture has a text view with a value."
+                    }
+                  ]
+                }
+              }
+            ],
+            "menubar": {
+              "type": "block",
+              "id": 50,
+              "kind": "menu",
+              "items": [
+                {
+                  "type": "control",
+                  "id": 51,
+                  "role": "menuitem",
+                  "name": "Apple",
+                  "stable": {
+                    "key": "node 51"
+                  },
+                  "state": {
+                    "visible": true
+                  }
+                },
+                {
+                  "type": "control",
+                  "id": 52,
+                  "role": "menuitem",
+                  "name": "TextEdit",
+                  "stable": {
+                    "key": "node 52"
+                  },
+                  "state": {
+                    "visible": true
+                  }
+                },
+                {
+                  "type": "text",
+                  "id": 53,
+                  "text": "File"
+                },
+                {
+                  "type": "block",
+                  "id": 54,
+                  "kind": "group",
+                  "items": [],
+                  "label": "Edit"
+                },
+                {
+                  "type": "control",
+                  "id": 55,
+                  "role": "menuitem",
+                  "name": "Format",
+                  "stable": {
+                    "key": "node 55"
+                  },
+                  "state": {
+                    "visible": true
+                  }
+                },
+                {
+                  "type": "control",
+                  "id": 56,
+                  "role": "menuitem",
+                  "name": "View",
+                  "stable": {
+                    "key": "node 56"
+                  },
+                  "state": {
+                    "visible": true
+                  }
+                },
+                {
+                  "type": "control",
+                  "id": 57,
+                  "role": "menuitem",
+                  "name": "Window",
+                  "stable": {
+                    "key": "node 57"
+                  },
+                  "state": {
+                    "visible": true
+                  }
+                },
+                {
+                  "type": "control",
+                  "id": 58,
+                  "role": "menuitem",
+                  "name": "Help",
+                  "stable": {
+                    "key": "node 58"
+                  },
+                  "state": {
+                    "visible": true
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -45,8 +45,7 @@ pub fn execute(
         ctx,
         &app,
         observation,
-        SnapOptions::default(),
-        None,
+        SnapOptions::default().render(selected, None),
     ))
 }
 

@@ -1,0 +1,113 @@
+{
+  "command": [
+    "deskref",
+    "find",
+    "absent"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 19,
+    "calls": [
+      {
+        "call": {
+          "method": "search",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "text": "absent",
+          "role": null
+        },
+        "result": "ok",
+        "value": {
+          "hits": []
+        }
+      },
+      {
+        "call": {
+          "method": "model",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null
+        },
+        "result": "ok",
+        "value": {
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "version": 7,
+          "windows": [
+            {
+              "id": 1,
+              "title": "Fixture",
+              "kind": "window",
+              "on_screen": true,
+              "body": {
+                "id": 1,
+                "kind": "group",
+                "items": [
+                  {
+                    "type": "block",
+                    "id": 2,
+                    "kind": "group",
+                    "items": [
+                      {
+                        "type": "block",
+                        "id": 3,
+                        "kind": "group",
+                        "items": [
+                          {
+                            "type": "control",
+                            "id": 4,
+                            "role": "button",
+                            "name": "Economics",
+                            "stable": {
+                              "key": "node 4"
+                            },
+                            "state": {
+                              "visible": true,
+                              "states": [
+                                "collapsed"
+                              ]
+                            }
+                          }
+                        ],
+                        "label": "Economics"
+                      },
+                      {
+                        "type": "block",
+                        "id": 5,
+                        "kind": "group",
+                        "items": [
+                          {
+                            "type": "text",
+                            "id": 6,
+                            "text": "See econ.EM for methods."
+                          }
+                        ],
+                        "label": "Archive"
+                      }
+                    ],
+                    "label": "Category guide"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

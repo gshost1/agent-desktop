@@ -1,0 +1,3 @@
+app "Editor" window "Fixture"
+[e1 textbox Only this]
+-- 1 line, 23 chars, all shown

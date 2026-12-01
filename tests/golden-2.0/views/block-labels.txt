@@ -1,0 +1,7 @@
+app "Editor" window "Fixture"
+Panel: Instructions
+tabs "Settings": [e1 tab General]
+web "Page": [e2 link Next]
+form "Details": [e3 textbox Email]
+toolbar "Tools": [e4 button Help]
+-- 5 lines, 150 chars, all shown

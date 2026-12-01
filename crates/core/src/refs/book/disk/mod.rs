@@ -94,16 +94,20 @@ impl DiskSessionState {
 }
 
 impl SessionState for DiskSessionState {
+    fn next_number(&self) -> RefNumber {
+        RefNumber(self.data.last_number.checked_add(1).unwrap_or_default())
+    }
+
     fn number(&mut self, owner: &RefOwner) -> RefNumber {
         if let Some(number) = self.existing(owner) {
             return number;
         }
-        let Some(next) = self.data.last_number.checked_add(1) else {
+        let number = self.next_number();
+        if number.0 == 0 {
             self.allocation_exhausted = true;
-            return RefNumber(0);
-        };
-        self.data.last_number = next;
-        let number = RefNumber(next);
+            return number;
+        }
+        self.data.last_number = number.0;
         self.data.owners.push_back((number, owner.clone()));
         self.numbers.insert((owner.app.pid, owner.id), number);
         if self.data.owners.len() > MAX_OWNERS

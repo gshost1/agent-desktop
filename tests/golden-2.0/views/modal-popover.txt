@@ -1,0 +1,4 @@
+app "Editor" window "Fixture" · window 1 of 2
+popover "More": [e1 button Details]
+Main body
+-- 2 lines, 46 chars, all shown
