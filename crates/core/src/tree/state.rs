@@ -4,8 +4,10 @@ pub const FOCUSED: &str = "focused";
 pub const DISABLED: &str = "disabled";
 pub const SECURE: &str = "secure";
 
-/// What a secure field's value reads as everywhere: the real text never leaves the adapter.
-pub const SECURE_VALUE_MASK: &str = "\u{2022}\u{2022}\u{2022}\u{2022}";
+/// What a secure field's value reads as everywhere: eight bullets whatever its length, so the mask reveals only
+/// that the field holds something; the real text never leaves the adapter.
+pub const SECURE_VALUE_MASK: &str =
+    "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
 pub const EXPANDED: &str = "expanded";
 pub const CHECKED: &str = "checked";
 pub const SELECTED: &str = "selected";
