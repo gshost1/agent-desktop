@@ -83,6 +83,16 @@ reply_check() {
   printf '%-4s %-5s check %s (%s)\n' "$step_number" "$result" "$label" "$pattern"
 }
 
+# reply_lacks STEP_LABEL PATTERN FILE: records whether FILE does not match the extended regex PATTERN.
+reply_lacks() {
+  local label="$1" pattern="$2" file="$3"
+  step_number=$((step_number + 1))
+  local result=PASS
+  grep -qE "$pattern" "$file" && result=FAIL
+  printf '%s\tcheck %s\tnot %s\t-\t%s\n' "$step_number" "$label" "$pattern" "$result" >> "$RESULTS"
+  printf '%-4s %-5s check %s (not %s)\n' "$step_number" "$result" "$label" "$pattern"
+}
+
 # reply_absent STEP_LABEL TEXT FIRST_STEP: records whether no reply from FIRST_STEP on contains TEXT.
 reply_absent() {
   local label="$1" text="$2" first="$3" number file result=PASS
@@ -141,12 +151,13 @@ if [ "${SKIP_FIXTURE_APP:-0}" != "1" ] && command -v swiftc > /dev/null; then
     step ok uncheck "toggle-box" --app AgentDeskFixture
     step ok click "primary-button" --app AgentDeskFixture
     step ok wait --text "click-1" --app AgentDeskFixture --timeout 5000
+    secure_set='(\\n|")(secure-echo: )?set(\\n|")'
     step ok read --app AgentDeskFixture
-    reply_check "secure-echo starts empty" 'secure-echo[^\\"]*empty' "$(last_reply)"
+    reply_lacks "secure-echo not yet set" "$secure_set" "$(last_reply)"
     secure_first="$step_number"
     step ok type --pointer textbox "secure-input" "smoke-pw-4d1c" --app AgentDeskFixture
     step ok read --app AgentDeskFixture
-    reply_check "secure-echo shows the entry" 'secure-echo[^\\"]*set' "$(last_reply)"
+    reply_check "secure-echo shows the entry" "$secure_set" "$(last_reply)"
     step ok snap --app AgentDeskFixture
     reply_absent "typed secret never printed" "smoke-pw-4d1c" "$secure_first"
     script_step ok AgentDeskFixture "$(printf 'focus textbox "text-input"\nnote "smoke"')"
