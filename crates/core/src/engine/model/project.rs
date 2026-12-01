@@ -1,0 +1,100 @@
+use super::item_walk::for_each_control_mut;
+use super::project_request::ProjectRequest;
+use super::projection::Projection;
+use super::projector::Projector;
+use super::window_source::WindowSource;
+use crate::{AppModel, Block, BlockKind, IdAssigner, Item, WindowKind, WindowModel};
+use std::collections::HashMap;
+
+fn window_kind_word(kind: WindowKind) -> &'static str {
+    match kind {
+        WindowKind::Window => "window",
+        WindowKind::Sheet => "sheet",
+        WindowKind::Dialog => "dialog",
+        WindowKind::Alert => "alert",
+        WindowKind::Popover => "popover",
+        WindowKind::Menu => "menu",
+    }
+}
+
+fn project_window(projector: &mut Projector<'_>, source: &WindowSource<'_>, path: &str) -> Option<WindowModel> {
+    let claims = projector.claims_focus(source.root);
+    let id = projector.claim_id(source.root, path)?;
+    if claims {
+        projector.set_focused(Some(id));
+    }
+    let items = projector.visit_children(source.root, path, &mut Vec::new());
+    Some(WindowModel {
+        id,
+        kind: source.kind,
+        title: source.title.clone(),
+        on_screen: source.on_screen,
+        body: Block {
+            id,
+            kind: BlockKind::Group,
+            label: None,
+            items,
+        },
+    })
+}
+
+fn controls_of(model: &mut AppModel) -> Vec<&mut Vec<Item>> {
+    let mut lists: Vec<&mut Vec<Item>> = model.windows.iter_mut().map(|window| &mut window.body.items).collect();
+    if let Some(menubar) = model.menubar.as_mut() {
+        lists.push(&mut menubar.items);
+    }
+    lists
+}
+
+/// Marks every control whose stable key occurs more than once in the model as ambiguous.
+pub(crate) fn mark_ambiguous(model: &mut AppModel) {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for items in controls_of(model) {
+        for_each_control_mut(items, &mut |control| {
+            *counts.entry(control.stable.key.clone()).or_insert(0) += 1;
+        });
+    }
+    for items in controls_of(model) {
+        for_each_control_mut(items, &mut |control| {
+            control.stable.ambiguous = counts.get(&control.stable.key).copied().unwrap_or(0) > 1;
+        });
+    }
+}
+
+/// Projects one app's windows and menubar into the elided model, assigning every id through `ids`.
+pub(crate) fn project(request: ProjectRequest<'_>, ids: &mut dyn IdAssigner) -> Projection {
+    let app_scope = request
+        .app
+        .bundle_id
+        .clone()
+        .unwrap_or_else(|| request.app.name.clone());
+    let mut projector = Projector::new(request.app.pid, ids);
+    let mut counts: HashMap<(String, String), usize> = HashMap::new();
+    let mut windows = Vec::new();
+    for source in &request.windows {
+        let slot = counts
+            .entry((source.root.role.clone(), source.title.clone()))
+            .or_insert(0);
+        let path = format!("{}:{}#{}", source.root.role, source.title, slot);
+        *slot += 1;
+        projector.set_scope(format!("{app_scope}|{}:{}", window_kind_word(source.kind), source.title));
+        windows.extend(project_window(&mut projector, source, &path));
+    }
+    projector.set_scope(format!("{app_scope}|menubar:"));
+    let menubar = request.menubar.and_then(|node| projector.menubar(node));
+    let (refs, focused) = projector.finish();
+    let mut model = AppModel {
+        app: request.app,
+        version: request.version,
+        windows,
+        menubar,
+        focused,
+        truncated: request.truncated,
+    };
+    mark_ambiguous(&mut model);
+    Projection { model, refs }
+}
+
+#[cfg(test)]
+#[path = "project_tests.rs"]
+mod tests;
