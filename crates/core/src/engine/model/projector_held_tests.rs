@@ -223,3 +223,16 @@ fn a_text_leaf_whose_value_repeats_its_name_shows_it_once() {
         body(&projection.model)
     );
 }
+
+#[test]
+fn a_readout_named_by_its_value_reads_its_description_as_the_label() {
+    let mut readout = named_node("statictext", "empty");
+    readout.identity.value = Some("empty".to_string());
+    readout.identity.description = Some("secure-echo".to_string());
+    let projection = project_root(&window_with(vec![readout]), 1, &mut SeqIds::new());
+    assert!(
+        matches!(body(&projection.model), [Item::Text(text)] if text.text == "secure-echo: empty"),
+        "{:?}",
+        body(&projection.model)
+    );
+}
