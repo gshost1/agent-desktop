@@ -267,7 +267,12 @@ fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_ms: u128) {
         outcome.delivery,
         crate::Delivery::Verified { .. } | crate::Delivery::Delivered
     ));
-    assert_eq!(outcome.settle, crate::Settle::Capped { ms: settle_ms });
+    let expected = if budget_ms < 5_000 {
+        crate::Settle::Deadline { ms: settle_ms }
+    } else {
+        crate::Settle::Capped { ms: settle_ms }
+    };
+    assert_eq!(outcome.settle, expected);
     assert!(outcome.changes.overflow);
     assert!(
         outcome

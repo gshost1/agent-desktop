@@ -13,6 +13,7 @@ pub(crate) const DEFAULT_QUIET: Duration = Duration::from_millis(500);
 pub(crate) struct SettleMachine {
     quiet: Duration,
     cap: Duration,
+    deadline_bound: bool,
     quiet_since: Option<Duration>,
     seen_changes: HashSet<NodeId>,
     verified: bool,
@@ -24,6 +25,7 @@ impl SettleMachine {
         Self {
             quiet,
             cap: time_left.min(HARD_CAP),
+            deadline_bound: time_left < HARD_CAP,
             quiet_since: None,
             seen_changes: HashSet::new(),
             verified: false,
@@ -70,9 +72,16 @@ impl SettleMachine {
         })
     }
 
+    /// The settle once its time is up: `Deadline` when the caller's deadline set the limit, `Capped` when the
+    /// engine's own cap did.
     pub(crate) fn capped(&self, elapsed: Duration) -> Option<Settle> {
-        (elapsed >= self.cap).then(|| Settle::Capped {
-            ms: millis(elapsed),
+        (elapsed >= self.cap).then(|| {
+            let ms = millis(elapsed);
+            if self.deadline_bound {
+                Settle::Deadline { ms }
+            } else {
+                Settle::Capped { ms }
+            }
         })
     }
 }

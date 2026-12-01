@@ -106,7 +106,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         if let Some(model) = latest
             && state.save(file).is_ok()
         {
-            let mut changes = changes(state, request.before, &model);
+            let mut changes = net_changes(state, request.before, &model);
             changes.overflow |= loop_failed || final_read_failed || state.observation_busy;
             return (settle, changes, Some(model));
         }
@@ -151,7 +151,12 @@ fn settle_deadline(deadline: Deadline, reserve: Duration) -> Deadline {
 #[path = "action_settle_tests.rs"]
 mod tests;
 
-fn changes(state: &LegacyAppState, before: &AppModel, after: &AppModel) -> ChangeSet {
+/// The net change from `before` to `after`, from history when it still holds `before`, else from the two models.
+pub(super) fn net_changes(
+    state: &LegacyAppState,
+    before: &AppModel,
+    after: &AppModel,
+) -> ChangeSet {
     if let ChangesSince::Changes(changes) = state.history.changes_since(before.version) {
         return changes;
     }

@@ -137,3 +137,52 @@ fn text_wait_reads_an_unfocused_on_screen_window_again() {
     assert_eq!(found.elapsed_ms, 0);
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1", "w-2"]);
 }
+
+#[test]
+fn a_met_wait_reports_the_net_change_since_it_started() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    let before = engine.model(&app, None, &deadline).unwrap();
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-2".into(), tree("Second window text", "axtok1:other"));
+    let found = engine
+        .wait(
+            &app,
+            &WaitCondition::Text {
+                text: "Second window text".into(),
+            },
+            &deadline,
+        )
+        .unwrap();
+    assert!(found.met);
+    assert_eq!(found.changes.from, before.version);
+    assert_eq!(found.changes.to, found.version);
+    assert!(found.version > before.version);
+    assert!(!found.changes.records.is_empty());
+    let after = engine.model(&app, None, &deadline).unwrap();
+    assert_eq!(
+        crate::engine::model::apply(&before, &found.changes.records, found.version).unwrap(),
+        after
+    );
+}
+
+#[test]
+fn a_wait_met_without_any_change_reports_an_empty_change_set() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    let condition = WaitCondition::Text {
+        text: "Other".into(),
+    };
+    let first = engine.wait(&app, &condition, &deadline).unwrap();
+    let again = engine.wait(&app, &condition, &deadline).unwrap();
+    assert!(first.met && again.met);
+    assert_eq!(again.changes.from, first.version);
+    assert_eq!(again.changes.to, again.version);
+    assert!(again.changes.records.is_empty());
+}

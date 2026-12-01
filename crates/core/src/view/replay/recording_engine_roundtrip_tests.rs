@@ -169,6 +169,13 @@ impl Engine for EchoEngine {
             met: true,
             version: 6,
             elapsed_ms: 0,
+            changes: crate::ChangeSet {
+                from: 4,
+                to: 6,
+                records: Vec::new(),
+                churn: Vec::new(),
+                overflow: true,
+            },
         })
     }
 }
