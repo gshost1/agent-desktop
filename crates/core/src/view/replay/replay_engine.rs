@@ -19,7 +19,8 @@ use crate::contract::engine_error::EngineError;
 use crate::contract::engine_locator::EngineLocator;
 use crate::contract::node_id::NodeId;
 use crate::contract::observation::Observation;
-use crate::contract::search_hit::SearchHit;
+use crate::contract::read_out::ReadOut;
+use crate::contract::search_out::SearchOut;
 use crate::contract::target::Target;
 use crate::contract::wait_condition::WaitCondition;
 use crate::contract::wait_outcome::WaitOutcome;
@@ -175,7 +176,7 @@ impl Engine for ReplayEngine {
         text: &str,
         role: Option<&str>,
         _deadline: &Deadline,
-    ) -> Result<Vec<SearchHit>, EngineError> {
+    ) -> Result<SearchOut, EngineError> {
         self.answer(EngineCall::Search {
             app: app.clone(),
             text: text.to_string(),
@@ -188,7 +189,7 @@ impl Engine for ReplayEngine {
         app: &AppId,
         scope: Option<NodeId>,
         _deadline: &Deadline,
-    ) -> Result<String, EngineError> {
+    ) -> Result<ReadOut, EngineError> {
         self.answer(EngineCall::Read {
             app: app.clone(),
             scope,

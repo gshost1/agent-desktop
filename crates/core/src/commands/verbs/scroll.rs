@@ -61,7 +61,7 @@ pub fn execute(
         let stop = if let Some(text) = until {
             let result = ctx.engine.search(&app, text, None, ctx.deadline);
             let hits = ctx.result(result, Some(&app))?;
-            hits.iter().any(|hit| hit.visible) || !moved
+            hits.hits.iter().any(|hit| hit.visible) || !moved
         } else {
             to_end && end
         };

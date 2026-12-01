@@ -298,7 +298,7 @@ fn window_key_accepts_the_window_id_and_a_non_ref_text_node() {
     };
     assert_eq!(pressed(window_id, false).target, focused);
     assert_eq!(pressed(window_id, true).target, window_id);
-    let id = engine.search(&app, "Other", None, &deadline).unwrap()[0]
+    let id = engine.search(&app, "Other", None, &deadline).unwrap().hits[0]
         .id
         .unwrap();
     assert_ne!(id, window_id);

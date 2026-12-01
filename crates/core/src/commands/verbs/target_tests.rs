@@ -204,7 +204,7 @@ fn read_resolves_names_through_the_engines_locate() {
                 app: app.clone(),
                 scope: Some(NodeId(13)),
             },
-            "second",
+            json!({ "text": "second" }),
         ),
     ]);
     let mut state = MemorySessionState::new();

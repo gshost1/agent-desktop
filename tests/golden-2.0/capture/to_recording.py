@@ -179,7 +179,7 @@ def scrubbed(value, pairs):
 def main():
     args = sys.argv[1:]
     capture, out = pathlib.Path(args[0]), pathlib.Path(args[1])
-    contract_version, pairs = 18, []
+    contract_version, pairs = 19, []
     rest = args[2:]
     while rest:
         flag, value = rest[0], rest[1]

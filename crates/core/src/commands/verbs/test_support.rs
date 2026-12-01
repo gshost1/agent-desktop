@@ -132,7 +132,7 @@ pub(super) fn search(app: &AppId, text: &str, hits: Vec<SearchHit>) -> RecordedC
             text: text.into(),
             role: None,
         },
-        hits,
+        serde_json::json!({ "hits": hits }),
     )
 }
 

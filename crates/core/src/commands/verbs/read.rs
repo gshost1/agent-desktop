@@ -12,5 +12,6 @@ pub fn execute(ctx: &mut VerbContext<'_>, spec: Option<&TargetSpec>) -> Result<R
         None
     };
     let result = ctx.engine.read(&app, scope, ctx.deadline);
-    ctx.result(result, Some(&app)).map(Reply::Read)
+    ctx.result(result, Some(&app))
+        .map(|out| Reply::Read(out.text))
 }

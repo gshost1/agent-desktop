@@ -42,7 +42,7 @@ fn a_known_id_that_disappears_still_satisfies_gone() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
-    let id = engine.search(&app, "Other", None, &deadline).unwrap()[0]
+    let id = engine.search(&app, "Other", None, &deadline).unwrap().hits[0]
         .id
         .unwrap();
     engine
@@ -68,7 +68,7 @@ fn a_gone_wait_succeeds_after_history_and_the_node_table_evict_the_id() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
-    let id = engine.search(&app, "Ready", None, &deadline).unwrap()[0]
+    let id = engine.search(&app, "Ready", None, &deadline).unwrap().hits[0]
         .id
         .unwrap();
     engine
