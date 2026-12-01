@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v13.1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v14 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -85,7 +85,8 @@ AppModel    { app: AppId, version: u64, windows: Vec<WindowModel>, menubar: Opti
 AppId       { pid, bundle_id: Option<String>, name }
 WindowModel { id: NodeId, kind: WindowKind, title, on_screen: bool, body: Block }
 WindowKind  = Window | Sheet | Dialog | Alert | Popover | Menu
-Block       { id: NodeId, kind: BlockKind, label: Option<String>, items: Vec<Item> }
+Block       { id: NodeId, kind: BlockKind, label: Option<String>, items: Vec<Item>,
+              rows_below: Option<u32> }   (list/table rows the engine knows exist but did not read)
 Item        = Text(TextItem) | Control(Control) | Block(Block)
 TextItem    { id: NodeId, text: String }
 Control     { id: NodeId, stable: StableKey, role: RoleWord, name, value: Option<String>, state: ControlState }
