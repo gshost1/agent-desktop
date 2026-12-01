@@ -1,4 +1,4 @@
-use super::node_id::NodeId;
+use super::anchor::Anchor;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -8,9 +8,9 @@ pub enum EngineLocator {
         name: Option<String>,
         role: Option<String>,
         text: Option<String>,
-        within: Option<NodeId>,
+        within: Option<Anchor>,
         nth: Option<u32>,
-        after: Option<NodeId>,
+        after: Option<Anchor>,
     },
     MenuPath {
         segments: Vec<String>,

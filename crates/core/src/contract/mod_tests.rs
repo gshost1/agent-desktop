@@ -331,3 +331,24 @@ fn a_block_target_names_a_region_by_its_label() {
     assert_eq!(json, r#"{"type":"block","label":"Recent files"}"#);
     assert_eq!(serde_json::from_str::<Target>(&json).unwrap(), target);
 }
+
+#[test]
+fn a_locator_anchor_is_a_ref_or_text_the_engine_resolves() {
+    use super::anchor::Anchor;
+    let locator = EngineLocator::Match {
+        name: Some("Delete".into()),
+        role: None,
+        text: None,
+        within: Some(Anchor::Text {
+            text: "Recent files".into(),
+        }),
+        nth: None,
+        after: Some(Anchor::Id { id: NodeId(7) }),
+    };
+    let json = serde_json::to_string(&locator).unwrap();
+    assert_eq!(
+        serde_json::from_str::<EngineLocator>(&json).unwrap(),
+        locator
+    );
+    assert!(json.contains(r#""within":{"type":"text","text":"Recent files"}"#));
+}

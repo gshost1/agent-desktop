@@ -2,6 +2,7 @@
 //! Every type is serde, because it crosses the resident-process socket and replay tests feed recorded JSON.
 
 pub(crate) mod action_outcome;
+pub(crate) mod anchor;
 pub(crate) mod app_id;
 pub(crate) mod app_model;
 pub(crate) mod block;
@@ -37,7 +38,7 @@ pub(crate) mod window_model;
 pub(crate) mod window_summary;
 
 /// Bumped with every change to spec/engine-contract-2.0.md that changes these types.
-pub const CONTRACT_VERSION: u32 = 16;
+pub const CONTRACT_VERSION: u32 = 17;
 
 #[cfg(test)]
 #[path = "mod_tests.rs"]
