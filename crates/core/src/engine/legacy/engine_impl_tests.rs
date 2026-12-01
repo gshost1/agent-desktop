@@ -133,6 +133,15 @@ fn a_new_token_rebinds_actionable_refs_to_the_old_id() {
     let rebound = engine.model(&app, None, &deadline).unwrap();
     assert_eq!(run_id(&rebound), id);
     assert!(model_walk::control(&rebound, id).unwrap().rebound);
+    engine
+        .with_state(&app, deadline, |_, state, _| {
+            assert_eq!(
+                state.entry(id).unwrap().identity.retained_object.as_deref(),
+                Some("axtok1:new-run")
+            );
+            Ok(())
+        })
+        .unwrap();
     assert_eq!(engine.model(&app, None, &deadline).unwrap(), rebound);
     assert_eq!(
         engine

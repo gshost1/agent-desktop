@@ -77,13 +77,17 @@ fn reconcile(
     let mut refs = Vec::new();
     let mut observed = None;
     if let (Some(summary), Some(snapshot)) = (selected, snapshot.as_ref()) {
-        let root = format!("{}:{}#0", snapshot.tree.role, summary.title);
+        let key = state
+            .window_id(summary.id)
+            .ok_or_else(window_inventory::missing_window)?
+            .to_owned();
         let projection = project(
             ProjectRequest {
                 app: model.app.clone(),
                 version,
                 windows: vec![WindowSource {
                     root: &snapshot.tree,
+                    key,
                     kind: summary.kind,
                     title: summary.title.clone(),
                     on_screen: summary.on_screen,
@@ -97,7 +101,6 @@ fn reconcile(
             &mut WindowIds {
                 table: &mut state.table,
                 window: summary.id,
-                root: &root,
                 root_assigned: false,
             },
         );
@@ -154,23 +157,17 @@ fn reconcile(
         super::merge_refs::preserve_rebound(&mut window.body.items, &rebound);
     }
 
-    let mut keys = Vec::with_capacity(refs.len());
-    for (id, reference) in refs {
-        if let Some(key) = state.table.key_of(id) {
-            keys.push((key.clone(), reference));
-        }
-    }
-    if let Some(before) = previous {
-        rebind(before, &mut model, &mut state.table);
-    }
+    let renames = previous
+        .map(|before| rebind(before, &mut model, &mut state.table))
+        .unwrap_or_default();
     super::merge_refs::update(
         state,
         &model,
         selected,
-        keys.into_iter()
-            .filter_map(|(key, reference)| {
+        refs.into_iter()
+            .filter_map(|(id, reference)| {
                 Some(RefBinding {
-                    id: state.table.lookup(&key)?,
+                    id: renames.get(&id).copied().unwrap_or(id),
                     entry: snapshot.as_ref()?.refmap.get(&reference)?.clone(),
                 })
             })
@@ -199,3 +196,7 @@ fn empty_window(summary: &WindowSummary) -> WindowModel {
         },
     }
 }
+
+#[cfg(test)]
+#[path = "read_window_tests.rs"]
+mod tests;

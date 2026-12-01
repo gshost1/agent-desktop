@@ -4,7 +4,6 @@ use crate::engine::{id_assigner::IdAssigner, identity::node_table::NodeTable, no
 pub(super) struct WindowIds<'a> {
     pub(super) table: &'a mut NodeTable,
     pub(super) window: NodeId,
-    pub(super) root: &'a str,
     pub(super) root_assigned: bool,
 }
 
@@ -16,7 +15,7 @@ impl IdAssigner for WindowIds<'_> {
         }
         match key {
             NodeKey::Path { pid, path } => {
-                let path = path.strip_prefix(self.root).unwrap_or(path);
+                let path = path.find('/').map_or(path.as_str(), |start| &path[start..]);
                 self.table.assign(&NodeKey::Path {
                     pid: *pid,
                     path: format!("body:{}:{path}", self.window.0),
