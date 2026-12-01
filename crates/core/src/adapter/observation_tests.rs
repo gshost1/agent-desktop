@@ -94,3 +94,19 @@ fn preparing_an_application_connection_is_a_no_op_by_default() {
     );
     assert!(resolver.observed.lock().expect("capture lock").is_none());
 }
+
+#[test]
+fn renderer_kind_and_process_start_are_not_supported_by_default() {
+    let resolver = TimedResolver {
+        observed: Mutex::new(None),
+    };
+    let deadline = crate::Deadline::after(1_000).expect("deadline");
+    let renderer = resolver
+        .renderer_kind(crate::ProcessId::new(7), deadline)
+        .expect_err("no platform answer by default");
+    assert!(renderer.is_default_not_supported("renderer_kind"));
+    let started = resolver
+        .process_started_ms(crate::ProcessId::new(7), deadline)
+        .expect_err("no platform answer by default");
+    assert!(started.is_default_not_supported("process_started_ms"));
+}

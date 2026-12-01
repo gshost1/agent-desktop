@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v17.6 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v18 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -97,6 +97,9 @@ RoleWord    = button | link | textbox | checkbox | switch | radio | select | sli
 ControlState { states: Vec<String>, options: Option<Vec<String>>, actions: Vec<String>, visible: bool }
 ```
 
+- A control that holds other controls (a disclosure with its rows, a popup with its items) is followed directly by
+  a `Block { kind: Held { owner: <control id> } }` with what it holds, so `snap --root eN` can render the control
+  and its contents; `Control` itself carries no child links.
 - The engine elides structure that carries no meaning: an unnamed container with no text, no actions
   and one child is replaced by its child. Named groups, lists, tables, toolbars, tabs and landmarks stay
   as blocks. This keeps both the model and the change records small.
