@@ -295,7 +295,7 @@ check() {
         pending probe_setup "$label"
         return
     fi
-    "$@" > "$step_out" 2> "$step_err"
+    DESKREF_E2E_AX_LOG="${step_out%.out}.ax.jsonl" "$@" > "$step_out" 2> "$step_err"
     status=$?
     check_status="$status"
     if [ "$status" -eq 0 ]; then
@@ -352,24 +352,16 @@ ax_command() {
 }
 
 launch_fixture() {
-    local pid running_status=0 start=$SECONDS
-    ax_command running com.agentdesktop.fixture > "$work/fixture-running.out" 2> "$work/fixture-running.err" || running_status=$?
-    if [ "$running_status" -eq 0 ]; then
-        echo "fixture launch: waited 0s (limit ${DESKREF_E2E_AX_TIMEOUT}s); refusing to drive a pre-existing AgentDeskFixture process" >&2
-        return 1
-    elif [ "$running_status" -ne 1 ]; then
-        echo "fixture launch: waited $((SECONDS - start))s (limit ${DESKREF_E2E_AX_TIMEOUT}s); ax-oracle running failed (exit $running_status)" >&2
-        cat "$work/fixture-running.out" "$work/fixture-running.err" >&2
-        return "$running_status"
-    fi
+    local pid
     if [ ! -x "$fixture_bin" ]; then
         echo "fixture launch: waited 0s (limit ${DESKREF_E2E_AX_TIMEOUT}s); not executable: $fixture_bin" >&2
         return 1
     fi
+    "$e2e_python" "$here/oracle/fixture_state.py" fixture-reap "$ax_bin" "$repo_fixture_build" || return "$?"
     "$fixture_bin" >> "$work/fixture.log" 2>&1 < /dev/null &
     pid=$!
     printf '%s\t%s\n' "$pid" "$fixture_bin" >> "$pids"
-    "$e2e_python" "$here/oracle/fixture_state.py" ax-pid "$ax_bin" com.agentdesktop.fixture "$pid" &&
+    "$e2e_python" "$here/oracle/fixture_state.py" fixture-one "$ax_bin" "$repo_fixture_build" "$fixture_bin" "$pid" &&
         ax_value com.agentdesktop.fixture windowTitle '"AgentDesk Fixture"' 'AgentDesk Fixture' || return "$?"
     if [ "${1:-}" = --check-responsiveness ]; then
         "$e2e_python" "$here/oracle/fixture_state.py" ax-responsive "$ax_bin" com.agentdesktop.fixture 'AgentDesk Fixture' || return "$?"
@@ -402,7 +394,7 @@ cleanup() {
 cleanup_check() {
     local label="$1" status=0
     shift
-    "$@" > "$work/cleanup.out" 2> "$work/cleanup.err" || status=$?
+    DESKREF_E2E_AX_LOG="$work/cleanup.ax.jsonl" "$@" > "$work/cleanup.out" 2> "$work/cleanup.err" || status=$?
     [ "$status" -ne 0 ] || return 0
     new_step
     cp "$work/cleanup.out" "$step_out"

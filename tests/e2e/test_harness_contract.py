@@ -88,6 +88,9 @@ class HarnessContract(unittest.TestCase):
                     self.assertNotRegex(unquoted, r"(?:^|\s)(?:>[>]?|[12]>)(?!>)")
                     if line.startswith("fixture_value "):
                         self.assertRegex(line, r'^fixture_value \w+ "\$work/[^/]+"$')
+                    oracle = re.search(r"\b(oracle_ax|ax_value)\s+\S+\s+(\w+)", line)
+                    if line.startswith("oracle_ax ") or "$(ax_value " in line:
+                        self.assertIsNotNone(oracle, "AX calls must name an observation key")
 
     def test_cleanup_only_terminates_a_ledger_pid(self):
         library = (HERE / "lib.sh").read_text()

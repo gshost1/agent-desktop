@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import time
@@ -10,6 +11,24 @@ from pathlib import Path
 
 
 AX_CALL_TIMEOUT = 5
+FIXTURE_BUNDLE = "com.agentdesktop.fixture"
+FIXTURE_EXECUTABLE = ("AgentDeskFixture.app", "Contents", "MacOS", "AgentDeskFixture")
+
+
+def repo_fixture_path(path, build_dir):
+    if not path:
+        return False
+    try:
+        root = build_dir.parent.resolve() / build_dir.name
+        if build_dir.is_symlink():
+            return False
+        parts = Path(path).resolve().relative_to(root).parts
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return parts == FIXTURE_EXECUTABLE or (
+        len(parts) == 5 and re.fullmatch(r"\.fixture-previous\.[A-Za-z0-9]+", parts[0])
+        and parts[1:] == FIXTURE_EXECUTABLE
+    )
 
 
 def timeout_seconds():
@@ -17,6 +36,27 @@ def timeout_seconds():
     if not math.isfinite(value) or value <= 0:
         raise ValueError("DESKREF_E2E_AX_TIMEOUT must be a finite positive number of seconds")
     return value
+
+
+def responsiveness_seconds():
+    value = float(os.environ.get("DESKREF_E2E_AX_RESPONSIVE_MS", "2000"))
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError("DESKREF_E2E_AX_RESPONSIVE_MS must be a finite positive number of milliseconds")
+    return value / 1000
+
+
+def record_ax_read(command, stdout, elapsed, status):
+    path = os.environ.get("DESKREF_E2E_AX_LOG")
+    if not path:
+        return
+    try:
+        payload = json.loads(stdout) if stdout else {}
+    except ValueError:
+        payload = {}
+    with open(path, "a", encoding="utf-8") as log:
+        json.dump({"command": command, "elapsedMs": round(elapsed * 1000, 2),
+                   "exit": status, "oracle": payload}, log, ensure_ascii=False)
+        log.write("\n")
 
 
 def matches(actual, expected):
@@ -60,17 +100,21 @@ def print_last_output(stdout, stderr):
 def main(args):
     limit = timeout_seconds()
     if args == ["validate-timeout"]:
+        responsiveness_seconds()
         return 0
     mode, source, *args = args
     start = time.monotonic()
     if mode == "ax-responsive":
-        limit = min(2, limit)
+        limit = responsiveness_seconds()
     deadline = start + limit
     last_stdout = last_stderr = ""
 
     def ax(command):
         nonlocal last_stdout, last_stderr
-        remaining = min(AX_CALL_TIMEOUT, deadline - time.monotonic())
+        call_started = time.monotonic()
+        remaining = deadline - call_started
+        if mode != "ax-responsive":
+            remaining = min(AX_CALL_TIMEOUT, remaining)
         if remaining <= 0:
             raise subprocess.TimeoutExpired(command, limit)
         try:
@@ -80,9 +124,67 @@ def main(args):
             )
         except subprocess.TimeoutExpired as error:
             last_stdout, last_stderr = error.stdout, error.stderr
+            record_ax_read(command, last_stdout, time.monotonic() - call_started, "timeout")
             raise
         last_stdout, last_stderr = result.stdout, result.stderr
+        record_ax_read(command, last_stdout, time.monotonic() - call_started, result.returncode)
         return result
+
+    if mode in ("fixture-reap", "fixture-one"):
+        build_dir = Path(args[0])
+        expected = Path(args[1]).resolve() if mode == "fixture-one" else None
+        expected_pid = int(args[2]) if expected is not None else None
+        signalled = set()
+        detail = "fixture process inventory unavailable"
+        while time.monotonic() < deadline:
+            try:
+                result = ax(["processes", FIXTURE_BUNDLE])
+                result.check_returncode()
+                processes = json.loads(result.stdout)["processes"]
+                goal = "zero fixture processes" if expected_pid is None else f"one fixture pid {expected_pid} at {expected}"
+                detail = f"expected {goal}; found {json.dumps(processes)}"
+                if mode == "fixture-one":
+                    if len(processes) == 1 and processes[0]["pid"] == expected_pid and (
+                        processes[0]["path"] and Path(processes[0]["path"]).resolve() == expected
+                    ):
+                        print(json.dumps(processes[0]))
+                        return 0
+                elif not processes:
+                    return 0
+                else:
+                    for process in processes:
+                        pid, path, launched_at = (process[key] for key in ("pid", "path", "launchedAt"))
+                        identity = (pid, path, launched_at)
+                        if not repo_fixture_path(path, build_dir) or launched_at is None:
+                            continue
+                        if identity not in signalled:
+                            ax(["terminate", FIXTURE_BUNDLE, *map(str, identity)]).check_returncode()
+                            signalled.add(identity)
+                    if not any((p["pid"], p["path"], p["launchedAt"]) in signalled for p in processes):
+                        detail += "; refusing to terminate processes not identified as this repo's fixture build"
+                        break
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                detail = str(error)
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(0.05, remaining))
+        print(f"fixture launch: waited {time.monotonic() - start:.2f}s (limit {limit:g}s); {detail}", file=sys.stderr)
+        print_last_output(last_stdout, last_stderr)
+        return 1
+
+    if mode == "ax-command" and args[0] == "close":
+        while time.monotonic() < deadline:
+            try:
+                if ax(args).returncode == 0:
+                    return 0
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(0.05, remaining))
+        print(f"AX close: waited {time.monotonic() - start:.2f}s (limit {limit:g}s); {args[1:]!r}", file=sys.stderr)
+        print_last_output(last_stdout, last_stderr)
+        return 1
 
     if mode == "ax-command":
         try:
@@ -98,10 +200,13 @@ def main(args):
     if mode == "ax-responsive":
         app, title = args
         try:
-            result = ax(["snapshot", app, title])
+            result = ax(["snapshot", app, title, "windowTitle", "focusedRole"])
             result.check_returncode()
-            if json.loads(result.stdout).get("windowTitle") != title:
+            payload = json.loads(result.stdout)
+            if payload.get("windowTitle") != title:
                 raise ValueError(f"snapshot did not return window {title!r}")
+            if "focusedRole" not in payload:
+                raise ValueError("snapshot did not report focusedRole")
             elapsed = time.monotonic() - start
             if elapsed > limit:
                 raise ValueError("snapshot exceeded responsiveness limit")
@@ -123,7 +228,7 @@ def main(args):
     elif mode == "ax":
         app, key, *args = args
         window = args[1:] if args else []
-        command = ["front"] if app == "front" else ["snapshot", app, window[0] if window else "", key]
+        command = ["front", key] if app == "front" else ["snapshot", app, window[0] if window else "", key]
         phase = "window appearance" if key in ("windowTitle", "windowCount") else "AX read"
 
         def observe():
@@ -135,7 +240,7 @@ def main(args):
     elif mode == "ax-pid":
         app, *args = args
         key = "pid"
-        phase = "fixture launch" if app == "com.agentdesktop.fixture" else "AX read"
+        phase = "AX read"
 
         def observe():
             result = ax(["pid", app])
@@ -172,6 +277,8 @@ def main(args):
     while time.monotonic() < deadline:
         try:
             data = json.loads(observe())
+            if mode == "ax" and "traversalLimit" in data:
+                raise ValueError(f"AX traversal reached {data['traversalLimit']}")
             if mode == "fixture" and key == "scrollTotal":
                 actual = sum(data[name] for name in ("files1", "files2", "sidebar", "mainScroll", "scroll", "lazyScroll"))
             elif mode == "fixture" and key == "refusalState":
@@ -186,7 +293,7 @@ def main(args):
         except subprocess.CalledProcessError as error:
             detail = (error.stderr or "").strip().splitlines()[-1:] or [f"AX oracle exited {error.returncode}"]
             detail = detail[0]
-            failure_phase = phase if mode == "ax-pid" else "AX read"
+            failure_phase = "AX read"
         except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
             detail = str(error)
             failure_phase = "AX read" if mode == "ax" else phase

@@ -67,7 +67,7 @@ probe_engine() (
     set_scope probe
     # shellcheck source=tests/e2e/lib.sh
     source "$here/lib.sh"
-    if launch_fixture --check-responsiveness > "$work/setup.out" 2> "$work/setup.err"; then
+    if DESKREF_E2E_AX_LOG="$step_dir/setup.ax.jsonl" launch_fixture --check-responsiveness > "$work/setup.out" 2> "$work/setup.err"; then
         cat "$work/setup.out"
         probe text_view snap --app "$fixture"
         probe text_replies check toggle-box --app "$fixture"
@@ -110,10 +110,11 @@ run_suite() {
     read -r -a engines <<< "${ENGINES:-legacy}"
     local engine_names
     engine_names="$(printf '%s' "${engines[*]:-<none>}")"
-    local fixture_dir="$out/build"
+    local repo_fixture_build="$repo/tests/fixture-app/build"
+    local fixture_dir="$repo_fixture_build"
     local build_status=0 version=unavailable version_status=1
     if [ "${DESKREF_E2E_SKIP_BUILD:-0}" = 1 ]; then
-        fixture_dir="${DESKREF_E2E_FIXTURE_DIR:-$repo/tests/fixture-app/build}"
+        fixture_dir="${DESKREF_E2E_FIXTURE_DIR:-$repo_fixture_build}"
     else
         build_offline > "$out/cargo-build.log" 2>&1 || build_status=$?
     fi
