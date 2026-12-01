@@ -20,8 +20,8 @@ mod traversal;
 use crate::tree::AXElement;
 use crate::tree::resolve::resolve_focused::focused_surface_of;
 use agent_desktop_core::{
-    AdapterError, ErrorCode, ObservationRequest, ObservationRoot, ObservationSource, ObservedTree,
-    SnapshotSurface,
+    AdapterError, EngineTiming, ErrorCode, ObservationRequest, ObservationRoot, ObservationSource,
+    ObservedTree, SnapshotSurface,
 };
 use serde_json::json;
 
@@ -134,6 +134,7 @@ fn resolve_root(
     request: &ObservationRequest,
     deadline: std::time::Instant,
 ) -> Result<ResolvedRoot, AdapterError> {
+    let _timing = EngineTiming::until("surface_resolution", deadline);
     let source = ObservationSource::from_root(&root, request.surface);
     match root {
         ObservationRoot::Application { app, .. } => {
@@ -394,7 +395,6 @@ mod tests {
         assert_eq!(error.details.unwrap()["kind"], "locator_root_invalid");
     }
 }
-
 #[cfg(test)]
 #[path = "process_owner_tests.rs"]
 mod process_owner_tests;

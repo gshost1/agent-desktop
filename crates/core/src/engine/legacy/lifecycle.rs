@@ -104,6 +104,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
 
     fn wait_for_first_window(&self, app: &LiveApp, deadline: Deadline) {
         let window_deadline = deadline.capped(FIRST_WINDOW_APPEARANCE);
+        let _timing = crate::EngineTiming::start("launch_window_settle", window_deadline);
         while !window_deadline.is_expired() {
             let attempt = window_deadline.capped(FIRST_WINDOW_ATTEMPT);
             let windows = window_inventory::list(&self.adapter, &app.info, attempt);

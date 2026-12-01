@@ -89,7 +89,8 @@ fn capture_once(
     scope: WindowRecordScope<'_>,
 ) -> Result<Vec<WindowRecord>, AdapterError> {
     ensure_before_deadline(deadline)?;
-    let mut records = records_from_dictionaries(window_dictionaries()?, scope)?;
+    let mut records =
+        records_from_dictionaries(window_dictionaries_with_deadline(Some(deadline))?, scope)?;
     capture_process_instances(&mut records, deadline)?;
     ensure_before_deadline(deadline)?;
     Ok(records)
@@ -185,10 +186,21 @@ pub(in crate::system) fn records_from_dictionaries(
 }
 
 pub(in crate::system) fn window_dictionaries() -> Result<Vec<WindowDictionary>, AdapterError> {
+    window_dictionaries_with_deadline(None)
+}
+
+fn window_dictionaries_with_deadline(
+    deadline: Option<Instant>,
+) -> Result<Vec<WindowDictionary>, AdapterError> {
     use crate::tree::properties::cf_type::borrowed_cf_dictionary;
     use core_graphics::display::CGDisplay;
     let options = window_list_options();
-    let array = CGDisplay::window_list_info(options, None).ok_or_else(|| {
+    let array = {
+        let _timing =
+            deadline.map(|end| agent_desktop_core::EngineTiming::until("cg_window_list", end));
+        CGDisplay::window_list_info(options, None)
+    }
+    .ok_or_else(|| {
         inventory_error("CGWindowListCopyWindowInfo returned null instead of a window inventory")
     })?;
 

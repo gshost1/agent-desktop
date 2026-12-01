@@ -27,6 +27,7 @@ pub(super) fn read(
     };
     Ok(read_retry::until(
         deadline,
+        "menubar_retry",
         |attempt| match build_for_owners(adapter, &options, vec![owner.clone()], attempt) {
             Ok(result) => Ok(Some(result)),
             Err(error) if surface_target::is_confirmed_surface_absence(&error, surface) => Ok(None),

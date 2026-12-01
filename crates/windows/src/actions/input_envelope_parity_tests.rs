@@ -152,6 +152,10 @@ fn policy_denied_keyboard_wire_shape() {
 
     assert_code_wire(&error, ErrorCode::PolicyDenied);
     assert_disposition_wire(&error, DeliverySemantics::not_delivered());
+    assert_eq!(
+        error_wire(&error)["details"]["kind"],
+        agent_desktop_core::FOCUS_FALLBACK_DENIED_KIND
+    );
     assert_eq!(error_wire(&error)["disposition"]["retry"], "safe");
     assert!(
         error_wire(&error)["recovery"]["strategy"]

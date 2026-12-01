@@ -49,18 +49,23 @@ pub(crate) fn type_text(
     .map_err(|error| delivery.annotate(error))
 }
 
+fn ensure_keyboard_policy(policy: InteractionPolicy) -> Result<(), AdapterError> {
+    if !policy.allow_focus_steal {
+        return Err(AdapterError::focus_fallback_denied(
+            "Physical keyboard fallback requires focus permission",
+            policy,
+        ));
+    }
+    Ok(())
+}
+
 fn prepare_target(
     element: &AXElement,
     policy: InteractionPolicy,
     deadline: Deadline,
     delivery: &mut crate::actions::DeliveryTracker,
 ) -> Result<crate::system::process::process_identity::ProcessIdentity, AdapterError> {
-    if !policy.allow_focus_steal {
-        return Err(AdapterError::policy_denied_for_policy(
-            "Physical keyboard fallback requires focus permission",
-            policy,
-        ));
-    }
+    ensure_keyboard_policy(policy)?;
     let pid = crate::system::app::app_ops::pid_from_element(element, deadline)
         .filter(|pid| *pid > 0)
         .ok_or_else(|| {
@@ -207,3 +212,7 @@ fn read_error(attribute: &str, error: i32) -> AdapterError {
     }))
     .with_disposition(agent_desktop_core::DeliverySemantics::not_delivered())
 }
+
+#[cfg(test)]
+#[path = "physical_keyboard_tests.rs"]
+mod tests;

@@ -1,5 +1,5 @@
 use super::LegacyEngine;
-use crate::actions::capability::SET_FOCUS;
+use crate::actions::capability::{PRESS_KEY, SET_FOCUS, SET_VALUE, TYPE_TEXT};
 use crate::adapter::minimal_accessibility_node as node;
 use crate::engine::legacy::{
     fake_adapter::{FakeAdapter, button},
@@ -165,4 +165,87 @@ fn opting_in_dispatches_hover_drag_and_pointer_only_click_with_headed_policy() {
             .iter()
             .all(|request| request.policy == InteractionPolicy::headed())
     );
+}
+
+fn keyboard_adapter(capabilities: &[&str]) -> FakeAdapter {
+    let adapter = FakeAdapter::new();
+    let mut field = node("textfield", "Entry");
+    field.identity.retained_object = Some("axtok1:entry".into());
+    field.presentation.bounds = button("axtok1:bounds").presentation.bounds;
+    field.presentation.available_actions = capabilities.iter().map(|&name| name.into()).collect();
+    let mut root = node("window", "Fixture");
+    root.children.push(field);
+    adapter.trees.lock().unwrap().insert("w-1".into(), root);
+    adapter
+}
+
+fn type_and_press() -> [EngineAction; 2] {
+    [
+        EngineAction::Type {
+            text: "hello".into(),
+        },
+        EngineAction::Press {
+            key: "a".into(),
+            in_target: true,
+        },
+    ]
+}
+
+#[test]
+fn targeted_keyboard_fallback_requires_pointer_permission_before_dispatch() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    for pointer in [false, true] {
+        let engine = LegacyEngine::new(keyboard_adapter(&[SET_VALUE])).with_pointer_input(pointer);
+        let deadline = Deadline::standard().unwrap();
+        let app = engine.apps(&deadline).unwrap().remove(0);
+        for action in type_and_press() {
+            let result = engine.act(&app, &named("Entry"), &action, &deadline);
+            if pointer {
+                assert_eq!(result.unwrap().delivery, Delivery::Delivered);
+            } else {
+                let error = result.unwrap_err();
+                assert_eq!(error.code, RefusalCode::PolicyDenied);
+                assert_eq!(error.details, Some(json!({ "needs": "pointer" })));
+                assert!(
+                    error
+                        .message
+                        .contains("semantic action is unavailable and focus fallback is denied")
+                );
+                assert!(engine.adapter.actions.lock().unwrap().is_empty());
+            }
+        }
+        let requests = engine.adapter.actions.lock().unwrap();
+        if pointer {
+            assert_eq!(requests.len(), 2);
+            assert!(matches!(requests[0].action, Action::TypeText(_)));
+            assert!(matches!(requests[1].action, Action::PressKey(_)));
+            assert!(
+                requests
+                    .iter()
+                    .all(|request| request.policy == InteractionPolicy::headed())
+            );
+        }
+    }
+}
+
+#[test]
+fn adapter_keyboard_focus_refusals_keep_their_message_and_request_pointer_permission() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(keyboard_adapter(&[SET_VALUE, TYPE_TEXT, PRESS_KEY]));
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let message = "Physical keyboard fallback requires focus permission";
+    for action in type_and_press() {
+        *engine.adapter.next_action.lock().unwrap() = Some(Err(
+            AdapterError::focus_fallback_denied(message, InteractionPolicy::headless()),
+        ));
+        let error = engine
+            .act(&app, &named("Entry"), &action, &deadline)
+            .unwrap_err();
+        assert_eq!(error.code, RefusalCode::PolicyDenied);
+        assert_eq!(error.message, message);
+        assert_eq!(error.details, Some(json!({ "needs": "pointer" })));
+    }
 }

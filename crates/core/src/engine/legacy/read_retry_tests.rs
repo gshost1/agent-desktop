@@ -267,3 +267,36 @@ fn post_action_surface_timeout_retries_the_snapshot_without_another_menu_press()
     assert_eq!(engine.adapter.seams.lock().unwrap().menus.len(), 1);
     assert!(engine.adapter.reads.lock().unwrap().len() > 2);
 }
+
+#[test]
+fn engine_timing_is_silent_unless_enabled() {
+    let test = concat!(
+        module_path!(),
+        "::post_action_surface_timeout_retries_the_snapshot_without_another_menu_press"
+    )
+    .trim_start_matches("agent_desktop_core::");
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command.args(["--exact", test, "--nocapture"]);
+
+    let silent = command
+        .env_remove("DESKREF_ENGINE_TIMING")
+        .output()
+        .unwrap();
+    assert!(silent.status.success());
+    assert!(String::from_utf8_lossy(&silent.stdout).contains("1 passed"));
+    assert!(silent.stderr.is_empty(), "{:?}", silent.stderr);
+
+    let enabled = command.env("DESKREF_ENGINE_TIMING", "1").output().unwrap();
+    assert!(enabled.status.success());
+    let timing = String::from_utf8(enabled.stderr).unwrap();
+    for phase in ["inventory", "snapshot", "snapshot_retry", "settle"] {
+        assert!(
+            timing.lines().any(|line| {
+                line.starts_with(&format!("deskref_engine_timing phase={phase} "))
+                    && line.contains("elapsed_ms=")
+                    && line.contains("remaining_ms=")
+            }),
+            "{timing}"
+        );
+    }
+}

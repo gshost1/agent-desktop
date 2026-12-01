@@ -9,7 +9,7 @@ pub(crate) fn exact_window_record_until(
     deadline: Instant,
 ) -> Result<Option<WindowRecord>, AdapterError> {
     exact_window_record_until_with(window_number, deadline, || {
-        let dictionaries = exact_window_dictionaries(window_number)?;
+        let dictionaries = exact_window_dictionaries(window_number, deadline)?;
         let mut records = super::cg_window::records_from_dictionaries(
             dictionaries,
             WindowRecordScope::Window(window_number),
@@ -46,18 +46,24 @@ fn exact_window_record_until_with(
     Ok(record)
 }
 
-fn exact_window_dictionaries(window_number: i64) -> Result<Vec<WindowDictionary>, AdapterError> {
+fn exact_window_dictionaries(
+    window_number: i64,
+    deadline: Instant,
+) -> Result<Vec<WindowDictionary>, AdapterError> {
     let window_id = u32::try_from(window_number).map_err(|_| {
         exact_window_source_error("Window ID is outside the CoreGraphics range", window_number)
     })?;
     let requested = CFArray::from_copyable(&[window_id]);
-    let descriptions =
-        core_graphics::window::create_description_from_array(requested).ok_or_else(|| {
-            exact_window_source_error(
-                "CGWindowListCreateDescriptionFromArray returned null",
-                window_number,
-            )
-        })?;
+    let descriptions = {
+        let _timing = agent_desktop_core::EngineTiming::until("cg_window_exact", deadline);
+        core_graphics::window::create_description_from_array(requested)
+    }
+    .ok_or_else(|| {
+        exact_window_source_error(
+            "CGWindowListCreateDescriptionFromArray returned null",
+            window_number,
+        )
+    })?;
     Ok(descriptions.iter().map(|record| record.clone()).collect())
 }
 

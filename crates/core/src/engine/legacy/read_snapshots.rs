@@ -63,6 +63,7 @@ pub(super) fn read<'a>(
         let mut busy_deadline = None;
         let snapshot = read_retry::until_with_retry_budget(
             initial_deadline,
+            "snapshot_retry",
             |attempt| {
                 let _scope = enter_scope(Some(attempt));
                 build_for_owners(

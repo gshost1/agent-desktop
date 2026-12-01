@@ -151,7 +151,7 @@ pub use refs::ref_process::RefProcess;
 pub use refs::ref_scope::RefScope;
 pub use refs::ref_source::RefSource;
 pub use refs::refs_store::RefStore;
-pub use response::adapter_error::AdapterError;
+pub use response::adapter_error::{AdapterError, FOCUS_FALLBACK_DENIED_KIND};
 pub use response::app_error::AppError;
 pub use response::delivery_disposition::DeliveryDisposition;
 pub use response::error_code::ErrorCode;
@@ -214,6 +214,8 @@ pub use system::window_inventory_error::WINDOW_INVENTORY_TIMEOUT_KIND;
 pub use system::window_op::WindowOp;
 pub use system::window_readback::WindowReadback;
 pub use system::window_state::WindowState;
+#[doc(hidden)]
+pub use trace::engine_timing::EngineTiming;
 pub use trace::trace_sanitize::sanitize_trace_value;
 pub use tree::accname::{resolve_description, resolve_name};
 pub use tree::bounds_space::BoundsSpace;

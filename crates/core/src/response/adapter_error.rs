@@ -5,6 +5,8 @@ use crate::refs::resolve_verdict::COMPLETE_ABSENCE_KINDS;
 use crate::{DeliverySemantics, ErrorCode, InteractionPolicy};
 
 pub(crate) const POINTER_POLICY_DENIED_KIND: &str = "pointer_policy_denied";
+/// Details kind for a keyboard fallback that requires permission to move focus.
+pub const FOCUS_FALLBACK_DENIED_KIND: &str = "focus_fallback_denied";
 
 #[derive(Debug, Error, Clone)]
 #[error("{message}")]
@@ -285,6 +287,21 @@ impl AdapterError {
                 .as_ref()
                 .and_then(|details| details["kind"].as_str())
                 == Some(POINTER_POLICY_DENIED_KIND)
+    }
+
+    /// Refuses physical keyboard fallback before changing focus or sending keys.
+    pub fn focus_fallback_denied(message: impl Into<String>, policy: InteractionPolicy) -> Self {
+        Self::policy_denied_for_policy(message, policy)
+            .with_details(serde_json::json!({ "kind": FOCUS_FALLBACK_DENIED_KIND }))
+    }
+
+    pub(crate) fn is_focus_fallback_denial(&self) -> bool {
+        self.code == ErrorCode::PolicyDenied
+            && self
+                .details
+                .as_ref()
+                .and_then(|details| details["kind"].as_str())
+                == Some(FOCUS_FALLBACK_DENIED_KIND)
     }
 
     pub fn renderer_accessibility_activation_required(message: impl Into<String>) -> Self {

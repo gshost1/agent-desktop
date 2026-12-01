@@ -143,6 +143,6 @@ pub(super) fn request(
     deadline: Deadline,
 ) -> crate::ActionRequest {
     context
-        .request_base(action)
+        .request(action, crate::InteractionPolicy::headless())
         .with_timeout_ms(Some(deadline.remaining_ms()))
 }

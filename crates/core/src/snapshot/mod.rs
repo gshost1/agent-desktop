@@ -85,6 +85,7 @@ fn build_for_owners_with_text(
     deadline: crate::Deadline,
     text_content: bool,
 ) -> Result<SnapshotResult, AppError> {
+    let _timing = crate::EngineTiming::start("snapshot", deadline);
     let (owner, capture) = window_capture::first_surface_owner(owners, |owner| match owner {
         SnapshotOwner::Application(app) => {
             window_capture::capture_application(adapter, opts, app, opts.surface, deadline)

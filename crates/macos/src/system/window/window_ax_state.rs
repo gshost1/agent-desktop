@@ -14,6 +14,7 @@ pub(crate) struct WindowAxState {
 }
 
 pub(crate) fn read_until(pid: i32, deadline: Instant) -> Result<WindowAxState, AdapterError> {
+    let _timing = agent_desktop_core::EngineTiming::until("inventory_ax_state", deadline);
     let app = crate::tree::element_for_pid(pid);
     let focused = focused_identity(&app, pid, deadline)?;
     let mut minimized_by_id = FxHashMap::default();

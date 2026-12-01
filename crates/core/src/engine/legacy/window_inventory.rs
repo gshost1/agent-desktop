@@ -1,8 +1,8 @@
 use super::{legacy_engine::refusal, read_retry, window_binding::WindowBinding};
 use crate::engine::{identity::node_table::NodeTable, node_key::NodeKey};
 use crate::{
-    AppInfo, Deadline, EngineError, NodeId, PlatformAdapter, ProcessIdentity, RefusalCode,
-    WindowFilter, WindowInfo, WindowKind, WindowSummary,
+    AppInfo, Deadline, EngineError, EngineTiming, NodeId, PlatformAdapter, ProcessIdentity,
+    RefusalCode, WindowFilter, WindowInfo, WindowKind, WindowSummary,
 };
 use std::collections::HashMap;
 use std::time::Duration;
@@ -25,8 +25,10 @@ pub(super) fn list(
         focused_only: false,
         app: Some(app.name.clone()),
     };
-    let mut windows = read_retry::until(deadline, |budget| {
-        adapter.list_windows(&filter, budget.capped(INVENTORY_ATTEMPT))
+    let mut windows = read_retry::until(deadline, "inventory_retry", |budget| {
+        let attempt = budget.capped(INVENTORY_ATTEMPT);
+        let _timing = EngineTiming::start("inventory", attempt);
+        adapter.list_windows(&filter, attempt)
     })?;
     windows.retain(|info| belongs_to(info, app) && !info.id.is_empty());
     Ok(windows)
