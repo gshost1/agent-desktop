@@ -73,7 +73,19 @@ fn help_and_version_use_deskref() {
 
 #[test]
 fn reports_exit_codes_for_engine_and_usage_errors() {
-    let error = deskref()
+    let home = fresh_home();
+    let refusal = json!({
+        "contract_version": 17,
+        "calls": [{
+            "call": {"method": "launch", "name": "Editor"},
+            "result": "err",
+            "error": {"code": "platform_not_supported", "message": "launch is not supported on this platform"}
+        }]
+    });
+    let recording = home.join("refusal.json");
+    std::fs::write(&recording, refusal.to_string()).unwrap();
+    let error = deskref_at(&home)
+        .env("DESKREF_ENGINE", format!("replay:{}", recording.display()))
         .args(["--json", "open", "Editor"])
         .output()
         .unwrap();
