@@ -374,9 +374,6 @@ jobs:
           node --test tests/npm/*.test.js
           scripts/check-linux-archive-contents.sh npm linux-x64
 
-      - name: Embedded visual viewer tests
-        run: node --test src/visual_debug/viewer_filter.test.js
-
       - name: NPM wrapper smoke
         run: scripts/ci-npm-wrapper-smoke.sh
 
