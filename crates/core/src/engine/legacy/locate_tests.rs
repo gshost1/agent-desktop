@@ -234,14 +234,6 @@ fn actions_use_the_same_matches_as_locate() {
     let one = named("Run", None, Some(2), None);
     let id = engine.locate(&app, &one, &deadline).unwrap()[0];
     assert_eq!(act(one).unwrap().target, id);
-    let menu = EngineLocator::MenuPath {
-        segments: vec!["File".into()],
-    };
-    assert_eq!(
-        engine.locate(&app, &menu, &deadline).unwrap_err().code,
-        RefusalCode::ActionNotSupported
-    );
-    assert_eq!(act(menu).unwrap_err().code, RefusalCode::ActionNotSupported);
     assert_eq!(engine.adapter.actions.lock().unwrap().len(), 1);
 }
 

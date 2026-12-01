@@ -56,6 +56,16 @@ pub(super) fn refresh(
     window: Option<NodeId>,
     deadline: Deadline,
 ) -> Result<AppModel, EngineError> {
+    refresh_with_focus(adapter, app, state, window, deadline).map(|(model, _)| model)
+}
+
+pub(super) fn refresh_with_focus(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    window: Option<NodeId>,
+    deadline: Deadline,
+) -> Result<(AppModel, Option<NodeId>), EngineError> {
     let infos = window_inventory::list(adapter, &app.info, deadline)?;
     let summaries = window_inventory::bind(adapter, state, &app.info, &infos, deadline)?;
     let selected = window_inventory::select(&summaries, window)?;
@@ -97,7 +107,8 @@ pub(super) fn refresh(
     state
         .table
         .retain_after_read(&scope, &state.history, &keep, MAX_STALE_READS);
-    Ok(model)
+    let focused = summaries.iter().find(|summary| summary.focused);
+    Ok((model, focused.map(|summary| summary.id)))
 }
 
 fn reconcile(

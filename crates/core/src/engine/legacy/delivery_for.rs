@@ -21,6 +21,8 @@ pub(super) fn adapter_refusal(error: AdapterError) -> EngineError {
     {
         Some("menu_path_not_found") => error.code = RefusalCode::MenuPathNotFound,
         Some("target_disabled") => error.code = RefusalCode::ElementDisabled,
+        Some("menu_path_ambiguous" | "text_ambiguous") => error.code = RefusalCode::LocateAmbiguous,
+        Some("text_not_found") => error.code = RefusalCode::LocateNotFound,
         _ => {}
     }
     error

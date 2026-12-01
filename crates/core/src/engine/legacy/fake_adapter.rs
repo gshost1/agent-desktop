@@ -1,11 +1,14 @@
+use super::fake_action_seams::FakeActionSeams;
+use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::adapter::{
     ActionOps, InputOps, ObservationOps, SystemOps, minimal_accessibility_node, observed_tree,
 };
 use crate::locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree};
 use crate::{
-    AccessibilityNode, ActionRequest, ActionResult, AdapterError, AppInfo, Deadline, ElementState,
-    IdentifierEvidence, InteractionLease, LiveElement, LiveIdentity, LocatorField, NativeHandle,
-    ProcessId, ProcessIdentity, Rect, RefEntry, SurfaceInfo, WindowFilter, WindowInfo, WindowState,
+    AccessibilityNode, ActionRequest, ActionResult, AdapterError, AppInfo, Deadline,
+    DeliverySemantics, ElementState, IdentifierEvidence, InteractionLease, LiveElement,
+    LiveIdentity, LocatorField, NativeHandle, ProcessId, ProcessIdentity, Rect, RefEntry,
+    SurfaceInfo, WindowFilter, WindowInfo, WindowState,
 };
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -17,6 +20,7 @@ pub(super) struct FakeAdapter {
     pub(super) reads: Mutex<Vec<String>>,
     pub(super) actions: Mutex<Vec<ActionRequest>>,
     pub(super) next_action: Mutex<Option<Result<ActionResult, AdapterError>>>,
+    pub(super) seams: Mutex<FakeActionSeams>,
 }
 
 impl FakeAdapter {
@@ -34,6 +38,7 @@ impl FakeAdapter {
             reads: Mutex::new(Vec::new()),
             actions: Mutex::new(Vec::new()),
             next_action: Mutex::new(None),
+            seams: Mutex::default(),
         }
     }
 }
@@ -98,6 +103,9 @@ impl ObservationOps for FakeAdapter {
         entry: &RefEntry,
         _deadline: Deadline,
     ) -> Result<NativeHandle, AdapterError> {
+        if let Some(error) = self.seams.lock().unwrap().strict_error.take() {
+            return Err(error);
+        }
         Ok(NativeHandle::new(entry.clone()))
     }
 
@@ -158,6 +166,48 @@ impl ActionOps for FakeAdapter {
             .unwrap()
             .take()
             .unwrap_or_else(|| Ok(ActionResult::delivered_unverified("click")))
+    }
+
+    fn press_menu_path(
+        &self,
+        request: &MenuPathRequest,
+        _deadline: Deadline,
+    ) -> Result<ActionResult, AdapterError> {
+        let mut seams = self.seams.lock().unwrap();
+        let result = seams
+            .menu_result
+            .take()
+            .unwrap_or_else(|| Ok(ActionResult::delivered_unverified("press_menu_path")))?;
+        if result.disposition() != DeliverySemantics::NotDelivered {
+            seams.menus.push(request.clone());
+            if let Some(id) = seams.menu_focus.take() {
+                for window in self.windows.lock().unwrap().iter_mut() {
+                    window.state.is_focused = window.id == id;
+                }
+                self.trees.lock().unwrap().get_mut(&id).unwrap().children[0].children[0]
+                    .identity
+                    .name = Some("Done".into());
+            }
+        }
+        Ok(result)
+    }
+
+    fn select_text(
+        &self,
+        handle: &NativeHandle,
+        request: &SelectTextRequest,
+        _deadline: Deadline,
+    ) -> Result<ActionResult, AdapterError> {
+        let entry = handle.downcast_ref::<RefEntry>().unwrap();
+        let mut seams = self.seams.lock().unwrap();
+        let result = seams
+            .text_result
+            .take()
+            .unwrap_or_else(|| Ok(ActionResult::delivered_unverified("select_text")))?;
+        if result.disposition() != DeliverySemantics::NotDelivered {
+            seams.selections.push((entry.clone(), request.clone()));
+        }
+        Ok(result)
     }
 }
 

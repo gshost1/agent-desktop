@@ -7,6 +7,8 @@ pub(crate) mod closest;
 pub(crate) mod delivery_for;
 pub(crate) mod engine_impl;
 #[cfg(test)]
+pub(crate) mod fake_action_seams;
+#[cfg(test)]
 pub(crate) mod fake_adapter;
 pub(crate) mod legacy_engine;
 pub(crate) mod lifecycle;
