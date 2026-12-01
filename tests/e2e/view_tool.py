@@ -131,6 +131,11 @@ def field(value, path):
     return value
 
 
+def json_refs(envelope, name):
+    return {item["ref"] for item in objects(field(envelope, "data.view"))
+            if item.get("type") == "control" and item.get("name") == name and "ref" in item}
+
+
 def json_command(command, args):
     source, *args = args
     envelope = json.loads(read(source))
@@ -158,9 +163,7 @@ def json_command(command, args):
         print(expected)
     elif command == "json-ref":
         name, = args
-        model = field(envelope, "data.observation.model")
-        refs = {item["ref"] for item in objects(model)
-                if item.get("type") == "control" and item.get("name") == name and "ref" in item}
+        refs = json_refs(envelope, name)
         require(len(refs) == 1, f"expected exactly one ref for {name!r}; got {refs}")
         print(next(iter(refs)))
     elif command == "json-delivery":
@@ -169,10 +172,7 @@ def json_command(command, args):
         print(delivery)
     elif command == "json-same-ref":
         other, name = args
-        def refs(reply):
-            return {item["ref"] for item in objects(field(reply, "data.observation.model"))
-                    if item.get("name") == name and "ref" in item}
-        left, right = refs(envelope), refs(json.loads(read(other)))
+        left, right = json_refs(envelope, name), json_refs(json.loads(read(other)), name)
         require(len(left) == 1 and left == right, f"{name!r}: {left} != {right}")
         print(next(iter(left)))
 

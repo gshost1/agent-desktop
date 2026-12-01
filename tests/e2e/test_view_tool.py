@@ -1,9 +1,68 @@
+import io
+import json
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
-from view_tool import code, parse_line
+from view_tool import code, json_command, parse_line
+
+
+# Excerpt from replaying tests/golden-2.0/views/cut-list.json with
+# snap --app Editor --rows 2-3 --from 1 --to 3.
+SELECTED_SNAP = r'''{
+  "version": "2.0", "ok": true, "command": "snap",
+  "text": "app \"Editor\" window \"Fixture\"\nlist \"Files\" 15 items:\n… 1 item before these (15 in all): deskref snap --rows 1-\n- [e1 button Item 2]\n-- 3 lines, 102 chars; cut: 1 item, 2 lines; more: deskref snap --rows 1- | deskref snap --from 4\n",
+  "data": {
+    "notes": [], "selection": {"from": 1, "root": null, "rows": [2, 3], "to": 3},
+    "view": {
+      "app": {"name": "Editor", "pid": 42, "started_ms": 1}, "version": 7,
+      "windows": [{
+        "id": 1, "kind": "window", "on_screen": true, "title": "Fixture",
+        "body": {"id": 1, "kind": "group", "items": [{
+          "id": 2, "kind": "list", "label": "Files", "type": "block", "items": [
+            {"id": 11, "name": "Item 2", "ref": "e1", "role": "button",
+             "stable": {"key": "node 11"}, "state": {"visible": true}, "type": "control"},
+            {"id": 12, "name": "Item 3", "role": "button",
+             "stable": {"key": "node 12"}, "state": {"visible": true}, "type": "control"}
+          ]
+        }]}
+      }]
+    }
+  }
+}'''
 
 
 class ViewToolTests(unittest.TestCase):
+    def test_json_view_reads_selected_snap(self):
+        checks = (
+            ("field", "data.view.app.name", '"Editor"'),
+            ("field", "data.view.windows.0.title", '"Fixture"'),
+            ("has", "data.view.windows", "role", '"button"'),
+            ("field", "data.selection.rows", "[2,3]"),
+            ("match", "text", r"cut: 1 item, 2 lines"),
+        )
+        with patch("view_tool.read", return_value=SELECTED_SNAP), redirect_stdout(io.StringIO()):
+            for command, *args in checks:
+                with self.subTest(command=command, path=args[0]):
+                    json_command(f"json-{command}", ["snap.json", *args])
+            with self.assertRaises(KeyError):
+                json_command("json-field", ["snap.json", "data.observation.model.app.name", '"Editor"'])
+
+    def test_json_ref_readers_require_new_shape_and_visible_refs(self):
+        old_reply = json.loads(SELECTED_SNAP)
+        old_reply["data"]["observation"] = {"model": old_reply["data"].pop("view")}
+        replies = {"snap.json": SELECTED_SNAP, "old.json": json.dumps(old_reply)}
+        with patch("view_tool.read", side_effect=replies.__getitem__), redirect_stdout(io.StringIO()) as out:
+            json_command("json-ref", ["snap.json", "Item 2"])
+            json_command("json-same-ref", ["snap.json", "snap.json", "Item 2"])
+            self.assertEqual(out.getvalue(), "e1\ne1\n")
+            with self.assertRaisesRegex(ValueError, "expected exactly one ref"):
+                json_command("json-ref", ["snap.json", "Item 3"])
+            with self.assertRaises(KeyError):
+                json_command("json-ref", ["old.json", "Item 2"])
+            with self.assertRaises(KeyError):
+                json_command("json-same-ref", ["snap.json", "old.json", "Item 2"])
+
     def test_spec_format_2_0_d4_textedit_header(self):
         self.assertEqual(parse_line('app "TextEdit" window "deskref fixture.txt"'),
                          ("header", ("TextEdit", "deskref fixture.txt", 1, 1)))

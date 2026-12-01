@@ -6,10 +6,10 @@ source "$here/lib.sh"
 fixture_ready || return 1
 step_json ok snap --app "$fixture"
 j1="$reply_out"
-json_check has "$j1" data.observation.model role '"textbox"'
-json_check has "$j1" data.observation.model name '"Name \"in quotes\" [e1]"'
-json_check has "$j1" data.observation.model value '"line one\nline two"'
-json_check has "$j1" data.observation.model states '["disabled"]'
+json_check has "$j1" data.view role '"textbox"'
+json_check has "$j1" data.view name '"Name \"in quotes\" [e1]"'
+json_check has "$j1" data.view value '"line one\nline two"'
+json_check has "$j1" data.view states '["disabled"]'
 step_json ok snap --app "$fixture"
 json_check same-ref "$j1" "$reply_out" primary-button
 
@@ -32,7 +32,7 @@ text_step text_view ok snap --app "$fixture" --from 1 --to 3
 text_line text_view '^-- 3 lines, .*cut: [0-9]+ lines; more: deskref snap --from 4' "$reply_out"
 
 step_json ok snap --root primary-button --app "$fixture"
-json_check has "$reply_out" data.observation.model name '"primary-button"'
+json_check has "$reply_out" data.view name '"primary-button"'
 text_step text_view ok snap --root primary-button --app "$fixture"
 text_view_check view "$reply_out" "$fixture" primary-button
 feature_check text_view "root excludes the other controls" _no_line "$reply_out" '\[e[0-9]+ textbox text-input'

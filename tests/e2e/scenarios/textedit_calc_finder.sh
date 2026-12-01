@@ -8,7 +8,7 @@ check 'open a fresh TextEdit bench document' textedit_bench
 step_json ok open TextEdit
 oracle_ax com.apple.TextEdit windowTitle "\"$bench_title\""
 step_json ok snap --app TextEdit
-json_check field "$reply_out" data.observation.model.app.name '"TextEdit"'
+json_check field "$reply_out" data.view.app.name '"TextEdit"'
 step_json ok read --app TextEdit
 json_check match "$reply_out" data.text 'Deskref E2E bench document'
 step_json ok find 'bench document' --app TextEdit

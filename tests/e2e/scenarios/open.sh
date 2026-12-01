@@ -11,8 +11,8 @@ text_line text_view '^  AgentDeskFixture: window 1 "AgentDesk Fixture"' "$reply_
 
 step_json ok open "$fixture"
 oracle_ax front frontmost '"com.agentdesktop.fixture"'
-json_check field "$reply_out" data.observation.model.app.name '"AgentDeskFixture"'
-json_check has "$reply_out" data.observation.model.windows name '"primary-button"'
+json_check field "$reply_out" data.view.app.name '"AgentDeskFixture"'
+json_check has "$reply_out" data.view.windows name '"primary-button"'
 text_step text_view ok open "$fixture"
 oracle_ax front frontmost '"com.agentdesktop.fixture"'
 text_view_check view "$reply_out" "$fixture" primary-button text-input

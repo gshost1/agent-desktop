@@ -12,7 +12,7 @@ oracle_fixture secureHasText true
 STEP_LABEL='type --pointer textbox secure-input <synthetic canary>' STEP_RECEIPT=type text_step text_replies ok type --pointer textbox secure-input "$canary" --app "$fixture"
 oracle_fixture secureHasText true
 step_json ok snap --app "$fixture"
-json_check has "$reply_out" data.observation.model value '"••••••••"'
+json_check has "$reply_out" data.view value '"••••••••"'
 text_step text_view ok snap --app "$fixture"
 text_line text_view '\[e[0-9]+ textbox secure-input = "••••••••"' "$reply_out"
 expect_absent "$canary" "$first"
