@@ -140,10 +140,45 @@ fn check_added_then_removed(records: &[Change]) -> Result<(), ApplyError> {
     Ok(())
 }
 
+fn check_unique_titles(records: &[Change]) -> Result<(), ApplyError> {
+    let mut seen: HashSet<NodeId> = HashSet::new();
+    for (index, record) in records.iter().enumerate() {
+        if let Change::Title { window, .. } = record
+            && !seen.insert(*window)
+        {
+            return Err(ApplyError {
+                index,
+                message: format!("duplicate Title for window {}", window.0),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn check_nested_removals(removals: Removals<'_>) -> Result<(), ApplyError> {
+    let (_, removed_roots, _) = removals;
+    for &(outer_id, outer_idx) in removed_roots {
+        for &(inner_id, inner_idx) in removed_roots {
+            if outer_idx != inner_idx && inside_at_removal(removals, outer_id, outer_idx, inner_id)
+            {
+                return Err(ApplyError {
+                    index: inner_idx.max(outer_idx),
+                    message: format!(
+                        "removed item {} is inside removed block {}",
+                        inner_id.0, outer_id.0
+                    ),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Checks the net rule, section order, and dependency order of `records` against `old`.
 pub(crate) fn check_order(old: &AppModel, records: &[Change]) -> Result<(), ApplyError> {
     check_net(records)?;
     check_sections(records)?;
+    check_unique_titles(records)?;
     check_added_then_removed(records)?;
 
     let old_ranges = build_old_ranges(old);
@@ -163,6 +198,8 @@ pub(crate) fn check_order(old: &AppModel, records: &[Change]) -> Result<(), Appl
             _ => {}
         }
     }
+
+    check_nested_removals((&old_ranges, &removed_roots, &moved_at))?;
 
     for (index, record) in records.iter().enumerate() {
         match record {
