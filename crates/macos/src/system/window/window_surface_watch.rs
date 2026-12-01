@@ -42,19 +42,22 @@ pub(crate) fn distinct_window(own: Option<i64>, host: Option<i64>) -> Option<i64
     own.filter(|own| host != Some(*own))
 }
 
-pub(crate) fn window_on_screen(window: i64) -> Result<bool, AdapterError> {
-    use super::cg_window::{WindowRecordScope, records_from_dictionaries, window_dictionaries};
+pub(crate) fn window_on_screen(window: i64, deadline: Instant) -> Result<bool, AdapterError> {
+    use super::cg_window::{WindowRecordScope, capture};
 
     Ok(
-        records_from_dictionaries(window_dictionaries()?, WindowRecordScope::Window(window))?
+        capture::capture_records(deadline, WindowRecordScope::Window(window))?
             .iter()
             .any(|record| record.presence.is_onscreen()),
     )
 }
 
 /// The closed signal for `window`, or nothing while it is still on screen.
-pub(crate) fn closed_signal(window: i64) -> Result<Option<&'static str>, AdapterError> {
-    Ok((!window_on_screen(window)?).then_some(SURFACE_WINDOW_CLOSED))
+pub(crate) fn closed_signal(
+    window: i64,
+    deadline: Instant,
+) -> Result<Option<&'static str>, AdapterError> {
+    Ok((!window_on_screen(window, deadline)?).then_some(SURFACE_WINDOW_CLOSED))
 }
 
 #[cfg(test)]

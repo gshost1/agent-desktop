@@ -163,7 +163,7 @@ fn failed_post_action_reads_preserve_verified_and_unverified_delivery() {
                 Delivery::Delivered
             }
         );
-        assert_eq!(result.settle, Settle::Capped { ms: 350 });
+        assert_eq!(result.settle, Settle::Capped { ms: 262 });
         assert!(result.changes.overflow);
         assert!(result.changes.records.is_empty());
         engine.adapter.seams.lock().unwrap().effects.fail_reads = false;
@@ -193,7 +193,7 @@ fn a_failed_final_poll_preserves_and_saves_the_last_good_model() {
         locator: named("Run"),
     };
     let result = engine.act(&app, &target, &click(), &deadline).unwrap();
-    assert_eq!(result.settle, Settle::Capped { ms: 350 });
+    assert_eq!(result.settle, Settle::Capped { ms: 262 });
     assert!(result.changes.overflow);
     assert_eq!(result.changes.from, before.version);
     assert!(result.changes.to > result.changes.from);

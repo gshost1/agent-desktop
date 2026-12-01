@@ -65,7 +65,7 @@ fn read_menu(pid: i32, deadline: Deadline) -> Result<bool, AdapterError> {
         });
     }
     let instant = crate::tree::locator_deadline::from_operation(deadline)?;
-    crate::system::window::popup_menu_window::menu_shown(pid, || {
+    crate::system::window::popup_menu_window::menu_shown(pid, instant, || {
         crate::tree::surfaces::is_menu_open(pid, instant)
     })
 }

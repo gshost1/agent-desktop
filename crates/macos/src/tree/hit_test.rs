@@ -48,7 +48,11 @@ mod imp {
         decide_hit(
             || accessibility_hit(target, &point, deadline),
             || crate::tree::properties::ax_ipc::pid(target, deadline).ok(),
-            |pid| crate::system::window::window_stack_occluder::intercepting_window(&point, pid),
+            |pid| {
+                crate::system::window::window_stack_occluder::intercepting_window(
+                    &point, pid, deadline,
+                )
+            },
         )
     }
 

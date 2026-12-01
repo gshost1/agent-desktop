@@ -87,6 +87,29 @@ impl ObservationOps for FakeAdapter {
         Ok(self.inventory())
     }
 
+    fn cached_windows(&self, _app: &AppInfo) -> Result<Vec<WindowInfo>, AdapterError> {
+        Ok(self
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .cached_windows
+            .clone())
+    }
+
+    fn list_accessibility_windows(
+        &self,
+        _app: &AppInfo,
+        deadline: Deadline,
+    ) -> Result<Vec<WindowInfo>, AdapterError> {
+        let seams = self.seams.lock().unwrap();
+        let reads = &seams.effects.reads;
+        crate::wait::deadline::sleep(reads.accessibility_read_time.min(deadline.remaining()));
+        deadline.ensure_remaining()?;
+        Ok(reads.accessibility_windows.clone())
+    }
+
     fn list_surfaces(
         &self,
         _process: ProcessIdentity,

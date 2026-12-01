@@ -213,6 +213,7 @@ pub(in crate::system) fn stabilize_global_with(
             Err(error) if retryable_global_error(&error) => {
                 last_error = Some(error);
             }
+            Err(error) if super::cg_window::worker::is_stall(&error) => return Err(error),
             Err(error) if error.code == ErrorCode::Timeout && last_error.is_some() => {
                 return Err(global_timeout(attempts, last_error.as_ref()));
             }

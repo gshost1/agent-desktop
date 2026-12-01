@@ -1,7 +1,7 @@
 use super::{
-    action_for, action_settle::ActionSettle, app_state::LegacyAppState, delivery_for,
-    legacy_engine::LegacyEngine, live_app::LiveApp, locate, locate_read, model_walk, press,
-    read_window, scroll_target, window_inventory,
+    action_for, action_settle::ActionSettle, app_state::LegacyAppState, degraded_inventory,
+    delivery_for, legacy_engine::LegacyEngine, live_app::LiveApp, locate, locate_read, model_walk,
+    press, read_window, scroll_target, window_inventory,
 };
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::tree::state::{SECURE, SECURE_VALUE_MASK, has_state};
@@ -199,7 +199,10 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     verified,
                 },
             );
-            let readback = after.as_ref().and_then(|after| readback(after, id, action));
+            let readback = after
+                .as_ref()
+                .filter(|model| !degraded_inventory::cg_truncated(model))
+                .and_then(|after| readback(after, id, action));
             let readback = match action {
                 EngineAction::SelectText { text, .. }
                     if matches!(delivery, Delivery::Verified { .. }) =>

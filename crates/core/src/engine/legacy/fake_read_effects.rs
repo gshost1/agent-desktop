@@ -1,10 +1,13 @@
-use crate::{AdapterError, Deadline, ErrorCode, ProcessId};
+use crate::{AdapterError, Deadline, ErrorCode, ProcessId, WindowInfo};
 use std::collections::{HashMap, VecDeque};
 
 #[derive(Default)]
 pub(super) struct FakeReadEffects {
     pub(super) inventory_errors: VecDeque<(AdapterError, bool)>,
     pub(super) inventory_reads: usize,
+    pub(super) cached_windows: Vec<WindowInfo>,
+    pub(super) accessibility_windows: Vec<WindowInfo>,
+    pub(super) accessibility_read_time: std::time::Duration,
     pub(super) snapshot_errors: VecDeque<AdapterError>,
     pub(super) menubar_errors: VecDeque<AdapterError>,
     pub(super) menubar_error: Option<AdapterError>,
