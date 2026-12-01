@@ -36,19 +36,19 @@ typedef struct {
   double ms;
 } d2_read;
 
-static double d2_now_ms(void) {
+static inline double d2_now_ms(void) {
   struct timespec t;
   clock_gettime(CLOCK_REALTIME, &t);
   return t.tv_sec * 1000.0 + t.tv_nsec / 1e6;
 }
 
-static double d2_mono_ms(void) {
+static inline double d2_mono_ms(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
   return t.tv_sec * 1000.0 + t.tv_nsec / 1e6;
 }
 
-static d2_token_fn d2_token_create(void) {
+static inline d2_token_fn d2_token_create(void) {
   static int looked = 0;
   static d2_token_fn fn = NULL;
   if (!looked) {
@@ -58,7 +58,7 @@ static d2_token_fn d2_token_create(void) {
   return fn;
 }
 
-static void d2_copy_str(AXUIElementRef e, CFStringRef attr, char *out, size_t cap) {
+static inline void d2_copy_str(AXUIElementRef e, CFStringRef attr, char *out, size_t cap) {
   out[0] = 0;
   CFTypeRef v = NULL;
   if (AXUIElementCopyAttributeValue(e, attr, &v) != kAXErrorSuccess || !v) return;
@@ -81,7 +81,7 @@ static void d2_copy_str(AXUIElementRef e, CFStringRef attr, char *out, size_t ca
   CFRelease(v);
 }
 
-static void d2_identity(AXUIElementRef e, char *role, char *key) {
+static inline void d2_identity(AXUIElementRef e, char *role, char *key) {
   char subrole[D2_ROLE], title[160], desc[120], ident[120];
   d2_copy_str(e, kAXRoleAttribute, role, D2_ROLE);
   d2_copy_str(e, kAXSubroleAttribute, subrole, sizeof subrole);
@@ -91,7 +91,7 @@ static void d2_identity(AXUIElementRef e, char *role, char *key) {
   snprintf(key, D2_KEY, "%s|%s|%s|%s|%s", role, subrole, title, desc, ident);
 }
 
-static void d2_walk(d2_read *r, AXUIElementRef e, int parent, int depth) {
+static inline void d2_walk(d2_read *r, AXUIElementRef e, int parent, int depth) {
   if (depth > D2_MAX_DEPTH || r->n >= D2_MAX_NODES) return;
   char role[D2_ROLE], key[D2_KEY];
   d2_identity(e, role, key);
@@ -127,10 +127,10 @@ static void d2_walk(d2_read *r, AXUIElementRef e, int parent, int depth) {
   }
 }
 
-static int d2_prior_enhanced = -1;
-static int d2_prior_manual = -1;
+static inline int d2_prior_enhanced = -1;
+static inline int d2_prior_manual = -1;
 
-static int d2_read_flag(AXUIElementRef app, CFStringRef attr) {
+static inline int d2_read_flag(AXUIElementRef app, CFStringRef attr) {
   CFTypeRef v = NULL;
   int out = 0;
   if (AXUIElementCopyAttributeValue(app, attr, &v) == kAXErrorSuccess && v) {
@@ -140,7 +140,7 @@ static int d2_read_flag(AXUIElementRef app, CFStringRef attr) {
   return out;
 }
 
-static AXUIElementRef d2_app(pid_t pid, int activate) {
+static inline AXUIElementRef d2_app(pid_t pid, int activate) {
   AXUIElementRef system = AXUIElementCreateSystemWide();
   AXUIElementSetMessagingTimeout(system, 2.0f);
   CFRelease(system);
@@ -155,14 +155,14 @@ static AXUIElementRef d2_app(pid_t pid, int activate) {
   return app;
 }
 
-static void d2_restore(AXUIElementRef app) {
+static inline void d2_restore(AXUIElementRef app) {
   if (d2_prior_enhanced == 0)
     AXUIElementSetAttributeValue(app, CFSTR("AXEnhancedUserInterface"), kCFBooleanFalse);
   if (d2_prior_manual == 0)
     AXUIElementSetAttributeValue(app, CFSTR("AXManualAccessibility"), kCFBooleanFalse);
 }
 
-static void d2_read_app(d2_read *r, AXUIElementRef app) {
+static inline void d2_read_app(d2_read *r, AXUIElementRef app) {
   memset(r, 0, sizeof *r);
   r->nodes = calloc(D2_MAX_NODES, sizeof(d2_node));
   r->by_element = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks,
