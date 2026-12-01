@@ -55,8 +55,18 @@ fn has_unread_rows(node: &AccessibilityNode) -> bool {
         .is_some_and(|total| usize::try_from(total).unwrap_or(usize::MAX) > node.children.len())
 }
 
+/// A structural container that carries a ref only because it scrolls or advertises an action (a scroll area, a
+/// group, a table of text) still holds content: it projects as a Block that keeps its ref, so its text survives.
+fn is_ref_bearing_structure(node: &AccessibilityNode) -> bool {
+    !node.children.is_empty()
+        && !is_interactive_role(&node.role)
+        && is_container_role(&node.role)
+        && block_kind_for(&node.role) != BlockKind::Row
+}
+
 fn projects_as_container(node: &AccessibilityNode) -> bool {
     !is_control(node)
+        || is_ref_bearing_structure(node)
         || (is_interactive_container_role(&node.role)
             && (has_interactive_descendant(node) || has_unread_rows(node)))
 }
@@ -228,6 +238,9 @@ impl<'a> Projector<'a> {
         }
         let kind = block_kind_for(&node.role);
         let rows_below = rows_below_for(&kind, node);
+        if items.is_empty() && rows_below.is_none() && is_control(node) {
+            return self.visit_control(node, path, labels);
+        }
         if items.is_empty() {
             if (label.is_some() && is_container_role(&node.role)) || rows_below.is_some() {
                 let id = self.claim_id(node, path)?;
