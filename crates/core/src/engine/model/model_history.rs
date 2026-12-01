@@ -38,8 +38,16 @@ impl ModelHistory {
         Self::default()
     }
 
-    /// Appends a new model snapshot, dropping the oldest when more than 8 are held.
+    /// Appends a new model snapshot, replacing an existing entry with the same version and dropping the oldest past 8.
     pub(crate) fn push(&mut self, model: AppModel) {
+        if let Some(slot) = self
+            .models
+            .iter_mut()
+            .find(|held| held.version == model.version)
+        {
+            *slot = model;
+            return;
+        }
         self.models.push(model);
         if self.models.len() > MAX_MODELS {
             let excess = self.models.len() - MAX_MODELS;

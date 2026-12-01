@@ -1,5 +1,6 @@
 use super::applier::Applier;
 use super::apply_error::ApplyError;
+use super::check_order::check_order;
 use crate::{AppModel, Change, NodeId};
 use std::collections::HashSet;
 
@@ -55,7 +56,7 @@ pub(crate) fn check_net(records: &[Change]) -> Result<(), ApplyError> {
 /// Applies `records` in order to a copy of `model` and stamps it `to`. A record that names an id the model does
 /// not hold, or whose old value does not match, is an error carrying that record's index.
 pub(crate) fn apply(model: &AppModel, records: &[Change], to: u64) -> Result<AppModel, ApplyError> {
-    check_net(records)?;
+    check_order(records)?;
     let mut applier = Applier::new(model.clone(), records);
     for (index, record) in records.iter().enumerate() {
         applier

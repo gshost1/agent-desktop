@@ -107,3 +107,23 @@ fn history_round_trips_through_serde_json() {
     assert_eq!(restored, history);
     assert_eq!(restored.changes_since(1), history.changes_since(1));
 }
+
+#[test]
+fn push_replaces_existing_model_with_same_version() {
+    let mut history = ModelHistory::new();
+    history.push(app_model(
+        1,
+        vec![window_model(1, "A", vec![text_item(2, "first")])],
+    ));
+    history.push(app_model(
+        1,
+        vec![window_model(1, "A", vec![text_item(2, "replaced")])],
+    ));
+    let latest = history.latest().expect("latest");
+    assert_eq!(latest.windows[0].body.items, vec![text_item(2, "replaced")]);
+    let ChangesSince::Changes(set) = history.changes_since(1) else {
+        panic!("expected changes");
+    };
+    assert!(set.records.is_empty());
+    assert!(set.churn.is_empty());
+}

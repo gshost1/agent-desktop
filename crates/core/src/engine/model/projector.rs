@@ -1,4 +1,6 @@
-use super::block_kind_for::{block_kind_for, is_elidable};
+use super::block_kind_for::{
+    block_kind_for, is_container_role, is_elidable, is_interactive_container_role,
+};
 use super::item_walk::item_id;
 use super::node_text::{control_name, is_shown, option_names, own_label, own_text};
 use super::role_word::{role_word, role_word_text};
@@ -10,7 +12,7 @@ use crate::{
 };
 use std::collections::{HashMap, HashSet};
 
-/// Walks one app's accessibility trees and builds elided items, handing out ids through the assigner.
+/// Walks one app's accessibility trees and builds elided items, handing out unique ids through the assigner.
 pub(crate) struct Projector<'a> {
     pid: i32,
     ids: &'a mut dyn IdAssigner,
@@ -18,11 +20,37 @@ pub(crate) struct Projector<'a> {
     focused: Option<NodeId>,
     focus_claimed: bool,
     scope: String,
-    seen_tokens: HashSet<String>,
+    seen_ids: HashSet<NodeId>,
+}
+
+/// Escapes path segment delimiters so names containing `/`, `#`, `:` or `%` cannot collide.
+pub(crate) fn escape_segment(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '%' => escaped.push_str("%25"),
+            '/' => escaped.push_str("%2F"),
+            '#' => escaped.push_str("%23"),
+            ':' => escaped.push_str("%3A"),
+            other => escaped.push(other),
+        }
+    }
+    escaped
 }
 
 fn is_control(node: &AccessibilityNode) -> bool {
     node.ref_id.is_some() || is_interactive_role(&node.role)
+}
+
+fn has_interactive_descendant(node: &AccessibilityNode) -> bool {
+    node.children
+        .iter()
+        .any(|child| is_control(child) || has_interactive_descendant(child))
+}
+
+fn projects_as_container(node: &AccessibilityNode) -> bool {
+    !is_control(node)
+        || (is_interactive_container_role(&node.role) && has_interactive_descendant(node))
 }
 
 fn segment(
@@ -33,7 +61,12 @@ fn segment(
     let slot = counts
         .entry((node.role.clone(), name.to_string()))
         .or_insert(0);
-    let segment = format!("{}:{}#{}", node.role, name, slot);
+    let segment = format!(
+        "{}:{}#{}",
+        escape_segment(&node.role),
+        escape_segment(name),
+        slot
+    );
     *slot += 1;
     segment
 }
@@ -59,11 +92,11 @@ impl<'a> Projector<'a> {
             focused: None,
             focus_claimed: false,
             scope: String::new(),
-            seen_tokens: HashSet::new(),
+            seen_ids: HashSet::new(),
         }
     }
 
-    /// Sets the `{app}|{window kind}:{title}` prefix of the stable keys built next.
+    /// Sets the `{app}|{window kind}` prefix of the stable keys built next.
     pub(crate) fn set_scope(&mut self, scope: String) {
         self.scope = scope;
     }
@@ -85,14 +118,24 @@ impl<'a> Projector<'a> {
         }
     }
 
-    /// The id of a node, or `None` when its remote token was already projected in this pass.
-    pub(crate) fn claim_id(&mut self, node: &AccessibilityNode, path: &str) -> Option<NodeId> {
-        if let Some(token) = &node.identity.retained_object
-            && !self.seen_tokens.insert(token.clone())
-        {
-            return None;
+    /// Claims a unique id for `node` in this pass, minting a disambiguated id if the primary one was already claimed.
+    pub(crate) fn claim_id(&mut self, node: &AccessibilityNode, path: &str) -> NodeId {
+        let primary = self.ids.assign(&self.key(node, path));
+        if self.seen_ids.insert(primary) {
+            return primary;
         }
-        Some(self.ids.assign(&self.key(node, path)))
+        let mut attempt = 1usize;
+        loop {
+            let fallback = NodeKey::Path {
+                pid: self.pid,
+                path: format!("{path}#dup{attempt}"),
+            };
+            let id = self.ids.assign(&fallback);
+            if self.seen_ids.insert(id) {
+                return id;
+            }
+            attempt += 1;
+        }
     }
 
     /// Claims focus for `node` when it is the first focused node in document order.
@@ -113,16 +156,11 @@ impl<'a> Projector<'a> {
         path: &str,
         labels: &mut Vec<String>,
     ) -> Vec<Item> {
-        if let Some(token) = &node.identity.retained_object
-            && self.seen_tokens.contains(token)
-        {
-            return Vec::new();
-        }
         let claims = self.claims_focus(node);
-        let items = if is_control(node) {
-            self.visit_control(node, path, labels)
-        } else {
+        let items = if projects_as_container(node) {
             self.visit_container(node, path, labels)
+        } else {
+            self.visit_control(node, path, labels)
         };
         if claims {
             if let Some(first) = items.first() {
@@ -154,9 +192,7 @@ impl<'a> Projector<'a> {
         path: &str,
         labels: &mut Vec<String>,
     ) -> Vec<Item> {
-        let Some(id) = self.claim_id(node, path) else {
-            return Vec::new();
-        };
+        let id = self.claim_id(node, path);
         let control = self.control(node, id, labels, option_names(node));
         let mut items = vec![Item::Control(control)];
         self.collect_controls(node, path, labels, &mut items);
@@ -194,16 +230,28 @@ impl<'a> Projector<'a> {
         if label.is_some() {
             labels.pop();
         }
+        let kind = block_kind_for(&node.role);
         if items.is_empty() {
+            if label.is_some() && is_container_role(&node.role) {
+                let id = self.claim_id(node, path);
+                if let Some(reference) = &node.ref_id {
+                    self.refs.push((id, reference.clone()));
+                }
+                return vec![Item::Block(Block {
+                    id,
+                    kind,
+                    label,
+                    items,
+                })];
+            }
             return match own_text(node).map(str::to_string) {
-                Some(text) => self
-                    .claim_id(node, path)
-                    .map(|id| vec![Item::Text(TextItem { id, text })])
-                    .unwrap_or_default(),
+                Some(text) => {
+                    let id = self.claim_id(node, path);
+                    vec![Item::Text(TextItem { id, text })]
+                }
                 None => Vec::new(),
             };
         }
-        let kind = block_kind_for(&node.role);
         if is_elidable(&kind)
             && label.is_none()
             && node.presentation.available_actions.is_empty()
@@ -211,15 +259,16 @@ impl<'a> Projector<'a> {
         {
             return items;
         }
-        match self.claim_id(node, path) {
-            Some(id) => vec![Item::Block(Block {
-                id,
-                kind,
-                label,
-                items,
-            })],
-            None => items,
+        let id = self.claim_id(node, path);
+        if let Some(reference) = &node.ref_id {
+            self.refs.push((id, reference.clone()));
         }
+        vec![Item::Block(Block {
+            id,
+            kind,
+            label,
+            items,
+        })]
     }
 
     /// Builds the control for `node`, recording its snapshot ref against `id`.
@@ -265,16 +314,15 @@ impl<'a> Projector<'a> {
     }
 
     /// The menubar block: the top-level menu titles as controls, without their submenus.
-    pub(crate) fn menubar(&mut self, node: &AccessibilityNode) -> Option<Block> {
+    pub(crate) fn menubar(&mut self, node: &AccessibilityNode) -> Block {
         let name = node.identity.name.as_deref().unwrap_or_default();
-        let path = format!("menubar/{}:{}#0", node.role, name);
+        let path = format!(
+            "menubar/{}:{}#0",
+            escape_segment(&node.role),
+            escape_segment(name)
+        );
         let claims = self.claims_focus(node);
-        let Some(id) = self.claim_id(node, &path) else {
-            if claims {
-                self.focus_claimed = false;
-            }
-            return None;
-        };
+        let id = self.claim_id(node, &path);
         if claims {
             self.set_focused(Some(id));
         }
@@ -282,20 +330,21 @@ impl<'a> Projector<'a> {
         let mut items = Vec::new();
         for (child, child_path) in node.children.iter().zip(&paths) {
             let child_claims = self.claims_focus(child);
-            if let Some(child_id) = self.claim_id(child, child_path) {
-                if child_claims {
-                    self.set_focused(Some(child_id));
-                }
-                items.push(Item::Control(self.control(child, child_id, &[], None)));
-            } else if child_claims {
-                self.focus_claimed = false;
+            let child_id = self.claim_id(child, child_path);
+            if child_claims {
+                self.set_focused(Some(child_id));
             }
+            items.push(Item::Control(self.control(child, child_id, &[], None)));
         }
-        Some(Block {
+        Block {
             id,
             kind: BlockKind::Menu,
             label: None,
             items,
-        })
+        }
     }
 }
+
+#[cfg(test)]
+#[path = "projector_tests.rs"]
+mod tests;

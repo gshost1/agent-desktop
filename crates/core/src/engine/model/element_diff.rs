@@ -30,7 +30,6 @@ fn identity_changed(old: &Control, new: &Control) -> bool {
     old.role != new.role
         || old.name != new.name
         || old.stable != new.stable
-        || old.rebound != new.rebound
         || old.state.options != new.state.options
         || old.state.actions != new.state.actions
         || old.state.visible != new.state.visible

@@ -93,25 +93,28 @@ fn pair(
 fn a_unique_match_keeps_the_old_id() {
     let (previous, mut current, mut table, old_id) = pair(RoleWord::Button, "Save", "Save");
     let new_id = first_control(&current).id;
-    assert_eq!(rebind(&previous, &mut current, &mut table), 1);
+    assert_eq!(rebind(&previous, &mut current, &mut table).len(), 1);
     let rebound = first_control(&current);
     assert_eq!(rebound.id, old_id);
     assert!(rebound.rebound);
     assert!(!table.knows(new_id));
     assert_eq!(table.lookup(&key("new")), Some(old_id));
+    assert!(table.lookup(&key("old")).is_none());
+    let returning = table.assign(&key("old"));
+    assert_ne!(returning, old_id);
 }
 
 #[test]
 fn a_different_role_does_not_rebind() {
     let (previous, mut current, mut table, _) = pair(RoleWord::Link, "Save", "Save");
-    assert_eq!(rebind(&previous, &mut current, &mut table), 0);
+    assert!(rebind(&previous, &mut current, &mut table).is_empty());
     assert!(!first_control(&current).rebound);
 }
 
 #[test]
 fn a_different_stable_key_does_not_rebind() {
     let (previous, mut current, mut table, _) = pair(RoleWord::Button, "Save", "Other");
-    assert_eq!(rebind(&previous, &mut current, &mut table), 0);
+    assert!(rebind(&previous, &mut current, &mut table).is_empty());
 }
 
 #[test]
@@ -128,7 +131,7 @@ fn a_different_parent_does_not_rebind() {
     };
     let mut current = model(&mut table, vec![Item::Block(nested)], None);
     current.windows[0].id = previous.windows[0].id;
-    assert_eq!(rebind(&previous, &mut current, &mut table), 0);
+    assert!(rebind(&previous, &mut current, &mut table).is_empty());
 }
 
 #[test]
@@ -139,7 +142,48 @@ fn an_ambiguous_old_key_does_not_rebind() {
     let new = control(&mut table, "new", RoleWord::Button, "Save", false);
     let mut current = model(&mut table, vec![Item::Control(new)], None);
     current.windows[0].id = previous.windows[0].id;
-    assert_eq!(rebind(&previous, &mut current, &mut table), 0);
+    assert!(rebind(&previous, &mut current, &mut table).is_empty());
+}
+
+#[test]
+fn an_ambiguous_new_key_does_not_rebind() {
+    let mut table = NodeTable::with_salt(3);
+    let old = control(&mut table, "old", RoleWord::Button, "Save", false);
+    let previous = model(&mut table, vec![Item::Control(old)], None);
+    let new = control(&mut table, "new", RoleWord::Button, "Save", true);
+    let mut current = model(&mut table, vec![Item::Control(new)], None);
+    current.windows[0].id = previous.windows[0].id;
+    assert!(rebind(&previous, &mut current, &mut table).is_empty());
+}
+
+#[test]
+fn truncated_models_do_not_rebind() {
+    let (mut previous, mut current, mut table, _) = pair(RoleWord::Button, "Save", "Save");
+    previous.truncated = Some(crate::Truncation {
+        nodes_read: 10,
+        reason: "budget".to_string(),
+    });
+    assert!(rebind(&previous, &mut current, &mut table).is_empty());
+
+    previous.truncated = None;
+    current.truncated = Some(crate::Truncation {
+        nodes_read: 10,
+        reason: "budget".to_string(),
+    });
+    assert!(rebind(&previous, &mut current, &mut table).is_empty());
+}
+
+#[test]
+fn rebind_projection_rewrites_refs_to_rebound_ids() {
+    let (previous, current, mut table, old_id) = pair(RoleWord::Button, "Save", "Save");
+    let fresh_id = first_control(&current).id;
+    let mut projection = Projection {
+        model: current,
+        refs: vec![(fresh_id, "e1".to_string())],
+    };
+    let renames = rebind_projection(&previous, &mut projection, &mut table);
+    assert_eq!(renames.get(&fresh_id), Some(&old_id));
+    assert_eq!(projection.refs, vec![(old_id, "e1".to_string())]);
 }
 
 #[test]
@@ -151,7 +195,7 @@ fn two_candidates_do_not_rebind() {
     let new = control(&mut table, "new", RoleWord::Button, "Save", false);
     let mut current = model(&mut table, vec![Item::Control(new)], None);
     current.windows[0].id = previous.windows[0].id;
-    assert_eq!(rebind(&previous, &mut current, &mut table), 0);
+    assert!(rebind(&previous, &mut current, &mut table).is_empty());
 }
 
 #[test]
@@ -167,7 +211,7 @@ fn two_successors_do_not_rebind() {
         None,
     );
     current.windows[0].id = previous.windows[0].id;
-    assert_eq!(rebind(&previous, &mut current, &mut table), 0);
+    assert!(rebind(&previous, &mut current, &mut table).is_empty());
 }
 
 #[test]
@@ -180,6 +224,6 @@ fn focus_follows_the_rebound_id() {
     let new_id = new.id;
     let mut current = model(&mut table, vec![Item::Control(new)], Some(new_id));
     current.windows[0].id = previous.windows[0].id;
-    assert_eq!(rebind(&previous, &mut current, &mut table), 1);
+    assert_eq!(rebind(&previous, &mut current, &mut table).len(), 1);
     assert_eq!(current.focused, Some(old_id));
 }

@@ -16,12 +16,20 @@ pub(crate) fn load(path: &Path) -> Result<Option<NodeTable>, AdapterError> {
     })
 }
 
-/// Writes the table to `path` privately and atomically.
+/// Writes the table to `path` privately and atomically, refusing any payload that exceeds `MAX_TABLE_BYTES`.
 pub(crate) fn save(table: &NodeTable, path: &Path) -> Result<(), AdapterError> {
     let bytes = serde_json::to_vec(table).map_err(|error| {
         AdapterError::internal("Could not encode the node table")
             .with_platform_detail(error.to_string())
     })?;
+    if bytes.len() as u64 > MAX_TABLE_BYTES {
+        return Err(AdapterError::internal(format!(
+            "The node table for {} exceeds the {} byte limit ({} bytes)",
+            path.display(),
+            MAX_TABLE_BYTES,
+            bytes.len()
+        )));
+    }
     StateFile::at(path.to_path_buf()).write(&bytes)
 }
 
