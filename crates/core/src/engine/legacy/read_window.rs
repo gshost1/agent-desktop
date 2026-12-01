@@ -1,8 +1,9 @@
 use super::{
     app_state::LegacyAppState,
+    degraded_inventory,
     inventory_model::{self, empty_window},
     live_app::LiveApp,
-    locate, locator_description, model_walk, read_menubar,
+    locate, locator_description, model_walk, read_menubar, read_retry,
     read_snapshots::{self, WindowSnapshots},
     ref_binding::RefBinding,
     window_ids::WindowIds,
@@ -103,7 +104,20 @@ pub(super) fn read(
     selection: WindowRead<'_>,
     deadline: Deadline,
 ) -> Result<(AppModel, Option<NodeId>), EngineError> {
-    let infos = window_inventory::list(adapter, &app.info, deadline)?;
+    let retain_known = matches!(selection, WindowRead::Observation(_));
+    let can_degrade = retain_known || matches!(selection, WindowRead::AfterAction { .. });
+    let infos = if can_degrade {
+        window_inventory::list_for_model(adapter, &app.info, deadline)
+    } else {
+        window_inventory::list(adapter, &app.info, deadline)
+    };
+    let infos = match infos {
+        Err(error) if retain_known && read_retry::cg_stalled(&error) => {
+            app.verify(adapter, deadline)?;
+            return Ok(degraded_inventory::retain_known(app, state, Vec::new()));
+        }
+        result => result?,
+    };
     let inventory = window_inventory::bind(adapter, &mut state.table, &app.info, infos, deadline)?;
     let refresh_menubar = !matches!(selection, WindowRead::AfterAction { .. });
     let force_renderer_accessibility = state.renderer.request_accessibility(
@@ -112,13 +126,19 @@ pub(super) fn read(
         refresh_menubar && !inventory.summaries.is_empty(),
         deadline,
     );
-    let snapshots = read_snapshots::read(
+    let snapshots = match read_snapshots::read(
         adapter,
         &inventory,
         selection,
         deadline,
         force_renderer_accessibility,
-    )?;
+    ) {
+        Err(error) if retain_known && read_retry::cg_stalled(&error) => {
+            app.verify(adapter, deadline)?;
+            return Ok(degraded_inventory::retain_known(app, state, Vec::new()));
+        }
+        result => result?,
+    };
     app.verify(adapter, deadline)?;
     let focused = inventory
         .summaries

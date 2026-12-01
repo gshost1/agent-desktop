@@ -3,10 +3,10 @@ use crate::engine::legacy::{
     legacy_engine::LegacyEngine,
     legacy_home::LegacyHome,
 };
-use crate::wait::deadline::VirtualClock;
+use crate::wait::deadline::{VirtualClock, sleep};
 use crate::{
     AdapterError, ChangesSince, Deadline, Engine, EngineAction, EngineLocator, ErrorCode,
-    PointerButton, Target,
+    PointerButton, Target, WINDOW_INVENTORY_TIMEOUT_KIND,
 };
 use serde_json::json;
 
@@ -16,6 +16,15 @@ fn busy() -> AdapterError {
         "Accessibility surface read was incomplete for AXWindows",
     )
     .with_details(json!({ "retryable": true, "ax_error": -25204 }))
+}
+
+fn cg_stall() -> AdapterError {
+    AdapterError::timeout("CoreGraphics window inventory stalled").with_details(json!({
+        "kind": WINDOW_INVENTORY_TIMEOUT_KIND,
+        "source": "core_graphics_worker",
+        "last_good_age_ms": 500,
+        "retryable": true,
+    }))
 }
 
 fn make_busy(adapter: &FakeAdapter) {
@@ -96,4 +105,94 @@ fn a_busy_read_still_binds_a_window_that_just_appeared() {
         })
         .unwrap();
     assert_eq!(bound.as_deref(), Some("w-3"));
+}
+
+#[test]
+fn a_cg_stall_never_reports_a_previously_known_window_closed() {
+    let _home = LegacyHome::new();
+    let clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let before = engine.model(&app, None, &deadline).unwrap();
+    engine.adapter.windows.lock().unwrap().clear();
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .inventory_errors
+        .push_back((cg_stall(), true));
+
+    let observation = engine
+        .observe(&app, None, Some(before.version), &deadline)
+        .unwrap();
+    assert_eq!(clock.elapsed().as_millis(), 1_000);
+    assert_eq!(observation.model.windows, before.windows);
+    assert_eq!(
+        observation.model.truncated.unwrap().reason,
+        "core_graphics_window_inventory_stalled"
+    );
+    let Some(ChangesSince::Changes(changes)) = observation.changes else {
+        panic!("known version should yield changes");
+    };
+    assert!(changes.overflow);
+    assert!(changes.records.is_empty());
+}
+
+#[test]
+fn a_cg_stall_after_dispatch_keeps_delivery_and_a_truncated_model() {
+    let _home = LegacyHome::new();
+    let clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(400).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
+        fake.seams.lock().unwrap().effects.reads.inventory_errors =
+            vec![(cg_stall(), true); 2].into();
+    });
+    let target = Target::Locate {
+        locator: EngineLocator::Match {
+            name: Some("Run".into()),
+            role: None,
+            text: None,
+            within: None,
+            nth: None,
+            after: None,
+        },
+    };
+    let outcome = engine
+        .act(
+            &app,
+            &target,
+            &EngineAction::Click {
+                count: 1,
+                button: PointerButton::Left,
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert!(matches!(
+        outcome.delivery,
+        crate::Delivery::Verified { .. } | crate::Delivery::Delivered
+    ));
+    assert_eq!(outcome.settle, crate::Settle::Capped { ms: 300 });
+    assert!(outcome.changes.overflow);
+    assert!(
+        outcome
+            .changes
+            .records
+            .iter()
+            .any(|change| matches!(change, crate::Change::Truncated { .. }))
+    );
+    assert_eq!(clock.elapsed().as_millis(), 350);
+
+    sleep(deadline.remaining());
+    let changes = engine
+        .changes_since(&app, outcome.changes.from, &Deadline::standard().unwrap())
+        .unwrap();
+    assert!(matches!(changes, ChangesSince::Changes(changes) if changes.overflow));
 }

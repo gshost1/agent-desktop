@@ -1,6 +1,6 @@
 use super::{
-    app_state::LegacyAppState, legacy_engine::LegacyEngine, live_app::LiveApp, read_window,
-    window_read::WindowRead,
+    app_state::LegacyAppState, legacy_engine::LegacyEngine, live_app::LiveApp, read_retry,
+    read_window, window_read::WindowRead,
 };
 use crate::engine::model::{
     diff::diff, item_walk::item_id, model_history::ModelHistory, model_index::ModelIndex,
@@ -16,6 +16,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
+const FINAL_READ_RESERVE: Duration = Duration::from_millis(1_500);
 
 pub(super) struct ActionSettle<'a> {
     pub(super) before: &'a AppModel,
@@ -34,8 +35,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         request: ActionSettle<'_>,
     ) -> (Settle, ChangeSet, Option<AppModel>) {
         let started = now();
-        let deadline = request.deadline.capped(HARD_CAP);
-        let _timing = EngineTiming::start("settle", deadline);
+        let deadline = settle_deadline(request.deadline);
+        let timing = EngineTiming::start("settle", deadline);
         let mut machine = SettleMachine::new(
             self.quiet,
             deadline.expires_at().saturating_duration_since(started),
@@ -44,21 +45,18 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         machine.observe(Duration::ZERO, HashSet::new(), request.verified);
         let mut latest = None;
         let mut failed = false;
+        let mut cg_stalled = false;
+        let selection = || WindowRead::AfterAction {
+            target: request.window,
+            before: request.before,
+        };
         let settle = loop {
             if let Some(settle) = machine.capped(now().saturating_duration_since(started)) {
                 break settle;
             }
-            match read_window::read(
-                &self.adapter,
-                live,
-                state,
-                WindowRead::AfterAction {
-                    target: request.window,
-                    before: request.before,
-                },
-                deadline,
-            ) {
+            match read_window::read(&self.adapter, live, state, selection(), deadline) {
                 Ok((model, focused)) => {
+                    cg_stalled = false;
                     let previous = latest.as_ref().unwrap_or(request.before);
                     let changed =
                         changed_ids(previous, &model, request.window, focused, request.before);
@@ -72,12 +70,28 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         break settle;
                     }
                 }
-                Err(_) => {
+                Err(error) => {
                     failed = true;
+                    cg_stalled |= read_retry::cg_stalled(&error);
                 }
             }
             sleep(deadline.remaining().min(POLL_INTERVAL));
         };
+        drop(timing);
+        let final_probe = request.deadline.capped(request.deadline.remaining() / 2);
+        match read_window::read(&self.adapter, live, state, selection(), final_probe) {
+            Ok((model, _)) => latest = Some(model),
+            Err(error) => {
+                failed = true;
+                if cg_stalled || read_retry::cg_stalled(&error) {
+                    if let Ok(model) =
+                        super::degraded_inventory::bind_after_action(live, state, Vec::new())
+                    {
+                        latest = Some(model);
+                    }
+                }
+            }
+        }
         if let Some(model) = latest
             && state.save(file).is_ok()
         {
@@ -99,6 +113,19 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         )
     }
 }
+
+fn settle_deadline(deadline: Deadline) -> Deadline {
+    let remaining = deadline.remaining();
+    let total = remaining.saturating_add(deadline.elapsed());
+    let reserve = FINAL_READ_RESERVE.min(total / 4);
+    deadline
+        .capped(remaining.saturating_sub(reserve))
+        .capped(HARD_CAP)
+}
+
+#[cfg(test)]
+#[path = "action_settle_tests.rs"]
+mod tests;
 
 fn changes(state: &LegacyAppState, before: &AppModel, after: &AppModel) -> ChangeSet {
     if let ChangesSince::Changes(changes) = state.history.changes_since(before.version) {
