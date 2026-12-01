@@ -1,6 +1,6 @@
 # deskref output format 2.0: desktop appendix
 
-Status: 2.0 draft 4 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
+Status: 2.0 draft 5 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
 orchestrator.
 
 deskref prints the shared core of tabref's format spec, Part A of `spec/format-0.3.md` in gshost1/tabref, and this
@@ -8,7 +8,7 @@ appendix. The appendix plays the role tabref's Part B plays for the web: it fill
 what the desktop adds and lists the desktop's own codes. Where this file and Part A disagree, Part A wins and this
 file is the defect.
 
-Core pin: `gshost1/tabref spec/format-0.3.md @ 78c91358` (feat/mirror-0.3, PR #136 merged, DRAFT 11). Later core
+Core pin: `gshost1/tabref spec/format-0.3.md @ 7c4ada8d` (feat/mirror-0.3, PR #171 merged, DRAFT 13). Later core
 changes arrive as separate tabref PRs and are re-pinned here. References below as §A<n> are to that file; `[C§n]`
 points to `spec/engine-contract-2.0.md`.
 
@@ -80,7 +80,7 @@ the whole command, waiting for the session lock included), `--session ID`.
 | Verb | Arguments | Reply (§A1) |
 |---|---|---|
 | `open` | `[APP] [--window N]` | no APP: the app list (§D6). APP: starts or brings it forward, then its view (as `snap`) |
-| `snap` | `[--window N] [--from N] [--to N] [--rows A-B] [--root T] [--all]` | view; `--from`/`--to` print only those body lines, `--rows` picks list or table rows (§A4), `--root T` prints only control T and what it holds |
+| `snap` | `[--window N] [--from N] [--to N] [--rows A-B] [--root T] [--all]` | view; `--from`/`--to` print only those body lines, `--rows` picks list or table rows (§A4), `--root T` prints control T and the items of its `held` block (contract v18), or control T alone when it holds nothing |
 | `click` | `T [--double] [--right]` | action |
 | `fill` | `T TEXT` | action; replaces the value |
 | `type` | `[T] TEXT` | action; inserts at the caret, or in the current app's focused field without T (nothing is brought forward) |
@@ -89,7 +89,7 @@ the whole command, waiting for the session lock included), `--session ID`.
 | `press` | `KEY [T]` | action; `KEY` is `cmd+s`, `shift+tab`, `return`, `escape`, ...; with no T the keys go to the current app's process, frontmost or not, and nothing is brought forward |
 | `scroll` | `down\|up [T \| in "<label>"] [--until TEXT] [--to-end]`, or `T` | action; `down eN` scrolls the container that holds control eN (§A5), `in "<label>"` the block with that label, plain `down` the window's main area; `scroll T` alone brings control T into view |
 | `find` | `TEXT [--role R]` | find (§A12) |
-| `read` | `[T]` | text lines of the window, or of control T and what it holds (the usage text's "block or field"; blocks take no ref, §A2), escaped (§A4), with a footer (§A5) |
+| `read` | `[T]` | text lines of the window, or of control T and the items of its `held` block (the usage text's "block or field"; blocks take no ref, §A2), escaped (§A4), with a footer (§A5) |
 | `wait` | `--text X \| --gone X \| --window X \| --ref T --state S` | `ok wait …` (§A7.1), or `wait_timeout` (§A11); `--text`/`--gone` take text, `--ref` a target |
 | `do` | `STEP` as arguments (one step, e.g. `deskref do scroll e5`), or steps on stdin one per line; steps are verb lines plus `note "TEXT"` / `note --clear` (§A10), `hover T`, `focus T`, `drag T to T2` | each step's reply in order; stops at the first error |
 
@@ -97,6 +97,15 @@ The current app: `--app A` when given, else the app of the last view printed to 
 app. A ref from another app fails `ref_other_app` (§D7).
 
 Not in 2.0: tabref's `upload`, `js`, `connect`, `tabs`, `tab`; agent-desktop 1.6's other 47 commands.
+
+### D3.0 The real pointer
+
+deskref acts through accessibility actions and never moves the real pointer unless the command allows it. `hover`,
+`drag`, and `click --double` / `click --right` on an element that offers no accessibility action for them need the
+pointer: by default they fail before anything is sent, with
+`error policy_denied: hover moves the real pointer` + `hint: add --pointer to let this command move it`.
+The global flag `--pointer` (or `DESKREF_POINTER=1`) allows it for that command only; the pointer is not put back
+afterwards.
 
 ### D3.1 Names
 
@@ -151,6 +160,7 @@ menu "Format":
   | `tab_group` | `tabs "<label>":` / `tabs:` |
   | `web_area` | `web "<label>":` / `web:` |
   | `menu` | a modal block, above |
+  | `held` (contract v18, `owner`) | no line of its own and its label never prints; the owning control ends its line, and the held items print on their own lines directly under it, indented two more spaces |
   | `other(<word>)` | `<word> "<label>":` / `<word>:` |
 
 - **Unloaded rows** (`Block.rows_below` [C§3]) print §A5's marker: by label, by the last addressable control printed
@@ -160,7 +170,7 @@ menu "Format":
 - **Desktop structural prefixes** (§A4): besides the core's, a line whose first characters come from the app and
   start like `app `, `menubar:`, `window `, `sheet `, `menu `, `popover `, `apps `, `opened ` or `closed ` prints
   with a `\` in front.
-- **Secure fields:** a control in the `secure` state [C§3] prints `"••••"` or `""` (§A3); `secure` itself never
+- **Secure fields:** a control in the `secure` state [C§3] prints `"••••••••"` or `""` (§A3); `secure` itself never
   prints, in text or as a state.
 - **Line windows:** `snap --from A --to B` prints body lines A to B; the footer counts the lines printed and adds
   `cut: N lines; more: deskref snap --from <B+1>` when lines follow (`--from A` alone runs to the budget).
@@ -236,6 +246,9 @@ Desktop records [C§4]:
 | `Focus` to another control | `~ [e9 textbox Name (focused)]` (a States line, §A8); focus landing on the action's own target prints no line (the receipt shows it) |
 | `Truncated` | the §D4 `not read:` line when the engine starts cutting; nothing when it stops |
 | `Gone` | `page changed: full view`: the resident process restarted or its history passed the cap |
+| The action quit its own app (e.g. `press cmd+q`) | after the receipt, `page changed: app quit` and no view; the current app falls back to the frontmost one, so the next `deskref snap` shows it (the desktop form of the core's `page changed: tab closed`) |
+| The action closed the window the view showed, and the app has another | `closed window "<title>"`, then the app's current window in full under `page changed: full view` |
+| The app could not be read after a delivered action | the core's `page changed: view unavailable` (receipt kept, cursor not moved) |
 
 Desktop error codes, added to §A11's table. `usage` (surface) is a command line the CLI could not parse (exit 2);
 `invalid_args` is the engine refusing well-formed arguments (exit 1).
@@ -254,7 +267,7 @@ Desktop error codes, added to §A11's table. `usage` (surface) is a command line
 | `timeout` | `error timeout: the time limit ran out while reading TextEdit` (a read, search or observe ran out; an action that ran out before sending is §A11's `deadline_before_send`). A busy session: `error timeout: another command of this session holds its lock` + `hint: another command of this session is still running; wait for it, or raise --timeout` |
 | `wait_timeout` (surface, §A11) | `--text`: `error wait_timeout: "Saved" did not appear in 10s`; `--gone`: `error wait_timeout: "Saving…" was still shown after 10s`; `--window`: `error wait_timeout: no window "Export" appeared in 10s`; `--ref --state`: `error wait_timeout: [e5 button Save] was not enabled after 10s`; each + the delta since the wait began |
 | `invalid_args` | `error invalid_args: <the engine's message>` |
-| `policy_denied` | `error policy_denied: <the engine's message>` |
+| `policy_denied` | `error policy_denied: hover moves the real pointer` + `hint: add --pointer to let this command move it` (§D3.0); other policy refusals: `error policy_denied: <the engine's message>` |
 | `platform_not_supported` | `error platform_not_supported: <verb> needs macOS` |
 | `internal` | `error internal: <message>` |
 
@@ -262,7 +275,7 @@ Desktop error codes, added to §A11's table. `usage` (surface) is a command line
 
 `open APP --window N`; `snap --window N`, `--root T`, `--from A --to B`, `--rows A-B`, `--all`, `--png FILE`
 (screenshot); `click T --double`, `click T --right`; `scroll ... --until TEXT`, `--to-end`; `find TEXT --role R`;
-`wait --ref T --state S`; `do` steps `hover T`, `focus T`, `drag T to T2`; global `--app A`, `--json`,
+`wait --ref T --state S`; `do` steps `hover T`, `focus T`, `drag T to T2`; global `--pointer` (§D3.0), `--app A`, `--json`,
 `--timeout MS`, `--session ID` (or `DESKREF_SESSION`); and `deskref --stop-resident` (§D9).
 
 ## D9. Resident process control
@@ -290,7 +303,9 @@ The binary on `feat/deskref-2` does not yet do these; each lands with the view r
 text output (the binary prints JSON in both modes until the renderer), `do STEP` as arguments, the §D7 texts of
 `target_kind` and the menu-path refusals, `scroll down|up eN` and
 `scroll down|up in "<label>"` (`Target::Block`), `snap --all`, `deskref --stop-resident` and
-`DESKREF_RESIDENT`, and the resident process itself.
+`DESKREF_RESIDENT`, the resident process itself, `--pointer` / `DESKREF_POINTER` (§D3.0), the 8-bullet mask (the
+engine still sends `"••••"`; contract and engine follow the core), and a failed `do`'s `--json` details as §A11 pins
+them (`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
 
 ## D12. Settled points
 
