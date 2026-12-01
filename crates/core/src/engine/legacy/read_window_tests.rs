@@ -4,7 +4,7 @@ use super::super::{
     model_walk::{self, ModelNode},
 };
 use crate::adapter::minimal_accessibility_node as node;
-use crate::refs::refs_test_support::HomeGuard;
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::{
     AdapterError, AppModel, Change, ChangesSince, Deadline, Engine, NodeId, SnapshotSurface,
     WaitCondition,
@@ -12,7 +12,7 @@ use crate::{
 
 #[test]
 fn changing_the_window_title_preserves_the_window_body_and_control_keys() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::standard().unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
@@ -39,7 +39,7 @@ fn changing_the_window_title_preserves_the_window_body_and_control_keys() {
 
 #[test]
 fn reads_age_removed_paths_only_in_the_refreshed_window() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::standard().unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
@@ -105,7 +105,7 @@ fn text_id(model: &AppModel, label: &str) -> NodeId {
 
 #[test]
 fn menubar_read_failure_keeps_the_previous_menu_and_allows_window_reads() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::standard().unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);

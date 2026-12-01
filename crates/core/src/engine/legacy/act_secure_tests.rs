@@ -1,9 +1,10 @@
 use super::LegacyEngine;
 use crate::actions::capability::{CLICK, SET_VALUE};
 use crate::adapter::minimal_accessibility_node;
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::engine::legacy::{app_state::LegacyAppState, fake_adapter::FakeAdapter, model_walk};
 use crate::locator::live_locator::{IdentifierEvidence, LocatorField};
-use crate::refs::{ref_identity::identity_match, refs_test_support::HomeGuard};
+use crate::refs::ref_identity::identity_match;
 use crate::tree::state::{SECURE, SECURE_VALUE_MASK};
 use crate::wait::deadline::VirtualClock;
 use crate::{
@@ -15,7 +16,7 @@ const PASSWORD: &str = "hunter2-correct-horse";
 
 #[test]
 fn leaking_adapter_text_is_redacted_in_outputs_and_persisted_refs() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::after(8000).unwrap();
