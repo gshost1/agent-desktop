@@ -17,6 +17,7 @@ use crate::contract::engine::Engine;
 use crate::contract::engine_action::EngineAction;
 use crate::contract::engine_error::EngineError;
 use crate::contract::node_id::NodeId;
+use crate::contract::observation::Observation;
 use crate::contract::search_hit::SearchHit;
 use crate::contract::target::Target;
 use crate::contract::wait_condition::WaitCondition;
@@ -106,6 +107,20 @@ impl Engine for ReplayEngine {
         self.answer(EngineCall::Model {
             app: app.clone(),
             window,
+        })
+    }
+
+    fn observe(
+        &self,
+        app: &AppId,
+        window: Option<NodeId>,
+        since: Option<u64>,
+        _deadline: &Deadline,
+    ) -> Result<Observation, EngineError> {
+        self.answer(EngineCall::Observe {
+            app: app.clone(),
+            window,
+            since,
         })
     }
 

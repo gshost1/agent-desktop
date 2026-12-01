@@ -14,5 +14,6 @@ pub(crate) fn replay_failure(message: String) -> EngineError {
         code: RefusalCode::Internal,
         message,
         details: None,
+        candidates: vec![],
     }
 }

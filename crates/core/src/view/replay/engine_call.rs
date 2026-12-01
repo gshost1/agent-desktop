@@ -18,6 +18,11 @@ pub enum EngineCall {
         app: AppId,
         window: Option<NodeId>,
     },
+    Observe {
+        app: AppId,
+        window: Option<NodeId>,
+        since: Option<u64>,
+    },
     ChangesSince {
         app: AppId,
         version: u64,
@@ -62,6 +67,7 @@ impl EngineCall {
             Self::Apps => "apps",
             Self::Windows { .. } => "windows",
             Self::Model { .. } => "model",
+            Self::Observe { .. } => "observe",
             Self::ChangesSince { .. } => "changes_since",
             Self::Act { .. } => "act",
             Self::Search { .. } => "search",

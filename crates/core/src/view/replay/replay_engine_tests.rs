@@ -161,6 +161,7 @@ fn a_recorded_error_comes_back_with_code_message_and_details() {
         code: RefusalCode::StaleRef,
         message: "e12 is gone".into(),
         details: Some(serde_json::json!({"kind": "element_gone"})),
+        candidates: vec![],
     };
     let engine = ReplayEngine::new(Recording::new(vec![RecordedCall {
         call: act_call(12),
@@ -205,4 +206,25 @@ fn a_recording_from_another_contract_version_is_refused() {
         "{}",
         err.message
     );
+}
+
+#[test]
+fn observe_replays_model_and_changes_from_one_version() {
+    let observed = crate::contract::observation::Observation {
+        model: model(4),
+        changes: Some(crate::contract::changes_since::ChangesSince::Gone),
+    };
+    let call = EngineCall::Observe {
+        app: app(),
+        window: None,
+        since: Some(3),
+    };
+    let engine = ReplayEngine::new(Recording::new(vec![ok_call(call, &observed)]));
+    assert_eq!(
+        engine
+            .observe(&app(), None, Some(3), &deadline())
+            .expect("observe"),
+        observed
+    );
+    assert_eq!(engine.remaining(), 0);
 }

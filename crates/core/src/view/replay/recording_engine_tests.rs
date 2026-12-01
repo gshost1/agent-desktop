@@ -38,6 +38,7 @@ impl Engine for ScriptedEngine {
                 code: RefusalCode::StaleRef,
                 message: "element is gone".into(),
                 details: None,
+                candidates: vec![],
             }),
         }
     }
