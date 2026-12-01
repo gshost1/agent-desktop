@@ -6,4 +6,5 @@ pub(crate) mod identity;
 pub(crate) mod legacy;
 pub(crate) mod model;
 pub(crate) mod node_key;
+pub(crate) mod settle;
 pub(crate) mod stub_engine;

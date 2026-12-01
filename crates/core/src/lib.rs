@@ -94,6 +94,7 @@ pub use cursor_overlay::{
     MAX_CURSOR_LABEL_BYTES, MAX_CURSOR_LABEL_WORDS, place_label,
 };
 pub use engine::id_assigner::IdAssigner;
+pub use engine::legacy::legacy_engine::LegacyEngine;
 pub use engine::node_key::NodeKey;
 pub use engine::stub_engine::StubEngine;
 pub use input::clipboard_content::ClipboardContent;

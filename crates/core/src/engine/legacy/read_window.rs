@@ -1,0 +1,371 @@
+use super::{
+    app_state::LegacyAppState, live_app::LiveApp, locate, locator_description, model_walk,
+    read_menubar, ref_binding::RefBinding, window_ids::WindowIds, window_inventory,
+    window_read::WindowRead,
+};
+use crate::engine::{
+    identity::{read_scope::ReadScope, rebind::rebind},
+    model::{
+        project::{mark_ambiguous, project},
+        project_request::ProjectRequest,
+        projection::Projection,
+        secret_text::without_secrets,
+        window_source::WindowSource,
+    },
+};
+use crate::snapshot::{SnapshotResult, build_for_owners};
+use crate::{
+    AccessibilityNode, AdapterError, AppId, AppModel, Block, BlockKind, Deadline, EngineError,
+    EngineLocator, NodeId, PlatformAdapter, RefusalCode, SnapshotOwner, TreeOptions, Truncation,
+    WindowModel, WindowSummary,
+};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+const MAX_STALE_READS: u32 = 3;
+
+pub(super) fn refresh_locator(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    locator: &EngineLocator,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    locate::ensure_supported(locator)?;
+    let window = state
+        .history
+        .latest()
+        .and_then(|model| locate::locator_window_hint(model, &state.descriptions, locator));
+    refresh_or_default(adapter, app, state, window, deadline)
+}
+
+pub(super) fn refresh_or_default(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    window: Option<NodeId>,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    match refresh(adapter, app, state, window, deadline) {
+        Err(error) if window.is_some() && error.code == RefusalCode::WindowNotFound => {
+            refresh(adapter, app, state, None, deadline)
+        }
+        result => result,
+    }
+}
+
+pub(super) fn refresh(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    window: Option<NodeId>,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    refresh_with_focus(adapter, app, state, window, deadline).map(|(model, _)| model)
+}
+
+pub(super) fn refresh_with_focus(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    window: Option<NodeId>,
+    deadline: Deadline,
+) -> Result<(AppModel, Option<NodeId>), EngineError> {
+    read(adapter, app, state, WindowRead::One(window), deadline)
+}
+
+pub(super) fn refresh_on_screen(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    read(adapter, app, state, WindowRead::OnScreen, deadline).map(|(model, _)| model)
+}
+
+pub(super) fn read(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    selection: WindowRead<'_>,
+    deadline: Deadline,
+) -> Result<(AppModel, Option<NodeId>), EngineError> {
+    let infos = window_inventory::list(adapter, &app.info, deadline)?;
+    let (summaries, bindings) =
+        window_inventory::bind(adapter, &mut state.table, &app.info, &infos, deadline)?;
+    let refresh_menubar = !matches!(selection, WindowRead::AfterAction { .. });
+    let selected = selection.select(&summaries)?;
+    let options = TreeOptions {
+        include_bounds: true,
+        max_depth: crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH,
+        ..TreeOptions::default()
+    };
+    let mut snapshots = Vec::with_capacity(selected.len());
+    let mut window_keys = Vec::with_capacity(selected.len());
+    for summary in selected {
+        deadline.ensure_remaining()?;
+        let window_id = &bindings
+            .iter()
+            .find(|binding| binding.id == summary.id)
+            .ok_or_else(window_inventory::missing_window)?
+            .window_id;
+        let owner = infos
+            .iter()
+            .find(|info| &info.id == window_id)
+            .ok_or_else(window_inventory::missing_window)?;
+        let snapshot = build_for_owners(
+            adapter,
+            &options,
+            vec![SnapshotOwner::Window(owner.clone())],
+            deadline,
+        )
+        .map_err(|error| error.into_adapter_error())?;
+        snapshots.push((summary, window_id.as_str(), snapshot));
+        window_keys.push(window_id.clone());
+    }
+    app.verify(adapter, deadline)?;
+    let menubar = if refresh_menubar {
+        read_menubar::read(adapter, app, deadline).ok()
+    } else {
+        None
+    };
+    let model = reconcile(state, app.id.clone(), &summaries, snapshots, menubar)?;
+    state.windows = bindings;
+    let scope = ReadScope::windows(app.id.pid, window_keys);
+    let keep = state.refs.iter().map(|binding| binding.id).collect();
+    state
+        .table
+        .retain_after_read(&scope, &state.history, &keep, MAX_STALE_READS);
+    let focused = summaries.iter().find(|summary| summary.focused);
+    Ok((model, focused.map(|summary| summary.id)))
+}
+
+fn reconcile(
+    state: &mut LegacyAppState,
+    app: AppId,
+    summaries: &[WindowSummary],
+    snapshots: Vec<(&WindowSummary, &str, SnapshotResult)>,
+    menubar_read: Option<Option<SnapshotResult>>,
+) -> Result<AppModel, EngineError> {
+    let version = state.history.latest().map_or(0, |model| model.version);
+    let mut model = AppModel {
+        app,
+        version,
+        windows: Vec::new(),
+        menubar: None,
+        focused: None,
+        truncated: None,
+    };
+    let mut bindings = Vec::new();
+    let mut descriptions = BTreeMap::new();
+    let mut observed = BTreeMap::new();
+    let mut refreshed = HashSet::new();
+    let mut nodes_read = 0u32;
+    let mut incomplete = false;
+    for (summary, window_id, snapshot) in &snapshots {
+        let projection = project(
+            ProjectRequest {
+                app: model.app.clone(),
+                version,
+                windows: vec![WindowSource {
+                    root: &snapshot.tree,
+                    key: (*window_id).to_owned(),
+                    kind: summary.kind,
+                    title: summary.title.clone(),
+                    on_screen: summary.on_screen,
+                }],
+                menubar: None,
+                truncated: None,
+            },
+            &mut WindowIds {
+                table: &mut state.table,
+                window: summary.id,
+                root_assigned: false,
+            },
+        )?;
+        collect_bindings(
+            &projection,
+            snapshot,
+            &without_secrets(&snapshot.tree),
+            &mut bindings,
+            &mut descriptions,
+        );
+        incomplete |= !snapshot.complete;
+        nodes_read =
+            nodes_read.saturating_add(u32::try_from(snapshot.nodes_observed).unwrap_or(u32::MAX));
+        refreshed.insert(summary.id);
+        if let Some(mut window) = projection.model.windows.into_iter().next() {
+            if summary.focused {
+                model.focused = projection.model.focused;
+            }
+            window.id = summary.id;
+            window.body.id = summary.id;
+            observed.insert(summary.id, window);
+        }
+    }
+    if let Some(Some(snapshot)) = menubar_read {
+        let safe_tree = without_secrets(&snapshot.tree);
+        let projection = project(
+            ProjectRequest {
+                app: model.app.clone(),
+                version,
+                windows: Vec::new(),
+                menubar: Some(&safe_tree),
+                truncated: None,
+            },
+            &mut state.table,
+        )?;
+        collect_bindings(
+            &projection,
+            &snapshot,
+            &safe_tree,
+            &mut bindings,
+            &mut descriptions,
+        );
+        model.menubar = projection.model.menubar;
+        refreshed.extend(model.menubar.as_ref().map(|bar| bar.id));
+    } else if menubar_read.is_none() {
+        model.menubar = state
+            .history
+            .latest()
+            .and_then(|model| model.menubar.clone());
+    }
+    model.truncated = incomplete.then(|| Truncation {
+        nodes_read,
+        reason: "snapshot_incomplete".into(),
+    });
+    let previous = state.history.latest();
+    for summary in summaries {
+        let mut window = if let Some(window) = observed.remove(&summary.id) {
+            window
+        } else {
+            previous
+                .and_then(|model| model.windows.iter().find(|window| window.id == summary.id))
+                .cloned()
+                .unwrap_or_else(|| empty_window(summary))
+        };
+        window.kind = summary.kind;
+        window.title.clone_from(&summary.title);
+        window.on_screen = summary.on_screen;
+        model.windows.push(window);
+    }
+
+    if let Some(before) = previous
+        && let Some(focused) = before.focused
+        && let Some(window) = model_walk::window_of(before, focused)
+        && summaries
+            .iter()
+            .any(|summary| summary.id == window && summary.focused)
+        && !refreshed.contains(&window)
+    {
+        model.focused = Some(focused);
+    }
+
+    mark_ambiguous(&mut model);
+    let rebound = previous.map_or_else(HashSet::new, |before| {
+        let mut rebound = HashSet::new();
+        model_walk::visit(before, |_, _, node| {
+            if let model_walk::ModelNode::Control(control) = node
+                && control.rebound
+            {
+                rebound.insert(control.id);
+            }
+        });
+        rebound
+    });
+    for window in &mut model.windows {
+        super::merge_refs::preserve_rebound(&mut window.body.items, &rebound);
+    }
+
+    let renames = previous
+        .map(|before| rebind(before, &mut model, &mut state.table))
+        .unwrap_or_default();
+    for binding in &mut bindings {
+        binding.id = renames.get(&binding.id).copied().unwrap_or(binding.id);
+    }
+    let descriptions = descriptions
+        .into_iter()
+        .map(|(id, description)| (renames.get(&id).copied().unwrap_or(id), description))
+        .collect();
+    super::merge_refs::update(state, &model, &refreshed, bindings, descriptions);
+    if state.history.latest() != Some(&model) {
+        model.version = version
+            .checked_add(1)
+            .ok_or_else(|| AdapterError::internal("Legacy model version exhausted"))?;
+    }
+    state.history.push(model.clone());
+    Ok(model)
+}
+
+fn collect_bindings(
+    projection: &Projection,
+    snapshot: &SnapshotResult,
+    safe_tree: &AccessibilityNode,
+    bindings: &mut Vec<RefBinding>,
+    descriptions: &mut BTreeMap<NodeId, locator_description::LocatorDescription>,
+) {
+    let mut nodes = HashMap::new();
+    index_references(safe_tree, &mut nodes);
+    let mut supplies_names = HashSet::new();
+    for (id, reference) in &projection.refs {
+        let Some(node) = nodes.get(reference.as_str()) else {
+            continue;
+        };
+        if locator_description::uses_fallback_name(node) {
+            supplies_names.insert(*id);
+        }
+        if let Some(entry) = snapshot.refmap.get(reference) {
+            let mut entry = entry.clone();
+            entry.identity.name = entry.identity.name.filter(|_| node.identity.name.is_some());
+            entry.identity.description = entry
+                .identity
+                .description
+                .filter(|_| node.identity.description.is_some());
+            entry.identity.value = entry
+                .identity
+                .value
+                .filter(|_| node.identity.value.is_some());
+            bindings.push(RefBinding { id: *id, entry });
+        }
+    }
+    descriptions.extend(projection.descriptions.iter().map(|(id, text)| {
+        (
+            *id,
+            locator_description::LocatorDescription {
+                text: text.clone(),
+                supplies_name: supplies_names.contains(id),
+            },
+        )
+    }));
+}
+
+fn index_references<'a>(
+    node: &'a AccessibilityNode,
+    nodes: &mut HashMap<&'a str, &'a AccessibilityNode>,
+) {
+    if let Some(reference) = node.ref_id.as_deref() {
+        nodes.insert(reference, node);
+    }
+    for child in &node.children {
+        index_references(child, nodes);
+    }
+}
+
+fn empty_window(summary: &WindowSummary) -> WindowModel {
+    WindowModel {
+        id: summary.id,
+        kind: summary.kind,
+        title: summary.title.clone(),
+        on_screen: summary.on_screen,
+        body: Block {
+            id: summary.id,
+            kind: BlockKind::Group,
+            label: None,
+            items: Vec::new(),
+            rows_below: None,
+        },
+    }
+}
+
+#[cfg(test)]
+#[path = "read_window_tests.rs"]
+mod tests;

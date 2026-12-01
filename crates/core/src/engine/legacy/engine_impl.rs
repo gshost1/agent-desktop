@@ -1,0 +1,176 @@
+use super::{
+    legacy_engine::LegacyEngine,
+    live_app::{LiveApp, started_ms},
+    locate, model_walk, query, read_window, window_inventory,
+};
+use crate::{
+    ActionOutcome, AppId, AppModel, ChangesSince, Deadline, Delivery, Engine, EngineAction,
+    EngineError, EngineLocator, NodeId, Observation, PlatformAdapter, SearchHit, Target,
+    WaitCondition, WaitOutcome, WindowSummary,
+};
+
+impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
+    fn apps(&self, deadline: &Deadline) -> Result<Vec<AppId>, EngineError> {
+        deadline.ensure_remaining()?;
+        self.adapter
+            .list_apps(*deadline)?
+            .into_iter()
+            .map(|info| {
+                let started = started_ms(&self.adapter, &info, *deadline)?;
+                Ok(LiveApp::new(info, started)?.id)
+            })
+            .collect()
+    }
+
+    fn windows(&self, app: &AppId, deadline: &Deadline) -> Result<Vec<WindowSummary>, EngineError> {
+        self.with_state(app, *deadline, |live, state, file| {
+            let infos = window_inventory::list(&self.adapter, &live.info, *deadline)?;
+            let (summaries, bindings) = window_inventory::bind(
+                &self.adapter,
+                &mut state.table,
+                &live.info,
+                &infos,
+                *deadline,
+            )?;
+            live.verify(&self.adapter, *deadline)?;
+            state.windows = bindings;
+            state.save(file)?;
+            Ok(summaries)
+        })
+    }
+
+    fn model(
+        &self,
+        app: &AppId,
+        window: Option<NodeId>,
+        deadline: &Deadline,
+    ) -> Result<AppModel, EngineError> {
+        Ok(self.observe(app, window, None, deadline)?.model)
+    }
+
+    fn observe(
+        &self,
+        app: &AppId,
+        window: Option<NodeId>,
+        since: Option<u64>,
+        deadline: &Deadline,
+    ) -> Result<Observation, EngineError> {
+        self.with_state(app, *deadline, |live, state, file| {
+            let model = read_window::refresh(&self.adapter, live, state, window, *deadline)?;
+            let changes = since.map(|version| state.history.changes_since(version));
+            state.save(file)?;
+            Ok(Observation { model, changes })
+        })
+    }
+
+    fn changes_since(
+        &self,
+        app: &AppId,
+        version: u64,
+        deadline: &Deadline,
+    ) -> Result<ChangesSince, EngineError> {
+        self.with_state(app, *deadline, |_, state, _| {
+            Ok(state.history.changes_since(version))
+        })
+    }
+
+    fn act(
+        &self,
+        app: &AppId,
+        target: &Target,
+        action: &EngineAction,
+        deadline: &Deadline,
+    ) -> Result<ActionOutcome, EngineError> {
+        self.act_on(app, target, action, *deadline)
+    }
+
+    fn locate(
+        &self,
+        app: &AppId,
+        locator: &EngineLocator,
+        deadline: &Deadline,
+    ) -> Result<Vec<NodeId>, EngineError> {
+        self.with_state(app, *deadline, |live, state, file| {
+            let model =
+                read_window::refresh_locator(&self.adapter, live, state, locator, *deadline)?;
+            state.save(file)?;
+            locate::candidates(&model, &state.descriptions, locator)
+        })
+    }
+
+    fn search(
+        &self,
+        app: &AppId,
+        text: &str,
+        role: Option<&str>,
+        deadline: &Deadline,
+    ) -> Result<Vec<SearchHit>, EngineError> {
+        self.with_state(app, *deadline, |live, state, file| {
+            let model = read_window::refresh_on_screen(&self.adapter, live, state, *deadline)?;
+            state.save(file)?;
+            Ok(query::search(&model, text, role))
+        })
+    }
+
+    fn read(
+        &self,
+        app: &AppId,
+        scope: Option<NodeId>,
+        deadline: &Deadline,
+    ) -> Result<String, EngineError> {
+        self.with_state(app, *deadline, |live, state, file| {
+            let window = scope.and_then(|id| {
+                if state.window_id(id).is_some() {
+                    Some(id)
+                } else {
+                    state
+                        .history
+                        .latest()
+                        .and_then(|model| model_walk::window_of(model, id))
+                }
+            });
+            let model = read_window::refresh(&self.adapter, live, state, window, *deadline)?;
+            state.save(file)?;
+            query::read(&model, scope)
+        })
+    }
+
+    fn screenshot(
+        &self,
+        app: &AppId,
+        node: Option<NodeId>,
+        deadline: &Deadline,
+    ) -> Result<Vec<u8>, EngineError> {
+        self.capture(app, node, *deadline)
+    }
+
+    fn launch(&self, name: &str, deadline: &Deadline) -> Result<AppId, EngineError> {
+        self.launch_app(name, *deadline)
+    }
+
+    fn quit(&self, app: &AppId, deadline: &Deadline) -> Result<Delivery, EngineError> {
+        self.quit_app(app, *deadline)
+    }
+
+    fn focus(
+        &self,
+        app: &AppId,
+        window: NodeId,
+        deadline: &Deadline,
+    ) -> Result<Delivery, EngineError> {
+        self.focus_window(app, window, *deadline)
+    }
+
+    fn wait(
+        &self,
+        app: &AppId,
+        condition: &WaitCondition,
+        deadline: &Deadline,
+    ) -> Result<WaitOutcome, EngineError> {
+        self.wait_for(app, condition, *deadline)
+    }
+}
+
+#[cfg(test)]
+#[path = "engine_impl_tests.rs"]
+mod tests;

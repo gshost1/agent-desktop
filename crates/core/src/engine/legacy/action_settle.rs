@@ -1,0 +1,179 @@
+use super::{
+    app_state::LegacyAppState, legacy_engine::LegacyEngine, live_app::LiveApp, read_window,
+    window_read::WindowRead,
+};
+use crate::engine::model::{
+    diff::diff, item_walk::item_id, model_history::ModelHistory, model_index::ModelIndex,
+};
+use crate::engine::settle::settle_machine::{HARD_CAP, SettleMachine};
+use crate::storage::state_file::StateFile;
+use crate::wait::deadline::{now, sleep};
+use crate::{AppModel, Change, ChangeSet, ChangesSince, Deadline, NodeId, PlatformAdapter, Settle};
+use std::collections::HashSet;
+use std::time::Duration;
+
+const POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+pub(super) struct ActionSettle<'a> {
+    pub(super) before: &'a AppModel,
+    pub(super) window: Option<NodeId>,
+    pub(super) target: NodeId,
+    pub(super) deadline: Deadline,
+    pub(super) verified: bool,
+}
+
+impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
+    pub(super) fn settle_action(
+        &self,
+        live: &LiveApp,
+        state: &mut LegacyAppState,
+        file: &StateFile,
+        request: ActionSettle<'_>,
+    ) -> (Settle, ChangeSet, Option<AppModel>) {
+        let started = now();
+        let deadline = request.deadline.capped(HARD_CAP);
+        let mut machine = SettleMachine::new(
+            self.quiet,
+            deadline.expires_at().saturating_duration_since(started),
+        )
+        .with_target(request.target);
+        machine.observe(Duration::ZERO, HashSet::new(), request.verified);
+        let mut latest = None;
+        let mut failed = false;
+        let settle = loop {
+            if let Some(settle) = machine.capped(now().saturating_duration_since(started)) {
+                break settle;
+            }
+            match read_window::read(
+                &self.adapter,
+                live,
+                state,
+                WindowRead::AfterAction {
+                    target: request.window,
+                    before: request.before,
+                },
+                deadline,
+            ) {
+                Ok((model, focused)) => {
+                    let previous = latest.as_ref().unwrap_or(request.before);
+                    let changed =
+                        changed_ids(previous, &model, request.window, focused, request.before);
+                    let done = machine.observe(
+                        now().saturating_duration_since(started),
+                        changed,
+                        request.verified,
+                    );
+                    latest = Some(model);
+                    if let Some(settle) = done {
+                        break settle;
+                    }
+                }
+                Err(_) => {
+                    failed = true;
+                }
+            }
+            sleep(deadline.remaining().min(POLL_INTERVAL));
+        };
+        if let Some(model) = latest
+            && state.save(file).is_ok()
+        {
+            let mut changes = changes(state, request.before, &model);
+            changes.overflow |= failed;
+            return (settle, changes, Some(model));
+        }
+        let version = request.before.version;
+        (
+            settle,
+            ChangeSet {
+                from: version,
+                to: version,
+                records: Vec::new(),
+                churn: Vec::new(),
+                overflow: true,
+            },
+            None,
+        )
+    }
+}
+
+fn changes(state: &LegacyAppState, before: &AppModel, after: &AppModel) -> ChangeSet {
+    if let ChangesSince::Changes(changes) = state.history.changes_since(before.version) {
+        return changes;
+    }
+    let mut history = ModelHistory::new();
+    history.push(before.clone());
+    history.push(after.clone());
+    match history.changes_since(before.version) {
+        ChangesSince::Changes(changes) => changes,
+        ChangesSince::Gone => ChangeSet {
+            from: before.version,
+            to: after.version,
+            records: Vec::new(),
+            churn: Vec::new(),
+            overflow: true,
+        },
+    }
+}
+
+fn changed_ids(
+    before: &AppModel,
+    after: &AppModel,
+    target: Option<NodeId>,
+    focused: Option<NodeId>,
+    baseline: &AppModel,
+) -> HashSet<NodeId> {
+    let watched: HashSet<_> = after
+        .windows
+        .iter()
+        .chain(&before.windows)
+        .filter(|window| !baseline.windows.iter().any(|old| old.id == window.id))
+        .map(|window| window.id)
+        .chain(target)
+        .chain(focused)
+        .collect();
+    let relevant = |index: &ModelIndex<'_>, id: NodeId| {
+        target.is_none()
+            || watched.contains(&id)
+            || index
+                .slots
+                .get(&id)
+                .is_some_and(|slot| watched.contains(&slot.container))
+    };
+    let mut ids = HashSet::new();
+    let previous = ModelIndex::build(before);
+    let current = ModelIndex::build(after);
+    for change in diff(before, after) {
+        let id = match &change {
+            Change::Added { item, .. } => item_id(item),
+            Change::Removed { id, .. }
+            | Change::Replaced { id, .. }
+            | Change::BlockMeta { id, .. }
+            | Change::WindowMeta { id, .. }
+            | Change::Text { id, .. }
+            | Change::Value { id, .. }
+            | Change::States { id, .. }
+            | Change::Moved { id, .. }
+            | Change::WindowClosed { id } => *id,
+            Change::Title { window, .. } => *window,
+            Change::WindowOpened { window } => {
+                ids.insert(window.id);
+                continue;
+            }
+            Change::Focus { from, to } => {
+                ids.extend(from.iter().copied().filter(|id| relevant(&previous, *id)));
+                ids.extend(to.iter().copied().filter(|id| relevant(&current, *id)));
+                continue;
+            }
+            Change::MenuOpened { menu } => menu.id,
+            Change::MenuClosed { id } => *id,
+            Change::Truncated { .. } => {
+                ids.extend(target.or_else(|| after.windows.first().map(|window| window.id)));
+                continue;
+            }
+        };
+        if relevant(&previous, id) || relevant(&current, id) {
+            ids.insert(id);
+        }
+    }
+    ids
+}

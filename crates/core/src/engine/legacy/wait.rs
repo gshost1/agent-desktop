@@ -1,0 +1,136 @@
+use super::locator_description::LocatorDescription;
+use super::{legacy_engine::LegacyEngine, locate, model_walk, query, read_window};
+use crate::wait::deadline::{now, sleep};
+use crate::{
+    AppId, AppModel, Deadline, EngineError, PlatformAdapter, RefusalCode, Target, WaitCondition,
+    WaitOutcome,
+};
+use std::time::Duration;
+
+impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
+    pub(super) fn wait_for(
+        &self,
+        app: &AppId,
+        condition: &WaitCondition,
+        deadline: Deadline,
+    ) -> Result<WaitOutcome, EngineError> {
+        let started = now();
+        if let WaitCondition::Gone {
+            target: Target::Id { id },
+        }
+        | WaitCondition::State {
+            target: Target::Id { id },
+            ..
+        }
+        | WaitCondition::Focus {
+            target: Target::Id { id },
+        } = condition
+            && !deadline.is_expired()
+        {
+            let gone_at = self.with_state(app, deadline, |_, state, _| {
+                if state.table.knows(*id) {
+                    return Ok(None);
+                }
+                if matches!(condition, WaitCondition::Gone { .. }) && state.table.issued(*id) {
+                    return Ok(Some(
+                        state.history.latest().map_or(0, |model| model.version),
+                    ));
+                }
+                Err(locate::stale())
+            })?;
+            if let Some(version) = gone_at {
+                return Ok(outcome(true, version, started));
+            }
+        }
+        let mut version = 0;
+        while !deadline.is_expired() {
+            let model = self.with_state(app, deadline, |live, state, file| {
+                let previous = state.history.latest();
+                version = previous.map_or(version, |model| model.version);
+                let window = match condition {
+                    WaitCondition::Gone { target }
+                    | WaitCondition::State { target, .. }
+                    | WaitCondition::Focus { target } => previous
+                        .and_then(|model| locate::window_hint(model, &state.descriptions, target)),
+                    _ => None,
+                };
+                let model = if matches!(condition, WaitCondition::Text { .. }) {
+                    read_window::refresh_on_screen(&self.adapter, live, state, deadline)?
+                } else {
+                    read_window::refresh_or_default(&self.adapter, live, state, window, deadline)?
+                };
+                state.save(file)?;
+                version = model.version;
+                met(&model, &state.descriptions, condition)
+            });
+            match model {
+                Ok(true) => return Ok(outcome(true, version, started)),
+                Ok(false) => {}
+                Err(error) if error.code == RefusalCode::Timeout => {
+                    if deadline.is_expired() {
+                        break;
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+            sleep(deadline.remaining().min(Duration::from_millis(100)));
+        }
+        Ok(outcome(false, version, started))
+    }
+}
+
+fn met(
+    model: &AppModel,
+    descriptions: &std::collections::BTreeMap<crate::NodeId, LocatorDescription>,
+    condition: &WaitCondition,
+) -> Result<bool, EngineError> {
+    Ok(match condition {
+        WaitCondition::Text { text } => !query::search(model, text, None).is_empty(),
+        WaitCondition::Gone { target } => resolve(model, descriptions, target)?.is_none(),
+        WaitCondition::Window { title, kind } => model.windows.iter().any(|window| {
+            title
+                .as_ref()
+                .is_none_or(|title| window.title.to_lowercase().contains(&title.to_lowercase()))
+                && kind.is_none_or(|kind| window.kind == kind)
+        }),
+        WaitCondition::Focus { target } => {
+            resolve(model, descriptions, target)?.is_some_and(|id| model.focused == Some(id))
+        }
+        WaitCondition::State { target, state } => resolve(model, descriptions, target)?
+            .and_then(|id| model_walk::control(model, id))
+            .is_some_and(|control| control.state.states.contains(state)),
+    })
+}
+
+fn resolve(
+    model: &AppModel,
+    descriptions: &std::collections::BTreeMap<crate::NodeId, LocatorDescription>,
+    target: &Target,
+) -> Result<Option<crate::NodeId>, EngineError> {
+    match locate::resolve(model, descriptions, target) {
+        Ok(id) => Ok(Some(id)),
+        Err(error)
+            if matches!(
+                error.code,
+                RefusalCode::StaleRef | RefusalCode::LocateNotFound
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn outcome(met: bool, version: u64, started: std::time::Instant) -> WaitOutcome {
+    let elapsed_ms =
+        u64::try_from(now().saturating_duration_since(started).as_millis()).unwrap_or(u64::MAX);
+    WaitOutcome {
+        met,
+        version,
+        elapsed_ms,
+    }
+}
+
+#[cfg(test)]
+#[path = "wait_tests.rs"]
+mod tests;

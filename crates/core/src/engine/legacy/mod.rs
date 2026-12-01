@@ -1,1 +1,35 @@
 //! LegacyEngine: the Engine contract on top of PlatformAdapter, snapshots and the ref-action pipeline.
+
+pub(crate) mod act;
+pub(crate) mod action_for;
+mod action_settle;
+mod app_locks;
+pub(crate) mod app_state;
+pub(crate) mod closest;
+pub(crate) mod delivery_for;
+pub(crate) mod engine_impl;
+#[cfg(test)]
+mod fake_action_effects;
+#[cfg(test)]
+pub(crate) mod fake_action_seams;
+#[cfg(test)]
+pub(crate) mod fake_adapter;
+pub(crate) mod legacy_engine;
+pub(crate) mod lifecycle;
+pub(crate) mod live_app;
+pub(crate) mod locate;
+pub(crate) mod locate_scope;
+pub(crate) mod locator_description;
+pub(crate) mod merge_refs;
+pub(crate) mod model_walk;
+pub(crate) mod name_match;
+pub(crate) mod query;
+mod read_menubar;
+pub(crate) mod read_window;
+pub(crate) mod ref_binding;
+pub(crate) mod screenshot;
+pub(crate) mod wait;
+pub(crate) mod window_binding;
+pub(crate) mod window_ids;
+pub(crate) mod window_inventory;
+mod window_read;

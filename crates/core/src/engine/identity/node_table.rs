@@ -55,6 +55,12 @@ impl NodeTable {
         self.primaries.contains_key(&id)
     }
 
+    /// Whether this table has ever minted the id, including ids whose keys were evicted.
+    pub(crate) fn issued(&self, id: NodeId) -> bool {
+        let counter = id.0 & COUNTER_MASK;
+        id.0 >> COUNTER_BITS == u64::from(self.salt) && counter != 0 && counter < self.next
+    }
+
     fn detach_key(&mut self, key: &NodeKey, old_id: NodeId) {
         let remaining_first = if let Some(list) = self.by_id.get_mut(&old_id) {
             list.retain(|existing| existing != key);
