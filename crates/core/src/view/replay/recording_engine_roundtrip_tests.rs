@@ -169,7 +169,7 @@ fn named_target() -> Target {
             name: Some("Save".into()),
             role: Some("button".into()),
             text: None,
-            within: Some(NodeId(2)),
+            within: Some(crate::Anchor::Id { id: NodeId(2) }),
             nth: Some(2),
             after: None,
         },
