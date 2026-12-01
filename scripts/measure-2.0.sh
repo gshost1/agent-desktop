@@ -49,7 +49,7 @@ mcp_json="$(python3 -I "$root/scripts/measure_mcp.py" "$binary")"
 add mcp_tools "$(printf '%s' "$mcp_json" | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["mcp_tools"])')"
 add mcp_tools_list_bytes "$(printf '%s' "$mcp_json" | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["mcp_tools_list_bytes"])')"
 
-add commands "$("$binary" --help | sed -n '/^Commands:/,/^Options:/p' | grep -E '^  [a-z]' | awk '{print $1}' | grep -vxE 'help|mcp' | wc -l | tr -d ' ')"
+add commands "$("$binary" --help | sed -n '/^Commands:/,/^Options:/p' | grep -E '^  [a-z]' | awk '{print $1}' | grep -cvxE 'help|mcp' || true)"
 
 if [ -n "$views_dir" ]; then
     views_json="$(python3 -I "$root/scripts/measure_view_tokens.py" "$views_dir")"
