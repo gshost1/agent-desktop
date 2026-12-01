@@ -158,7 +158,7 @@ fn a_cg_stall_never_reports_a_previously_known_window_closed() {
 }
 
 #[test]
-fn a_failed_final_read_after_a_recovered_cg_stall_preserves_clean_settle() {
+fn a_failed_final_read_after_a_recovered_cg_stall_preserves_the_quiet_model() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -205,7 +205,8 @@ fn a_failed_final_read_after_a_recovered_cg_stall_preserves_clean_settle() {
         .unwrap();
 
     assert_eq!(outcome.settle, crate::Settle::Quiet { ms: 200 });
-    assert!(!outcome.changes.overflow);
+    assert!(outcome.changes.overflow);
+    assert!(outcome.changes.records.is_empty());
     assert_eq!(
         engine
             .adapter

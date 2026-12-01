@@ -1,12 +1,50 @@
 use super::*;
 use crate::engine::legacy::{fake_adapter::FakeAdapter, legacy_home::LegacyHome};
 use crate::wait::deadline::VirtualClock;
-use crate::{ActionResult, Engine, EngineAction, EngineLocator, PointerButton, Target};
+use crate::{
+    ActionOutcome, ActionResult, AdapterError, Engine, EngineAction, EngineLocator, PointerButton,
+    Target,
+};
 
 #[test]
 fn a_clean_settle_never_runs_an_extra_inventory_read() {
-    let _home = LegacyHome::new();
     let clock = VirtualClock::freeze();
+    let (outcome, inventory_reads) = settle_verified_click(|adapter| {
+        adapter.seams.lock().unwrap().effects.reads.inventory_reads = 0;
+    });
+    assert_eq!(outcome.settle, Settle::Quiet { ms: 200 });
+    assert_eq!(clock.elapsed(), Duration::from_millis(200));
+    assert!(!outcome.changes.overflow);
+    assert_eq!(inventory_reads, 3);
+}
+
+#[test]
+fn a_mid_settle_timeout_reports_overflow_even_when_the_app_goes_quiet() {
+    let _clock = VirtualClock::freeze();
+    let (outcome, inventory_reads) = settle_verified_click(|adapter| {
+        let mut seams = adapter.seams.lock().unwrap();
+        seams.effects.reads.inventory_reads = 0;
+        seams.effects.on_read = Some(|adapter| {
+            let mut seams = adapter.seams.lock().unwrap();
+            if seams.effects.reads.inventory_reads == 1 {
+                seams
+                    .effects
+                    .reads
+                    .inventory_errors
+                    .push_back((AdapterError::timeout("app busy"), false));
+                seams.effects.on_read = None;
+            }
+        });
+    });
+
+    assert_eq!(outcome.settle, Settle::Quiet { ms: 200 });
+    assert_eq!(inventory_reads, 3);
+    assert!(outcome.changes.records.is_empty());
+    assert!(outcome.changes.overflow);
+}
+
+fn settle_verified_click(after_dispatch: fn(&FakeAdapter)) -> (ActionOutcome, usize) {
+    let _home = LegacyHome::new();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::after(30_000).unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
@@ -14,9 +52,7 @@ fn a_clean_settle_never_runs_an_extra_inventory_read() {
         "click",
     )
     .with_verified_delivery()));
-    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|adapter| {
-        adapter.seams.lock().unwrap().effects.reads.inventory_reads = 0;
-    });
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(after_dispatch);
     let outcome = engine
         .act(
             &app,
@@ -38,20 +74,15 @@ fn a_clean_settle_never_runs_an_extra_inventory_read() {
         )
         .unwrap();
 
-    assert_eq!(outcome.settle, Settle::Quiet { ms: 200 });
-    assert_eq!(clock.elapsed(), Duration::from_millis(200));
-    assert!(!outcome.changes.overflow);
-    assert_eq!(
-        engine
-            .adapter
-            .seams
-            .lock()
-            .unwrap()
-            .effects
-            .reads
-            .inventory_reads,
-        3
-    );
+    let inventory_reads = engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .inventory_reads;
+    (outcome, inventory_reads)
 }
 
 #[test]

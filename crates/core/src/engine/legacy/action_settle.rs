@@ -49,7 +49,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         .with_target(request.target);
         machine.observe(Duration::ZERO, HashSet::new(), request.verified);
         let mut latest = None;
-        let mut failed = false;
+        let mut loop_failed = false;
         let mut cg_stalled = false;
         let selection = || WindowRead::AfterAction {
             target: request.window,
@@ -75,7 +75,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     }
                 }
                 Err(error) => {
-                    failed = true;
+                    loop_failed = true;
                     cg_stalled |= read_retry::cg_stalled(&error);
                 }
             }
@@ -83,13 +83,14 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         };
         drop(timing);
         let clean = matches!(settle, Settle::Quiet { .. }) && !state.observation_busy;
+        let mut final_read_failed = false;
         if !clean || cg_stalled {
             let deadline = request.deadline.capped(reserve);
             let final_probe = deadline.capped(deadline.remaining() / 2);
             match read_window::read(&self.adapter, live, state, selection(), final_probe) {
                 Ok((model, _)) => latest = Some(model),
                 Err(error) if !clean => {
-                    failed = true;
+                    final_read_failed = true;
                     if cg_stalled || read_retry::cg_stalled(&error) {
                         let windows = final_accessibility_windows(&self.adapter, live, deadline);
                         if let Ok(model) =
@@ -106,7 +107,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             && state.save(file).is_ok()
         {
             let mut changes = changes(state, request.before, &model);
-            changes.overflow |= (!clean && failed) || state.observation_busy;
+            changes.overflow |= loop_failed || final_read_failed || state.observation_busy;
             return (settle, changes, Some(model));
         }
         let version = request.before.version;

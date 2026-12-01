@@ -254,7 +254,7 @@ fn leave_blocked(worker: &CgWorker, window: i64) -> mpsc::Sender<()> {
     let (started, entered) = mpsc::channel();
     let error = worker
         .capture(
-            Instant::now() + Duration::from_millis(40),
+            Instant::now() + CG_CALL_CAP,
             move || {
                 started.send(()).unwrap();
                 blocked.recv().unwrap();
@@ -264,7 +264,7 @@ fn leave_blocked(worker: &CgWorker, window: i64) -> mpsc::Sender<()> {
         )
         .unwrap_err();
     assert!(is_stall(&error));
-    entered.try_recv().unwrap();
+    entered.recv_timeout(Duration::from_secs(5)).unwrap();
     worker.state.lock_slot().unwrap().running_since = Some(Instant::now() - state::REPLACE_AFTER);
     release
 }
