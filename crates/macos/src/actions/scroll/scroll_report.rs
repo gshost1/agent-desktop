@@ -10,6 +10,7 @@ use crate::tree::AXElement;
 
 const POSITION_READ_BUDGET: Duration = Duration::from_millis(250);
 const LATE_MOVEMENT_READS: usize = 6;
+const AFTER_READS_BUDGET: Duration = Duration::from_millis(500);
 
 pub(crate) struct ScrollReport {
     pub(crate) mechanism: StepMechanism,
@@ -21,7 +22,8 @@ pub(crate) struct ScrollReport {
 /// Scrolls `element` and reports the position change. A physical wheel scroll
 /// lands asynchronously, so a read right after it proves nothing and its
 /// position stays unknown. Each position read gets a small slice of the
-/// deadline, so a slow read never eats the time left for the caller.
+/// deadline, and every read after the scroll shares one bounded budget, so the
+/// reads never eat the time left for the caller.
 pub(crate) fn scroll_and_report(
     element: &AXElement,
     direction: &Direction,
@@ -40,18 +42,17 @@ pub(crate) fn scroll_and_report(
     }
     let area = super::find_scroll_area(element, deadline)?;
     let target = area.as_ref().unwrap_or(element);
-    let read = || {
-        super::scroll_page::capture_position(
-            target,
-            direction,
-            deadline.capped(POSITION_READ_BUDGET),
-        )
+    let read_within = |budget: Deadline| {
+        super::scroll_page::capture_position(target, direction, budget.capped(POSITION_READ_BUDGET))
     };
-    let before = read();
+    let before = read_within(deadline);
     let (mechanism, verified) = super::ax_scroll(element, direction, amount, policy, deadline)?;
-    let (moved, at_end) = position_after(before, read, || {
-        super::scroll_page::pause_for_settle(deadline)
-    });
+    let after_budget = deadline.capped(AFTER_READS_BUDGET);
+    let (moved, at_end) = position_after(
+        before,
+        || read_within(after_budget),
+        || super::scroll_page::pause_for_settle(after_budget),
+    );
     Ok(ScrollReport {
         mechanism,
         verified,
