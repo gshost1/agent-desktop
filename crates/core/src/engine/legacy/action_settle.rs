@@ -78,7 +78,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             && state.save(file).is_ok()
         {
             let mut changes = changes(state, request.before, &model);
-            changes.overflow |= failed;
+            changes.overflow |= failed || state.observation_busy;
             return (settle, changes, Some(model));
         }
         let version = request.before.version;

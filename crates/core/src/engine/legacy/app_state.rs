@@ -1,10 +1,15 @@
 use super::{
-    locator_description::LocatorDescription, ref_binding::RefBinding, window_binding::WindowBinding,
+    locator_description::LocatorDescription, model_walk, ref_binding::RefBinding,
+    renderer_cache::RendererCache, window_binding::WindowBinding,
 };
-use crate::engine::{identity::node_table::NodeTable, model::model_history::ModelHistory};
+use crate::engine::{
+    identity::{node_table::NodeTable, read_scope::ReadScope},
+    model::model_history::ModelHistory,
+    node_key::NodeKey,
+};
 use crate::storage::state_file::StateFile;
 use crate::tree::state::{SECURE, SECURE_VALUE_MASK, has_state};
-use crate::{AdapterError, AppId, AppModel, EngineError, NodeId, RefEntry};
+use crate::{AdapterError, AppModel, EngineError, NodeId, RefEntry};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -18,19 +23,13 @@ pub(crate) struct LegacyAppState {
     pub(crate) windows: Vec<WindowBinding>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) descriptions: BTreeMap<NodeId, LocatorDescription>,
+    #[serde(default)]
+    pub(super) renderer: RendererCache,
+    #[serde(default)]
+    pub(super) observation_busy: bool,
 }
 
 impl LegacyAppState {
-    pub(crate) fn file(app: &AppId) -> Result<StateFile, EngineError> {
-        let process = format!("{}-{}", app.pid, app.started_ms);
-        Ok(StateFile::under_state_root(&[
-            "engine",
-            "legacy",
-            &process,
-            "state.json",
-        ])?)
-    }
-
     pub(crate) fn load(file: &StateFile) -> Result<Self, EngineError> {
         let reason = match file.read(MAX_STATE_BYTES) {
             Ok(Some(bytes)) => match serde_json::from_slice(&bytes) {
@@ -54,6 +53,8 @@ impl LegacyAppState {
             refs: Vec::new(),
             windows: Vec::new(),
             descriptions: BTreeMap::new(),
+            renderer: RendererCache::default(),
+            observation_busy: false,
         }
     }
 
@@ -112,6 +113,34 @@ impl LegacyAppState {
             .iter()
             .find(|binding| binding.id == id)
             .map(|binding| binding.window_id.as_str())
+    }
+
+    pub(super) fn window_for_node(&self, id: NodeId) -> Option<NodeId> {
+        if self.window_id(id).is_some() {
+            return Some(id);
+        }
+        self.history
+            .latest()
+            .and_then(|model| model_walk::window_of(model, id))
+            .or_else(|| {
+                let source = self
+                    .entry(id)
+                    .and_then(|entry| entry.source.source_window_id.as_deref());
+                let path_key = self
+                    .table
+                    .key_of(id)
+                    .filter(|key| matches!(key, NodeKey::Path { .. }));
+                self.windows
+                    .iter()
+                    .find(|binding| match source {
+                        Some(key) => binding.window_id == key,
+                        None => path_key.is_some_and(|key| {
+                            ReadScope::windows(key.pid(), vec![binding.window_id.clone()])
+                                .matches(key)
+                        }),
+                    })
+                    .map(|binding| binding.id)
+            })
     }
 }
 

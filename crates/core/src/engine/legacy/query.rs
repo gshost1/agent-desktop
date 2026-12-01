@@ -5,18 +5,25 @@ use super::{
 };
 use crate::actions::capability::{EXPAND, contains};
 use crate::tree::state::{EXPANDED, has_state};
-use crate::{AppModel, Control, EngineError, NodeId, RefusalCode, RoleWord, SearchHit};
+use crate::{AppModel, BlockKind, Control, EngineError, NodeId, RefusalCode, RoleWord, SearchHit};
+use std::collections::HashMap;
 
 pub(super) fn search(model: &AppModel, text: &str, role: Option<&str>) -> Vec<SearchHit> {
     let folded = text.to_lowercase();
     let role_word = role.and_then(locate::parse_role);
     let mut hits = Vec::new();
     let mut previous_expander = None;
+    let mut held_owners = HashMap::new();
     model_walk::visit(model, |window, path, node| {
         let parent = path.last().copied();
         let expander = previous_expander
             .take()
             .and_then(|(block, id)| (parent == Some(block)).then_some(id));
+        if let ModelNode::Block(block) = node
+            && let BlockKind::Held { owner } = block.kind
+        {
+            held_owners.insert(block.id, owner);
+        }
         if let ModelNode::Control(control) = &node
             && let Some(parent) = parent
             && collapsed_expander(control)
@@ -46,7 +53,11 @@ pub(super) fn search(model: &AppModel, text: &str, role: Option<&str>) -> Vec<Se
             visible,
             path: path.to_vec(),
             expander: if !visible && on_screen && matches!(node, ModelNode::Control(_)) {
-                expander
+                expander.or_else(|| {
+                    path.iter()
+                        .rev()
+                        .find_map(|id| held_owners.get(id).copied())
+                })
             } else {
                 None
             },
@@ -65,9 +76,20 @@ fn collapsed_expander(control: &Control) -> bool {
 pub(super) fn read(model: &AppModel, scope: Option<NodeId>) -> Result<String, EngineError> {
     let mut lines = Vec::new();
     let mut found = scope.is_none();
+    let mut held_scope = None;
     model_walk::visit(model, |_, path, node| {
         found |= scope == Some(node.id());
-        if scope.is_some_and(|id| node.id() != id && !path.contains(&id)) {
+        if let ModelNode::Block(block) = node
+            && let BlockKind::Held { owner } = block.kind
+            && scope == Some(owner)
+        {
+            held_scope = Some(block.id);
+        }
+        if let Some(id) = scope
+            && node.id() != id
+            && !path.contains(&id)
+            && !held_scope.is_some_and(|held| path.contains(&held))
+        {
             return;
         }
         match node {

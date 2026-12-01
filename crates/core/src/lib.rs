@@ -210,6 +210,7 @@ pub use system::screenshot_target::ScreenshotTarget;
 pub use system::surface_info::SurfaceInfo;
 pub use system::window_filter::WindowFilter;
 pub use system::window_info::WindowInfo;
+pub use system::window_inventory_error::WINDOW_INVENTORY_TIMEOUT_KIND;
 pub use system::window_op::WindowOp;
 pub use system::window_readback::WindowReadback;
 pub use system::window_state::WindowState;

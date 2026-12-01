@@ -137,8 +137,12 @@ pub(super) fn key_combo(adapter: &dyn PlatformAdapter, raw: &str) -> Result<KeyC
     }
 }
 
-pub(super) fn request(action: Action, deadline: Deadline) -> crate::ActionRequest {
-    crate::CommandContext::default()
+pub(super) fn request(
+    context: &crate::CommandContext,
+    action: Action,
+    deadline: Deadline,
+) -> crate::ActionRequest {
+    context
         .request_base(action)
         .with_timeout_ms(Some(deadline.remaining_ms()))
 }
