@@ -273,7 +273,9 @@ fn state_survives_a_new_engine_under_configured_home() {
     const CHILD: &str = "DESKREF_TEST_LEGACY_STATE_CHILD";
     if let Some(root) = std::env::var_os(CHILD) {
         let root = std::path::PathBuf::from(root);
-        if std::env::var_os("DESKREF_HOME").is_none_or(|value| value.is_empty()) {
+        if std::env::var_os("DESKREF_HOME")
+            .is_none_or(|value| !std::path::Path::new(&value).is_absolute())
+        {
             crate::refs::set_home_override(root.parent().map(std::path::Path::to_path_buf));
         }
         let (engine, app, deadline) = fixture();
@@ -302,14 +304,16 @@ fn state_survives_a_new_engine_under_configured_home() {
             )
             .trim_start_matches("agent_desktop_core::"),
         ])
-        .env(CHILD, home.path())
-        .env("DESKREF_HOME", home.path())
         .env("AGENT_DESKTOP_HOME", old_home.path());
     let default_root = home.path().join(".deskref");
     for (root, configured) in [
         (home.path(), Some(home.path().as_os_str())),
         (default_root.as_path(), None),
         (default_root.as_path(), Some(std::ffi::OsStr::new(""))),
+        (
+            default_root.as_path(),
+            Some(std::ffi::OsStr::new("relative-deskref")),
+        ),
     ] {
         command.env(CHILD, root).current_dir(home.path());
         match configured {
@@ -319,14 +323,16 @@ fn state_survives_a_new_engine_under_configured_home() {
         let output = command.output().unwrap();
         assert!(
             output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stdout)
+            "DESKREF_HOME={configured:?}: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
         );
         assert!(
             root.join("engine/legacy/42-1700000000345/state.json")
                 .is_file()
         );
     }
+    assert!(!home.path().join("relative-deskref").exists());
     assert!(!old_home.path().join("engine").exists());
 }
 

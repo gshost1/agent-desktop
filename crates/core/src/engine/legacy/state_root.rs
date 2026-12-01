@@ -5,13 +5,8 @@ use std::path::{Path, PathBuf};
 
 pub(super) fn configured() -> Result<PathBuf, EngineError> {
     deskref_root()
-        .and_then(|root| {
-            if root.as_os_str().is_empty() {
-                crate::refs::home_dir().map(|home| home.join(".deskref"))
-            } else {
-                Some(root)
-            }
-        })
+        .filter(|root| root.is_absolute())
+        .or_else(|| crate::refs::home_dir().map(|home| home.join(".deskref")))
         .ok_or_else(|| AdapterError::internal("no home directory; set DESKREF_HOME").into())
 }
 
