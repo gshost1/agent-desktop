@@ -95,3 +95,47 @@ jobs:
           name: hosted-macos-e2e-${{ matrix.image }}
           path: ${{ runner.temp }}/e2e-logs
           if-no-files-found: warn
+
+  bench-local-dry-run:
+    name: Bench local-model dry run (scripted model, demo task)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Fetch the 1.6.0 release binary and check its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$HOME/.agent-desktop-bench-target/heldout-tools/agent-desktop-1.6.0"
+          mkdir -p "$dest" "$RUNNER_TEMP/rel"
+          gh release download v1.6.0 -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/rel" \
+            -p 'agent-desktop-v1.6.0-aarch64-apple-darwin.tar.gz' -p checksums.txt
+          (cd "$RUNNER_TEMP/rel" && grep ' agent-desktop-v1.6.0-aarch64-apple-darwin.tar.gz$' checksums.txt | shasum -a 256 -c)
+          tar -xzf "$RUNNER_TEMP/rel/agent-desktop-v1.6.0-aarch64-apple-darwin.tar.gz" -C "$dest"
+          "$dest/agent-desktop" version
+
+      - name: Build the bench helpers
+        run: |
+          mkdir -p bench/out
+          swiftc -O bench/macctl.swift -o bench/out/macctl
+
+      - name: Run the demo task through run_local.py with a scripted model
+        shell: bash
+        env:
+          HELDOUT_TASKSET: ${{ github.workspace }}/bench/heldout/demo/demo_tasks.py
+          HO_VERIFY_AD: /Users/runner/.agent-desktop-bench-target/heldout-tools/agent-desktop-1.6.0/agent-desktop
+        run: bash bench/heldout/local/dry_run.sh
+
+      - name: Upload the dry-run rows and views
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: bench-local-dry-run
+          path: bench/heldout/runs
+          if-no-files-found: warn

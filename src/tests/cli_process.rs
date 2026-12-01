@@ -1,395 +1,312 @@
-use std::process::Command;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-#[path = "cli_process_support.rs"]
-mod support;
+use serde_json::{Value, json};
 
-#[path = "cli_parse_error_tests.rs"]
-mod parse_error_tests;
+fn fresh_home() -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "deskref-home-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    home
+}
 
-#[path = "cli_error_line_tests.rs"]
-mod error_line_tests;
+fn deskref_at(home: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_agent-desktop"));
+    command
+        .env("DESKREF_HOME", home)
+        .env_remove("DESKREF_ENGINE")
+        .env_remove("DESKREF_SESSION");
+    command
+}
 
-#[cfg(target_os = "linux")]
-#[path = "cli_launch_display_tests.rs"]
-mod launch_display_tests;
+fn deskref() -> Command {
+    deskref_at(&fresh_home())
+}
 
-#[cfg(target_os = "linux")]
-#[path = "cli_launch_atspi_display_tests.rs"]
-mod launch_atspi_display_tests;
+fn reply(output: &Output) -> Value {
+    serde_json::from_slice(&output.stdout).unwrap()
+}
 
-fn binary() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_agent-desktop"))
+fn replay(recording: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tests/golden-2.0/replay")
+        .join(recording);
+    format!("replay:{}", path.display())
 }
 
 #[test]
-fn clap_help_returns_success_without_structured_error_noise() {
-    let output = binary().arg("--help").output().expect("binary starts");
-
-    assert!(output.status.success());
-    assert!(String::from_utf8_lossy(&output.stdout).contains("Usage:"));
+fn usage_is_byte_exact_and_within_budget() {
+    let output = deskref().output().unwrap();
+    let expected = include_bytes!("../../tests/golden-2.0/replay/usage.txt");
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout.as_slice(), expected);
+    assert!(output.stdout.len() <= 1_500);
     assert!(output.stderr.is_empty());
 }
 
 #[test]
-fn clap_parse_failure_is_structured_on_stdout_with_exit_two() {
-    let output = binary()
-        .arg("--definitely-not-a-real-flag")
-        .output()
-        .expect("binary starts");
-    let envelope: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("stdout is one JSON envelope");
-
-    assert_eq!(output.status.code(), Some(2));
-    assert_eq!(envelope["ok"], false);
-    assert_eq!(envelope["command"], "unknown");
-    assert_eq!(envelope["error"]["code"], "INVALID_ARGS");
+fn help_and_version_use_deskref() {
+    let help = deskref().args(["click", "--help"]).output().unwrap();
+    let more = deskref().args(["help", "more"]).output().unwrap();
+    let version = deskref().arg("--version").output().unwrap();
+    assert_eq!(help.status.code(), Some(0));
+    let help = String::from_utf8(help.stdout).unwrap();
+    assert!(help.contains("deskref click"));
+    assert!(help.contains("--double"));
+    assert_eq!(more.status.code(), Some(0));
+    let more = String::from_utf8(more.stdout).unwrap();
+    assert!(more.contains("drag T to T2"));
+    assert!(more.contains("snap --png FILE"));
+    assert_eq!(version.status.code(), Some(0));
     assert_eq!(
-        envelope["error"]["disposition"]["delivery"],
-        "not_delivered"
-    );
-    assert_eq!(envelope["error"]["disposition"]["retry"], "safe");
-}
-
-#[test]
-fn version_has_exact_package_identity() {
-    let output = binary().arg("version").output().expect("binary starts");
-    let envelope: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("stdout is one JSON envelope");
-
-    assert!(output.status.success());
-    assert_eq!(envelope["ok"], true);
-    assert_eq!(envelope["data"]["version"], env!("CARGO_PKG_VERSION"));
-}
-
-#[test]
-fn relative_state_root_env_fails_version_before_dispatch() {
-    let output = binary()
-        .arg("version")
-        .env("AGENT_DESKTOP_HOME", "relative/not-absolute")
-        .output()
-        .expect("binary starts");
-    let envelope: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("stdout is one JSON envelope");
-
-    assert_eq!(output.status.code(), Some(1));
-    assert_eq!(envelope["ok"], false);
-    assert_eq!(envelope["command"], "version");
-    assert_eq!(envelope["error"]["code"], "INVALID_ARGS");
-}
-
-#[test]
-fn empty_state_root_env_fails_session_start_before_dispatch() {
-    let output = binary()
-        .args(["session", "start"])
-        .env("AGENT_DESKTOP_HOME", "")
-        .output()
-        .expect("binary starts");
-    let envelope: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("stdout is one JSON envelope");
-
-    assert_eq!(output.status.code(), Some(1));
-    assert_eq!(envelope["ok"], false);
-    assert_eq!(envelope["command"], "session");
-    assert_eq!(envelope["error"]["code"], "INVALID_ARGS");
-}
-
-#[test]
-fn valid_absolute_state_root_env_allows_version_and_creates_nothing() {
-    let dir = std::env::temp_dir().join(format!(
-        "agent-desktop-cli-process-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    let output = binary()
-        .arg("version")
-        .env("AGENT_DESKTOP_HOME", &dir)
-        .output()
-        .expect("binary starts");
-    let envelope: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("stdout is one JSON envelope");
-
-    assert!(output.status.success());
-    assert_eq!(envelope["ok"], true);
-    assert!(
-        !dir.exists(),
-        "preflight validation must not create the state root directory"
+        String::from_utf8(version.stdout).unwrap(),
+        concat!("deskref ", env!("CARGO_PKG_VERSION"), "\n")
     );
 }
 
 #[test]
-fn state_root_env_redirects_session_start_writes() {
-    let dir = unique_temp_dir("cli-state-root-session");
-    let output = binary()
-        .args(["session", "start"])
-        .env("AGENT_DESKTOP_HOME", &dir)
-        .output()
-        .expect("binary starts");
-    let envelope: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("stdout is one JSON envelope");
-
-    assert!(output.status.success());
-    assert_eq!(envelope["ok"], true);
-    let session_id = envelope["data"]["session_id"]
-        .as_str()
-        .expect("session start returns a session id");
-    let manifest = dir.join("sessions").join(session_id).join("session.json");
-    assert!(
-        manifest.is_file(),
-        "session manifest must land under the AGENT_DESKTOP_HOME root"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn status_reports_state_root_env_value_verbatim() {
-    let dir = unique_temp_dir("cli-state-root-status");
-    let output = binary()
-        .arg("status")
-        .env("AGENT_DESKTOP_HOME", &dir)
-        .output()
-        .expect("binary starts");
-    let envelope: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("stdout is one JSON envelope");
-
-    assert_eq!(envelope["ok"], true);
-    assert_eq!(
-        envelope["data"]["state_root"],
-        dir.to_string_lossy().as_ref(),
-        "status must report the env value verbatim"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn invalid_state_root_env_fails_batch_as_single_envelope() {
-    let output = binary()
-        .args(["batch", "[]"])
-        .env("AGENT_DESKTOP_HOME", "relative/not-absolute")
-        .output()
-        .expect("binary starts");
-    let envelope: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("stdout is one JSON envelope");
-
-    assert_eq!(output.status.code(), Some(1));
-    assert_eq!(envelope["ok"], false);
-    assert_eq!(envelope["command"], "batch");
-    assert_eq!(envelope["error"]["code"], "INVALID_ARGS");
-    assert!(
-        envelope.get("data").is_none(),
-        "batch must fail as one error envelope, no entry results"
-    );
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn malformed_permission_helper_invocation_bypasses_clap_and_tracing() {
-    const HELPER_ENV: [&str; 6] = [
-        "AGENT_DESKTOP_PERMISSION_HELPER",
-        "AGENT_DESKTOP_PERMISSION_OPERATION",
-        "AGENT_DESKTOP_PERMISSION_TOKEN",
-        "AGENT_DESKTOP_PERMISSION_PARENT_PID",
-        "AGENT_DESKTOP_PERMISSION_PARENT_INSTANCE",
-        "AGENT_DESKTOP_PERMISSION_EXECUTABLE",
-    ];
-
-    let mut command = binary();
-    command.arg("--definitely-not-a-real-flag");
-    for name in HELPER_ENV {
-        command.env_remove(name);
-    }
-    let output = command
-        .env("AGENT_DESKTOP_PERMISSION_HELPER", "invalid")
-        .env("RUST_LOG", "trace")
-        .output()
-        .expect("binary starts");
-
-    assert_eq!(output.status.code(), Some(2));
-    assert!(output.stderr.is_empty());
-    assert_eq!(
-        output.stdout.iter().filter(|byte| **byte == b'\n').count(),
-        1
-    );
-    assert_eq!(output.stdout.last(), Some(&b'\n'));
-    let response: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("stdout is one JSON line");
-    assert_eq!(response["version"], 1);
-    assert_eq!(response["ok"], false);
-    assert_eq!(response["error"], "invalid_helper_invocation");
-}
-
-#[test]
-fn agent_identity_flag_overrides_environment_and_rejects_invalid_ids() {
-    let output = binary()
-        .args(["--agent-id", "worker-a", "session", "list"])
-        .env("AGENT_DESKTOP_AGENT_ID", "../invalid")
-        .env_remove("AGENT_DESKTOP_SESSION")
+fn reports_exit_codes_for_engine_and_usage_errors() {
+    let error = deskref()
+        .args(["--json", "open", "Editor"])
         .output()
         .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stdout)
-    );
-    let output = binary()
-        .args(["session", "list"])
-        .env("AGENT_DESKTOP_AGENT_ID", "../invalid")
-        .env_remove("AGENT_DESKTOP_SESSION")
-        .output()
-        .unwrap();
-    let response: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(response["error"]["code"], "INVALID_ARGS");
-}
+    assert_eq!(error.status.code(), Some(1));
+    assert_eq!(reply(&error)["error"]["code"], "platform_not_supported");
+    assert!(error.stderr.is_empty());
 
-#[cfg(unix)]
-fn create_private_dir(dir: &std::path::Path) {
-    use std::os::unix::fs::DirBuilderExt;
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)
-        .expect("create state root");
-}
+    let usage = deskref().args(["click", "--json"]).output().unwrap();
+    assert_eq!(usage.status.code(), Some(2));
+    assert_eq!(reply(&usage)["error"]["code"], "usage");
+    assert_eq!(reply(&usage)["command"], "click");
 
-#[cfg(not(unix))]
-fn create_private_dir(dir: &std::path::Path) {
-    std::fs::create_dir_all(dir).expect("create state root");
-}
-
-fn unique_temp_dir(prefix: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "agent-desktop-{prefix}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    create_private_dir(&dir);
-    dir
-}
-
-fn start_session_in_dir(dir: &std::path::Path) -> String {
-    let mut c = binary();
-    c.args(["session", "start", "--no-trace"])
-        .env("AGENT_DESKTOP_HOME", dir);
-    let out = c.output().expect("session start runs");
-    let env: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    env["data"]["session_id"].as_str().unwrap().to_owned()
+    for engine in ["legacy", "resident"] {
+        let output = deskref()
+            .env("DESKREF_ENGINE", engine)
+            .arg("snap")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap(),
+            format!("error usage: engine {engine:?} is not built yet\n")
+        );
+    }
 }
 
 #[test]
-fn batch_entry_after_mid_batch_session_end_is_skipped_without_aborting_batch() {
-    if support::run_in_private_session() {
-        return;
-    }
-    let dir = unique_temp_dir("cli-batch-session-end");
-    let session_id = start_session_in_dir(&dir);
-    let data = support::run_batch(
-        &dir,
-        serde_json::json!([
-            {"command": "session", "session": session_id, "args": {"action": "end"}},
-            {"command": "clipboard-clear", "session": session_id, "args": {}},
-            {"command": "version", "args": {}},
-        ]),
-        &[],
-    )["data"]
-        .clone();
-    assert_eq!(data["results"][0]["execution"], "completed");
-    assert_eq!(data["results"][0]["ok"], true);
-    assert_eq!(data["results"][0]["data"]["session_id"], session_id);
-    assert!(data["results"][0]["data"]["ended_at"].is_number());
-    assert_eq!(data["results"][1]["execution"], "not_started");
-    assert_eq!(data["results"][1]["not_started_reason"], "session_ended");
-    assert_eq!(data["results"][1]["ok"], false);
-    assert_eq!(data["results"][1]["error"]["code"], "INVALID_ARGS");
+fn open_replays_through_the_engine_and_both_output_modes_agree() {
+    let run = |args: &[&str]| {
+        deskref()
+            .env("DESKREF_ENGINE", replay("open.json"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let compact = run(&["open", "Editor", "--json"]);
+    let pretty = run(&["--session", "caller", "open", "Editor"]);
+    assert_eq!(compact.status.code(), Some(0));
+    assert_eq!(pretty.status.code(), Some(0));
+    let value = reply(&compact);
+    assert_eq!(value, reply(&pretty));
+    assert_eq!(value["version"], "2.0");
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["command"], "open");
+    let control = &value["data"]["observation"]["model"]["windows"][0]["body"]["items"][0];
+    assert_eq!(control["name"], "Save");
+    assert_eq!(control["ref"], "e1");
+    assert!(compact.stdout.windows(2).all(|pair| pair != b"\n "));
+    assert!(pretty.stdout.windows(2).any(|pair| pair == b"\n "));
+}
+
+fn script(text: &str, engine: &str) -> Output {
+    let mut child = deskref()
+        .env("DESKREF_ENGINE", engine)
+        .args(["do", "--json"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(text.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn do_parses_the_entire_script_before_starting_the_engine() {
+    let output = script("open Editor\n# comment\ndrag e1\n", "legacy");
+    assert_eq!(output.status.code(), Some(2));
+    let value = reply(&output);
+    assert_eq!(value["error"]["code"], "usage");
     assert!(
-        data["results"][1]["error"]["message"]
+        value["error"]["message"]
             .as_str()
-            .is_some_and(|message| message.contains(session_id.as_str()))
+            .unwrap()
+            .starts_with("line 3:")
     );
-    assert_eq!(data["results"][2]["execution"], "completed");
-    assert_eq!(data["results"][2]["ok"], true);
-    assert_eq!(data["completed_entries"], 2);
-    assert_eq!(data["not_started_entries"], 1);
-    assert!(data.get("stopped").is_none());
-    let next_id = start_session_in_dir(&dir);
-    let stopped = support::run_batch(
-        &dir,
-        serde_json::json!([
-            {"command": "session", "session": next_id, "args": {"action": "end"}},
-            {"command": "version", "session": next_id, "args": {}},
-            {"command": "version", "args": {}}
-        ]),
-        &["--stop-on-error"],
-    )["data"]
-        .clone();
-    assert_eq!(stopped["stopped"]["reason"], "stop_on_error");
-    assert_eq!(stopped["results"].as_array().unwrap().len(), 2);
-    let manifest: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(dir.join("sessions").join(&session_id).join("session.json"))
-            .expect("ended manifest remains on disk"),
-    )
-    .expect("manifest is JSON");
-    assert!(manifest["ended_at"].is_number());
-    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(value["error"]["details"], Value::Null);
 }
 
 #[test]
-fn batch_session_ended_skip_leaves_a_following_entry_of_another_session_running() {
-    if support::run_in_private_session() {
-        return;
-    }
-    let dir = unique_temp_dir("cli-batch-session-end-wait-cross");
-    let sid_a = start_session_in_dir(&dir);
-    let sid_b = start_session_in_dir(&dir);
-    let env = support::run_batch(
-        &dir,
-        serde_json::json!([
-            {"command": "session", "session": sid_a, "args": {"action": "end"}},
-            {"command": "clipboard-clear", "session": sid_a, "args": {}},
-            {"command": "version", "session": sid_b, "args": {}},
-            {"command": "version", "args": {}}
-        ]),
-        &[],
-    );
-    let results = env["data"]["results"].as_array().unwrap();
-    assert_eq!(results.len(), 4, "no hard-stop: {env}");
-    assert_eq!(results[1]["not_started_reason"], "session_ended", "{env}");
+fn type_sends_literal_hyphen_text() {
+    let output = deskref()
+        .env("DESKREF_ENGINE", replay("type_hyphen.json"))
+        .args(["type", "-hello", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
     assert_eq!(
-        results[2]["execution"], "completed",
-        "entry of the other session dispatched: {env}"
+        reply(&output)["data"]["outcome"]["delivery"]["type"],
+        "delivered"
     );
-    assert!(env["data"].get("stopped").is_none(), "{env}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn batch_session_ended_skip_covers_a_following_entry_of_the_same_session() {
-    if support::run_in_private_session() {
-        return;
-    }
-    let dir = unique_temp_dir("cli-batch-session-end-wait-same");
-    let sid_a = start_session_in_dir(&dir);
-    let env = support::run_batch(
-        &dir,
-        serde_json::json!([
-            {"command": "session", "session": sid_a, "args": {"action": "end"}},
-            {"command": "clipboard-clear", "session": sid_a, "args": {}},
-            {"command": "version", "session": sid_a, "args": {}},
-            {"command": "version", "args": {}}
-        ]),
-        &[],
+fn fill_sends_literal_negative_text_to_the_ref() {
+    let output = script("open Editor\nfill e5 -5\n", &replay("fill_hyphen.json"));
+    assert_eq!(output.status.code(), Some(0));
+    let value = reply(&output);
+    let fill = &value["data"]["steps"][1];
+    assert_eq!(fill["command"], "fill");
+    assert_eq!(fill["data"]["outcome"]["target"], 16);
+    assert_eq!(fill["data"]["outcome"]["delivery"]["type"], "delivered");
+}
+
+#[test]
+fn find_searches_for_literal_hyphen_text() {
+    let output = deskref()
+        .env("DESKREF_ENGINE", replay("find_hyphen.json"))
+        .args(["--json", "find", "-x"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(reply(&output)["data"]["hits"][0]["text"], "-x");
+}
+
+#[test]
+fn do_refuses_a_menu_read_before_any_step_runs() {
+    let output = script(
+        "open Editor\nread menu \"File > Open\"\n",
+        &replay("open.json"),
     );
-    let results = env["data"]["results"].as_array().unwrap();
-    assert_eq!(results.len(), 4, "no hard-stop: {env}");
-    assert_eq!(results[1]["not_started_reason"], "session_ended", "{env}");
+    assert_eq!(output.status.code(), Some(2));
+    let value = reply(&output);
+    assert_eq!(value["error"]["code"], "usage");
     assert_eq!(
-        results[2]["not_started_reason"], "session_ended",
-        "entry of the ended session skipped: {env}"
+        value["error"]["message"],
+        "line 2: this target requires a ref or control name, not a menu path"
     );
-    assert!(env["data"].get("stopped").is_none(), "{env}");
-    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(value["error"]["details"], Value::Null);
+}
+
+#[test]
+fn rejects_menu_targets_for_model_verbs_before_selecting_an_engine() {
+    for args in [
+        ["read", "menu", "File > Open"].as_slice(),
+        &["scroll", "menu", "File > Open"],
+        &["snap", "--root", "menu", "File > Open"],
+    ] {
+        let output = deskref()
+            .env("DESKREF_ENGINE", "legacy")
+            .arg("--json")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let value = reply(&output);
+        assert_eq!(value["error"]["code"], "usage");
+        assert_eq!(
+            value["error"]["message"],
+            "this target requires a ref or control name, not a menu path"
+        );
+    }
+}
+
+#[test]
+fn do_shares_the_ref_book_and_reports_the_first_failed_step() {
+    let output = script(
+        "open Editor\nnote 'remember this'\nclick e2\nnote --clear\n",
+        &replay("open.json"),
+    );
+    assert_eq!(output.status.code(), Some(1));
+    let value = reply(&output);
+    assert_eq!(value["error"]["code"], "stale_ref");
+    let steps = value["error"]["details"]["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 3);
+    assert_eq!(
+        steps[0]["data"]["observation"]["model"]["windows"][0]["body"]["items"][0]["ref"],
+        "e1"
+    );
+    assert_eq!(steps[1]["data"]["notes"], json!(["remember this"]));
+    assert_eq!(steps[2]["error"]["code"], "stale_ref");
+}
+
+#[test]
+fn refs_from_one_command_resolve_in_the_next_through_the_disk_session() {
+    let home = fresh_home();
+    let first = deskref_at(&home)
+        .env("DESKREF_ENGINE", replay("open.json"))
+        .args(["open", "Editor", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(first.status.code(), Some(0));
+    let opened = reply(&first);
+    assert_eq!(
+        opened["data"]["observation"]["model"]["windows"][0]["body"]["items"][0]["ref"],
+        "e1"
+    );
+    let app = json!({"pid": 42, "name": "Editor", "started_ms": 1_700_000_000_000_u64});
+    let click = json!({
+        "contract_version": 17,
+        "calls": [{
+            "call": {"method": "act", "app": app, "target": {"type": "id", "id": 12},
+                     "action": {"type": "click", "count": 1, "button": "left"}},
+            "result": "ok",
+            "value": {"target": 12, "delivery": {"type": "delivered"}, "settle": {"type": "quiet", "ms": 1},
+                      "changes": {"from": 7, "to": 8, "records": []}}
+        }]
+    });
+    let recording = home.join("click.json");
+    std::fs::write(&recording, click.to_string()).unwrap();
+    let second = deskref_at(&home)
+        .env("DESKREF_ENGINE", format!("replay:{}", recording.display()))
+        .args(["click", "e1", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        second.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&second.stdout)
+    );
+    assert_eq!(reply(&second)["data"]["outcome"]["target"], 12);
+    let other_session = deskref_at(&home)
+        .env("DESKREF_ENGINE", format!("replay:{}", recording.display()))
+        .args(["click", "e1", "--session", "other", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(reply(&other_session)["error"]["code"], "stale_ref");
+}
+
+#[test]
+fn a_bad_session_id_is_a_usage_error_and_touches_nothing() {
+    let home = fresh_home();
+    let output = deskref_at(&home)
+        .env("DESKREF_ENGINE", replay("open.json"))
+        .args(["open", "Editor", "--session", "Work", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(reply(&output)["error"]["code"], "usage");
+    assert!(!home.join("sessions").exists());
 }

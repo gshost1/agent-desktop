@@ -24,15 +24,10 @@ dependencies = [
  "agent-desktop-core",
  "agent-desktop-linux",
  "agent-desktop-macos",
- "agent-desktop-web",
  "agent-desktop-windows",
- "base64",
  "clap",
- "libc",
  "serde",
  "serde_json",
- "tracing",
- "tracing-subscriber",
  "windows-sys",
 ]
 

@@ -77,6 +77,7 @@ pub mod type_text;
 mod type_text_interval;
 mod type_text_interval_verify;
 pub mod uncheck;
+pub mod verbs;
 pub mod version;
 pub mod wait;
 pub(crate) mod wait_download;

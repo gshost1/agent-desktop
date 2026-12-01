@@ -57,15 +57,11 @@ if [ ! -x "$PACKAGE_DIR/bin/${HELPER_NAME}" ]; then
   echo "NPM smoke helper ${HELPER_NAME} is not executable beside ${NAME}" >&2
   exit 1
 fi
-node "$PACKAGE_DIR/bin/agent-desktop" version > "$VERSION_JSON"
-EXPECTED_OS="$EXPECTED_OS" VERSION_JSON="$VERSION_JSON" node -e "
-  const out = require('fs').readFileSync(process.env.VERSION_JSON, 'utf8');
-  const json = JSON.parse(out);
-  if (json.ok !== true || !json.data || typeof json.data.version !== 'string') {
-    throw new Error('agent-desktop npm wrapper did not return version JSON');
-  }
-  if (json.data.os !== process.env.EXPECTED_OS) {
-    throw new Error('agent-desktop npm wrapper reported os ' + json.data.os + ', expected ' + process.env.EXPECTED_OS);
+node "$PACKAGE_DIR/bin/agent-desktop" --version > "$VERSION_JSON"
+VERSION_JSON="$VERSION_JSON" node -e "
+  const out = require('fs').readFileSync(process.env.VERSION_JSON, 'utf8').trim();
+  if (!/^deskref [0-9]+[.][0-9]+[.][0-9]+/.test(out)) {
+    throw new Error('the npm wrapper did not run the packaged binary: --version printed ' + JSON.stringify(out));
   }
 "
 if [ "$SOURCE_SHA" != "$(digest "$SOURCE")" ] || \
@@ -84,15 +80,11 @@ if ! [ "$INSTALLED_BIN/agent-desktop" -ef "$INSTALLED_BIN/${NAME}" ]; then
   exit 1
 fi
 for COMMAND in agent-desktop deskref; do
-  PATH="$PREFIX/bin:/usr/bin:/bin" "$COMMAND" version > "$WORK/installed-version-$COMMAND.json"
-  EXPECTED_OS="$EXPECTED_OS" node -e "
-    const json = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));
-    const command = process.argv[2];
-    if (json.ok !== true || typeof json.data?.version !== 'string') {
-      throw new Error('installed ' + command + ' command did not return version JSON');
+  PATH="$PREFIX/bin:/usr/bin:/bin" "$COMMAND" --version > "$WORK/installed-version-$COMMAND.txt"
+  node -e "
+    const out = require('fs').readFileSync(process.argv[1], 'utf8').trim();
+    if (!/^deskref [0-9]+[.][0-9]+[.][0-9]+/.test(out)) {
+      throw new Error('installed ' + process.argv[2] + ' --version printed ' + JSON.stringify(out));
     }
-    if (json.data.os !== process.env.EXPECTED_OS) {
-      throw new Error('installed ' + command + ' reported os ' + json.data.os + ', expected ' + process.env.EXPECTED_OS);
-    }
-  " "$WORK/installed-version-$COMMAND.json" "$COMMAND"
+  " "$WORK/installed-version-$COMMAND.txt" "$COMMAND"
 done

@@ -1,0 +1,74 @@
+{
+  "contract_version": 17,
+  "calls": [
+    {
+      "call": {
+        "method": "apps"
+      },
+      "result": "ok",
+      "value": [
+        {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1700000000000
+        }
+      ]
+    },
+    {
+      "call": {
+        "method": "model",
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1700000000000
+        },
+        "window": null
+      },
+      "result": "ok",
+      "value": {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1700000000000
+        },
+        "version": 7,
+        "windows": [],
+        "focused": 12
+      }
+    },
+    {
+      "call": {
+        "method": "act",
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1700000000000
+        },
+        "target": {
+          "type": "id",
+          "id": 12
+        },
+        "action": {
+          "type": "type",
+          "text": "-hello"
+        }
+      },
+      "result": "ok",
+      "value": {
+        "target": 12,
+        "delivery": {
+          "type": "delivered"
+        },
+        "settle": {
+          "type": "quiet",
+          "ms": 1
+        },
+        "changes": {
+          "from": 7,
+          "to": 8,
+          "records": []
+        }
+      }
+    }
+  ]
+}

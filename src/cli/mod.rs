@@ -1,382 +1,111 @@
-use crate::command_policy::CommandEffect;
-use clap::Subcommand;
+mod lexer;
+mod script;
+mod step_command;
 
-pub(crate) mod emit;
-pub(crate) mod error_line;
-mod identity;
-pub(crate) mod output;
-mod post_action_wait;
-mod root;
+use std::ffi::{OsStr, OsString};
+use std::io::Read;
 
-pub(crate) use root::Cli;
+use agent_desktop_core::{VerbError, commands::verbs::verb::Verb};
+use clap::Parser;
 
-use crate::cli_args::{
-    FindArgs, GetArgs, IsArgs, ListSurfacesArgs, RefArgs, ScreenshotArgs, SnapshotArgs,
-    actions::{
-        HoverArgs, KeyComboArgs, MouseClickArgs, MouseMoveArgs, MousePointArgs, PressArgs,
-        ScrollArgs, SelectArgs, SetValueArgs, TypeArgs,
-    },
-    batch::BatchArgs,
-    cursor_overlay::CursorOverlayArgs,
-    drag::DragCliArgs,
-    mouse_wheel::MouseWheelArgs,
-    notifications::{
-        DismissAllNotificationsCliArgs, DismissNotificationCliArgs, ListNotificationsCliArgs,
-        NotificationActionCliArgs,
-    },
-    session::SessionArgs,
-    skills::SkillsArgs,
-    system::{
-        AppRefArgs, ClipboardGetArgs, ClipboardSetArgs, CloseAppArgs, FocusWindowArgs, LaunchArgs,
-        ListAppsArgs, ListWindowsArgs, MoveWindowCliArgs, OpenSystemSurfaceArgs, OpenUrlArgs,
-        PermissionsArgs, ResizeWindowCliArgs, WaitArgs,
-    },
-    trace::TraceArgs,
-};
+use crate::cli_args::command::Command;
+use crate::cli_args::target::QUOTED;
 
-#[derive(Subcommand, Debug)]
-pub(crate) enum Commands {
-    #[command(about = "Capture accessibility tree as structured JSON with @ref IDs")]
-    Snapshot(SnapshotArgs),
-    #[command(about = "Search elements by role, name, value, or text content")]
-    Find(FindArgs),
-    #[command(about = "Take a PNG screenshot of an application window")]
-    Screenshot(ScreenshotArgs),
-    #[command(about = "Read an element property (text, value, title, bounds, role, states)")]
-    Get(GetArgs),
-    #[command(
-        about = "Check element state (visible, enabled, checked, focused, expanded, selected)"
-    )]
-    Is(IsArgs),
-    #[command(about = "Click element via accessibility press action")]
-    Click(RefArgs),
-    #[command(about = "Physically double-click element; requires --headed")]
-    DoubleClick(RefArgs),
-    #[command(
-        about = "Triple-click element; returns POLICY_DENIED when physical input is disabled"
-    )]
-    TripleClick(RefArgs),
-    #[command(about = "Open a context menu semantically, or physically with --headed")]
-    RightClick(RefArgs),
-    #[command(about = "Insert text into a text target")]
-    Type(TypeArgs),
-    #[command(about = "Set element value directly via accessibility attribute")]
-    SetValue(SetValueArgs),
-    #[command(about = "Clear element value to empty string")]
-    Clear(RefArgs),
-    #[command(about = "Set keyboard focus on element")]
-    Focus(RefArgs),
-    #[command(about = "Select an option in a list or dropdown")]
-    Select(SelectArgs),
-    #[command(about = "Toggle a checkbox or switch")]
-    Toggle(RefArgs),
-    #[command(about = "Set checkbox or switch to checked state (idempotent)")]
-    Check(RefArgs),
-    #[command(about = "Set checkbox or switch to unchecked state (idempotent)")]
-    Uncheck(RefArgs),
-    #[command(about = "Expand a disclosure triangle or tree item")]
-    Expand(RefArgs),
-    #[command(about = "Collapse a disclosure triangle or tree item")]
-    Collapse(RefArgs),
-    #[command(about = "Scroll element (--direction up/down/left/right, --amount N)")]
-    Scroll(ScrollArgs),
-    #[command(about = "Scroll element into visible area")]
-    ScrollTo(RefArgs),
-    #[command(about = "Send a key combo: return, escape, cmd+c, shift+tab ...")]
-    Press(PressArgs),
-    #[command(about = "Hold a key or modifier down (fails closed in stateless mode; use press)")]
-    KeyDown(KeyComboArgs),
-    #[command(about = "Release a held key or modifier (fails closed in stateless mode; use press)")]
-    KeyUp(KeyComboArgs),
-    #[command(about = "Move cursor to element center or coordinates (requires --headed)")]
-    Hover(HoverArgs),
-    #[command(about = "Drag from one element or point to another (requires --headed)")]
-    Drag(DragCliArgs),
-    #[command(about = "Move cursor to absolute screen coordinates (requires --headed)")]
-    MouseMove(MouseMoveArgs),
-    #[command(about = "Click at absolute screen coordinates (requires --headed)")]
-    MouseClick(MouseClickArgs),
-    #[command(
-        about = "Press mouse button at coordinates (fails closed in stateless mode; use mouse-click or drag)"
-    )]
-    MouseDown(MousePointArgs),
-    #[command(
-        about = "Release mouse button at coordinates (fails closed in stateless mode; use mouse-click or drag)"
-    )]
-    MouseUp(MousePointArgs),
-    #[command(about = "Scroll the mouse wheel at absolute coordinates (requires --headed)")]
-    MouseWheel(MouseWheelArgs),
-    #[command(
-        about = "Launch application and return once its process is running; --activate waits for a window, --cdp verifies a DevTools endpoint"
-    )]
-    Launch(LaunchArgs),
-    #[command(about = "Quit an application gracefully (--force to terminate)")]
-    CloseApp(CloseAppArgs),
-    #[command(about = "List all visible windows (--app to filter by application)")]
-    ListWindows(ListWindowsArgs),
-    #[command(about = "List connected displays with bounds and scale factor")]
-    ListDisplays,
-    #[command(about = "List all running GUI applications (--app to filter)")]
-    ListApps(ListAppsArgs),
-    #[command(about = "Bring a window to front and confirm OS focus")]
-    FocusWindow(FocusWindowArgs),
-    #[command(about = "Resize application window")]
-    ResizeWindow(ResizeWindowCliArgs),
-    #[command(about = "Move application window to new position")]
-    MoveWindow(MoveWindowCliArgs),
-    #[command(about = "Minimize application window")]
-    Minimize(AppRefArgs),
-    #[command(about = "Maximize or zoom application window")]
-    Maximize(AppRefArgs),
-    #[command(about = "Restore minimized or maximized window")]
-    Restore(AppRefArgs),
-    #[command(about = "List accessibility surfaces for an app (window, menu, sheet ...)")]
-    ListSurfaces(ListSurfacesArgs),
-    #[command(
-        about = "Open a shell surface (start-menu, taskbar, dock, menu-bar-extras ...) and return the window it presents, if any"
-    )]
-    OpenSystemSurface(OpenSystemSurfaceArgs),
-    #[command(
-        about = "Load a URL in a browser over its DevTools endpoint: the window's visible tab, or a new background tab"
-    )]
-    OpenUrl(OpenUrlArgs),
-    #[command(about = "List notifications from Notification Center")]
-    ListNotifications(ListNotificationsCliArgs),
-    #[command(about = "Dismiss a notification by index")]
-    DismissNotification(DismissNotificationCliArgs),
-    #[command(about = "Dismiss all notifications (--app to filter)")]
-    DismissAllNotifications(DismissAllNotificationsCliArgs),
-    #[command(about = "Click an action button on a notification")]
-    NotificationAction(NotificationActionCliArgs),
-    #[command(about = "Read plain-text or typed clipboard contents")]
-    ClipboardGet(ClipboardGetArgs),
-    #[command(about = "Write text to the clipboard")]
-    ClipboardSet(ClipboardSetArgs),
-    #[command(about = "Clear the clipboard")]
-    ClipboardClear,
-    #[command(about = "Wait for time (ms), element presence, text, or window appearance")]
-    Wait(WaitArgs),
-    #[command(about = "Show adapter health, platform info, and permission state")]
-    Status,
-    #[command(
-        about = "Check nested permission states: accessibility/screen_recording/automation each return {state,...}"
-    )]
-    Permissions(PermissionsArgs),
-    #[command(about = "Show version, target architecture, and OS")]
-    Version,
-    #[command(about = "Execute a bounded, sequential, non-atomic JSON command batch")]
-    Batch(BatchArgs),
-    #[command(about = "Bundled skill docs for AI agents (list, get, path)")]
-    Skills(SkillsArgs),
-    #[command(about = "Manage trace-enabled agent sessions (start, end, list, gc)")]
-    Session(SessionArgs),
-    #[command(about = "Configure the presentation-only cursor overlay for a session")]
-    CursorOverlay(CursorOverlayArgs),
-    #[command(about = "Read merged session trace timelines")]
-    Trace(TraceArgs),
+pub(crate) const USAGE: &str = include_str!("usage.txt");
+
+pub(crate) const MORE: &str = concat!(
+    "click T --double       Double-click a control.\n",
+    "click T --right        Right-click a control.\n",
+    "do                     Extra steps: hover T, focus T, drag T to T2.\n",
+    "snap --png FILE        Save a screenshot.\n",
+    "--json                 Print a JSON reply.\n",
+    "--timeout MS           Set the command deadline in milliseconds.\n",
+    "--session ID           Select a session (or set DESKREF_SESSION).\n",
+);
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "deskref",
+    version,
+    about = "Use Mac apps through their accessibility tree"
+)]
+pub(crate) struct Cli {
+    #[arg(long, global = true)]
+    pub json: bool,
+    #[arg(long, global = true, value_name = "MS")]
+    pub timeout: Option<u64>,
+    #[arg(long, global = true, value_name = "ID")]
+    pub session: Option<String>,
+    #[arg(long, global = true, value_name = "A")]
+    pub app: Option<String>,
+    #[command(subcommand)]
+    pub command: Command,
 }
 
-#[derive(Clone, Copy)]
-struct CommandMetadata {
-    name: &'static str,
-    post_action_wait: bool,
+pub(crate) fn usage_error(error: clap::Error) -> VerbError {
+    let text = error.to_string();
+    let message = text.split("\n\n").next().unwrap_or(&text);
+    VerbError::usage(message.strip_prefix("error: ").unwrap_or(message).trim())
 }
 
-impl CommandMetadata {
-    const fn new(name: &'static str, post_action_wait: bool) -> Self {
-        Self {
-            name,
-            post_action_wait,
+pub(crate) fn verb(command: Command, mut stdin: impl Read) -> Result<Verb, VerbError> {
+    if matches!(command, Command::Do) {
+        let mut input = String::new();
+        stdin
+            .read_to_string(&mut input)
+            .map_err(|error| VerbError::usage(format!("could not read steps: {error}")))?;
+        return Ok(Verb::Do(script::parse(&input)?));
+    }
+    command.verb()
+}
+
+/// Clap's variadic positionals consume known flags after the first value when hyphens are allowed.
+pub(crate) fn text_args<'a>(
+    args: &'a [impl AsRef<OsStr>],
+    command: &str,
+) -> impl Iterator<Item = OsString> + 'a {
+    let mut protect = matches!(command, "fill" | "type" | "select");
+    let mut option_value = false;
+    args.iter().map(move |arg| {
+        let arg = arg.as_ref();
+        if !protect || std::mem::take(&mut option_value) {
+            return arg.to_owned();
+        }
+        let Some(word) = arg.to_str() else {
+            return arg.to_owned();
+        };
+        match word.split('=').next().unwrap_or(word) {
+            "--" if word == "--" => protect = false,
+            "--app" | "--session" | "--timeout" => option_value = !word.contains('='),
+            "--json" | "--help" | "--version" | "-h" | "-V" | "-" => {}
+            _ if word.starts_with('-') => return format!("{QUOTED}{word}").into(),
+            _ => {}
+        }
+        arg.to_owned()
+    })
+}
+
+pub(crate) fn error_context(args: &[impl AsRef<OsStr>]) -> (&str, bool) {
+    let mut command = "";
+    let mut json = false;
+    let mut skip = false;
+    for arg in args.iter().map(AsRef::as_ref) {
+        let Some(arg) = arg.to_str() else { continue };
+        if skip {
+            skip = false;
+        } else if arg == "--" {
+            break;
+        } else if arg == "--json" {
+            json = true;
+        } else if matches!(arg, "--timeout" | "--session" | "--app") {
+            skip = true;
+        } else if !arg.starts_with('-') && command.is_empty() {
+            command = arg;
         }
     }
-}
-
-impl Commands {
-    fn metadata(&self) -> CommandMetadata {
-        match self {
-            Self::Snapshot(_) => CommandMetadata::new("snapshot", true),
-            Self::Find(_) => CommandMetadata::new("find", false),
-            Self::Screenshot(_) => CommandMetadata::new("screenshot", false),
-            Self::Get(_) => CommandMetadata::new("get", false),
-            Self::Is(_) => CommandMetadata::new("is", false),
-            Self::Click(_) => CommandMetadata::new("click", true),
-            Self::DoubleClick(_) => CommandMetadata::new("double-click", true),
-            Self::TripleClick(_) => CommandMetadata::new("triple-click", true),
-            Self::RightClick(_) => CommandMetadata::new("right-click", true),
-            Self::Type(_) => CommandMetadata::new("type", true),
-            Self::SetValue(_) => CommandMetadata::new("set-value", true),
-            Self::Clear(_) => CommandMetadata::new("clear", true),
-            Self::Focus(_) => CommandMetadata::new("focus", true),
-            Self::Select(_) => CommandMetadata::new("select", true),
-            Self::Toggle(_) => CommandMetadata::new("toggle", true),
-            Self::Check(_) => CommandMetadata::new("check", true),
-            Self::Uncheck(_) => CommandMetadata::new("uncheck", true),
-            Self::Expand(_) => CommandMetadata::new("expand", true),
-            Self::Collapse(_) => CommandMetadata::new("collapse", true),
-            Self::Scroll(_) => CommandMetadata::new("scroll", true),
-            Self::ScrollTo(_) => CommandMetadata::new("scroll-to", true),
-            Self::Press(_) => CommandMetadata::new("press", true),
-            Self::KeyDown(_) => CommandMetadata::new("key-down", false),
-            Self::KeyUp(_) => CommandMetadata::new("key-up", false),
-            Self::Hover(_) => CommandMetadata::new("hover", true),
-            Self::Drag(_) => CommandMetadata::new("drag", true),
-            Self::MouseMove(_) => CommandMetadata::new("mouse-move", false),
-            Self::MouseClick(_) => CommandMetadata::new("mouse-click", false),
-            Self::MouseDown(_) => CommandMetadata::new("mouse-down", false),
-            Self::MouseUp(_) => CommandMetadata::new("mouse-up", false),
-            Self::MouseWheel(_) => CommandMetadata::new("mouse-wheel", false),
-            Self::Launch(_) => CommandMetadata::new("launch", false),
-            Self::CloseApp(_) => CommandMetadata::new("close-app", false),
-            Self::ListWindows(_) => CommandMetadata::new("list-windows", false),
-            Self::ListDisplays => CommandMetadata::new("list-displays", false),
-            Self::ListApps(_) => CommandMetadata::new("list-apps", false),
-            Self::FocusWindow(_) => CommandMetadata::new("focus-window", false),
-            Self::ResizeWindow(_) => CommandMetadata::new("resize-window", false),
-            Self::MoveWindow(_) => CommandMetadata::new("move-window", false),
-            Self::Minimize(_) => CommandMetadata::new("minimize", false),
-            Self::Maximize(_) => CommandMetadata::new("maximize", false),
-            Self::Restore(_) => CommandMetadata::new("restore", false),
-            Self::ListSurfaces(_) => CommandMetadata::new("list-surfaces", false),
-            Self::OpenSystemSurface(_) => CommandMetadata::new("open-system-surface", false),
-            Self::OpenUrl(_) => CommandMetadata::new("open-url", false),
-            Self::ListNotifications(_) => CommandMetadata::new("list-notifications", false),
-            Self::DismissNotification(_) => CommandMetadata::new("dismiss-notification", false),
-            Self::DismissAllNotifications(_) => {
-                CommandMetadata::new("dismiss-all-notifications", false)
-            }
-            Self::NotificationAction(_) => CommandMetadata::new("notification-action", false),
-            Self::ClipboardGet(_) => CommandMetadata::new("clipboard-get", false),
-            Self::ClipboardSet(_) => CommandMetadata::new("clipboard-set", false),
-            Self::ClipboardClear => CommandMetadata::new("clipboard-clear", false),
-            Self::Wait(_) => CommandMetadata::new("wait", false),
-            Self::Status => CommandMetadata::new("status", false),
-            Self::Permissions(_) => CommandMetadata::new("permissions", false),
-            Self::Version => CommandMetadata::new("version", false),
-            Self::Batch(_) => CommandMetadata::new("batch", false),
-            Self::Skills(_) => CommandMetadata::new("skills", false),
-            Self::Session(_) => CommandMetadata::new("session", false),
-            Self::CursorOverlay(_) => CommandMetadata::new("cursor-overlay", false),
-            Self::Trace(_) => CommandMetadata::new("trace", false),
-        }
-    }
-
-    pub(crate) fn name(&self) -> &'static str {
-        self.metadata().name
-    }
-
-    pub(crate) fn supports_post_action_wait(&self) -> bool {
-        self.metadata().post_action_wait
-    }
-
-    /// Whether the command still runs when its session has ended. Only
-    /// `session end` does: teardown is repeatable on an ended session.
-    pub(crate) fn runs_in_an_ended_session(&self) -> bool {
-        matches!(self, Self::Session(args)
-            if matches!(args.action, crate::cli_args::session::SessionAction::End(_)))
-    }
-
-    pub(crate) fn is_mutating(&self) -> bool {
-        self.effect() != CommandEffect::ReadOnly
-    }
-
-    /// The widest effect this command can have outside the process. The match
-    /// is exhaustive down to subcommands, so a new command cannot build
-    /// without deciding it.
-    pub(crate) fn effect(&self) -> CommandEffect {
-        use crate::cli_args::{session::SessionAction, trace::TraceAction};
-        use CommandEffect::{AppInput, LocalWrite, ReadOnly};
-        match self {
-            Self::Click(_)
-            | Self::DoubleClick(_)
-            | Self::TripleClick(_)
-            | Self::RightClick(_)
-            | Self::Type(_)
-            | Self::SetValue(_)
-            | Self::Clear(_)
-            | Self::Focus(_)
-            | Self::Select(_)
-            | Self::Toggle(_)
-            | Self::Check(_)
-            | Self::Uncheck(_)
-            | Self::Expand(_)
-            | Self::Collapse(_)
-            | Self::Scroll(_)
-            | Self::ScrollTo(_)
-            | Self::Press(_)
-            | Self::KeyDown(_)
-            | Self::KeyUp(_)
-            | Self::Hover(_)
-            | Self::Drag(_)
-            | Self::MouseMove(_)
-            | Self::MouseClick(_)
-            | Self::MouseDown(_)
-            | Self::MouseUp(_)
-            | Self::MouseWheel(_)
-            | Self::Launch(_)
-            | Self::CloseApp(_)
-            | Self::FocusWindow(_)
-            | Self::OpenSystemSurface(_)
-            | Self::OpenUrl(_)
-            | Self::ResizeWindow(_)
-            | Self::MoveWindow(_)
-            | Self::Minimize(_)
-            | Self::Maximize(_)
-            | Self::Restore(_)
-            | Self::DismissNotification(_)
-            | Self::DismissAllNotifications(_)
-            | Self::NotificationAction(_)
-            | Self::ClipboardSet(_)
-            | Self::ClipboardClear
-            | Self::CursorOverlay(_)
-            | Self::Batch(_) => AppInput,
-            Self::Permissions(args) if args.request => AppInput,
-            Self::Find(args) if args.place.scroll.is_some() => AppInput,
-            Self::Screenshot(args) if args.output_path.is_some() => LocalWrite,
-            Self::ClipboardGet(args) if args.out.is_some() => LocalWrite,
-            Self::Session(args) => match &args.action {
-                SessionAction::Start(_) | SessionAction::End(_) => AppInput,
-                SessionAction::Gc(_) => LocalWrite,
-                SessionAction::List => ReadOnly,
-            },
-            Self::Trace(args) => match &args.action {
-                TraceAction::Export(_) => LocalWrite,
-                TraceAction::Show(_) => ReadOnly,
-            },
-            Self::Screenshot(_)
-            | Self::ClipboardGet(_)
-            | Self::Permissions(_)
-            | Self::Snapshot(_)
-            | Self::Find(_)
-            | Self::Get(_)
-            | Self::Is(_)
-            | Self::ListWindows(_)
-            | Self::ListDisplays
-            | Self::ListApps(_)
-            | Self::ListSurfaces(_)
-            | Self::ListNotifications(_)
-            | Self::Wait(_)
-            | Self::Status
-            | Self::Version
-            | Self::Skills(_) => ReadOnly,
-        }
-    }
+    (command, json)
 }
 
 #[cfg(test)]
-#[path = "wait_for_cli_tests.rs"]
-mod wait_for_cli_tests;
-
-#[cfg(test)]
-#[path = "contract_tests.rs"]
-mod contract_tests;
-
-#[cfg(test)]
-#[path = "contract_command_surface_tests.rs"]
-mod contract_command_surface_tests;
-
-#[cfg(test)]
-mod agent_identity_tests;
-
-#[cfg(test)]
-#[path = "skill_synopsis_tests.rs"]
-mod skill_synopsis_tests;
+#[path = "parser_tests.rs"]
+mod tests;
