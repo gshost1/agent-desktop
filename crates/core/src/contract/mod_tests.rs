@@ -352,3 +352,15 @@ fn a_locator_anchor_is_a_ref_or_text_the_engine_resolves() {
     );
     assert!(json.contains(r#""within":{"type":"text","text":"Recent files"}"#));
 }
+
+#[test]
+fn a_held_block_names_the_control_that_holds_it() {
+    let kind = BlockKind::Held { owner: NodeId(7) };
+    let json = serde_json::to_string(&kind).unwrap();
+    assert_eq!(json, r#"{"held":{"owner":7}}"#);
+    assert_eq!(serde_json::from_str::<BlockKind>(&json).unwrap(), kind);
+    assert_eq!(
+        serde_json::from_str::<BlockKind>(r#""list""#).unwrap(),
+        BlockKind::List
+    );
+}
