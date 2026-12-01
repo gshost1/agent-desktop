@@ -83,6 +83,13 @@ app. A ref from another app fails `ref_other_app` (§D7).
 
 Not in 2.0: tabref's `upload`, `js`, `connect`, `tabs`, `tab`; agent-desktop 1.6's other 47 commands.
 
+### D3.1 Names
+
+The binary is `deskref` (no `agent-desktop` alias); its macOS helper is `deskref-macos-helper`. State lives under
+`~/.deskref`, moved by `DESKREF_HOME`; the resident process's socket sits there. Environment variables are
+`DESKREF_*` only, with no `AGENT_DESKTOP_*` aliases: `DESKREF_SESSION` selects the session when `--session` is not
+given (contract v11).
+
 ## D4. View
 
 ```
@@ -188,7 +195,7 @@ Desktop error codes, added to §A11's table:
 ## D8. Rare flags (`deskref help more`)
 
 `click T --double`, `click T --right`, `do` steps `hover T`, `focus T`, `drag T to T2`, `snap --png FILE`
-(screenshot), `--json` and `--timeout MS` on every verb, `--session ID`.
+(screenshot), `--json` and `--timeout MS` on every verb, `--session ID` (or `DESKREF_SESSION`).
 
 ## D9. Goldens
 
