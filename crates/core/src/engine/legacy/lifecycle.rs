@@ -1,6 +1,7 @@
 use super::{
     delivery_for,
-    legacy_engine::{LegacyEngine, app_id, refusal},
+    legacy_engine::{LegacyEngine, refusal},
+    live_app::{LiveApp, started_ms},
     window_inventory,
 };
 use crate::system::{app_lookup::revalidate_app_for_mutation, launch_options::LaunchOptions};
@@ -35,7 +36,9 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         .is_none_or(|instance| live.process_instance.as_ref() == Some(instance))
             })
         });
-        app_id(live.unwrap_or(fallback))
+        let info = live.unwrap_or(fallback);
+        let started = started_ms(&self.adapter, &info, deadline)?;
+        Ok(LiveApp::new(info, started)?.id)
     }
 
     pub(super) fn quit_app(
@@ -44,8 +47,9 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         deadline: Deadline,
     ) -> Result<Delivery, EngineError> {
         let expected = self.live_app(app, deadline)?;
-        if self.adapter.is_protected_process(&expected.name)
+        if self.adapter.is_protected_process(&expected.info.name)
             || expected
+                .info
                 .bundle_id
                 .as_deref()
                 .is_some_and(|id| self.adapter.is_protected_process(id))
@@ -56,9 +60,9 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             ));
         }
         let lease = self.adapter.acquire_interaction_lease(deadline)?;
-        let live = revalidate_app_for_mutation(&self.adapter, &expected, lease.deadline())
+        let live = revalidate_app_for_mutation(&self.adapter, &expected.info, lease.deadline())
             .map_err(|error| error.into_adapter_error())?;
-        deadline.ensure_remaining()?;
+        expected.verify(&self.adapter, lease.deadline())?;
         delivery_for::result(
             self.adapter
                 .close_app(&live, false, &lease)
@@ -77,11 +81,11 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 .window_id(window)
                 .ok_or_else(window_inventory::missing_window)?;
             let lease = self.adapter.acquire_interaction_lease(deadline)?;
-            let info = window_inventory::list(&self.adapter, live, lease.deadline())?
+            let info = window_inventory::list(&self.adapter, &live.info, lease.deadline())?
                 .into_iter()
                 .find(|info| info.id == id)
                 .ok_or_else(window_inventory::missing_window)?;
-            deadline.ensure_remaining()?;
+            live.verify(&self.adapter, lease.deadline())?;
             if info.state.is_focused {
                 return Ok(Delivery::NotDelivered {
                     signal: "window_already_focused".into(),

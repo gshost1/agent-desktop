@@ -1,7 +1,10 @@
-use super::app_state::LegacyAppState;
+use super::{
+    app_state::LegacyAppState,
+    live_app::{LiveApp, not_running, started_ms},
+};
 use crate::storage::state_file::StateFile;
 use crate::wait::deadline::sleep;
-use crate::{AdapterError, AppId, AppInfo, Deadline, EngineError, PlatformAdapter, RefusalCode};
+use crate::{AdapterError, AppId, Deadline, EngineError, PlatformAdapter, RefusalCode};
 use std::sync::{Mutex, TryLockError};
 use std::time::Duration;
 
@@ -23,7 +26,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         &self,
         app: &AppId,
         deadline: Deadline,
-        run: impl FnOnce(&AppInfo, &mut LegacyAppState, &StateFile) -> Result<T, EngineError>,
+        run: impl FnOnce(&LiveApp, &mut LegacyAppState, &StateFile) -> Result<T, EngineError>,
     ) -> Result<T, EngineError> {
         let _guard = loop {
             deadline.ensure_remaining()?;
@@ -40,15 +43,17 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             }
         };
         let live = self.live_app(app, deadline)?;
-        let file = LegacyAppState::file(&live)?;
+        let file = LegacyAppState::file(&live.id)?;
         let _file_guard = file.lock(deadline, "legacy engine state")?;
+        live.verify(&self.adapter, deadline)?;
         let mut state = LegacyAppState::load(&file)?;
         run(&live, &mut state, &file)
     }
 
-    pub(super) fn live_app(&self, app: &AppId, deadline: Deadline) -> Result<AppInfo, EngineError> {
+    pub(super) fn live_app(&self, app: &AppId, deadline: Deadline) -> Result<LiveApp, EngineError> {
         deadline.ensure_remaining()?;
-        self.adapter
+        let info = self
+            .adapter
             .list_apps(deadline)?
             .into_iter()
             .find(|live| {
@@ -59,22 +64,13 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         .is_none_or(|id| live.bundle_id.as_ref() == Some(id))
                     && live.name == app.name
             })
-            .ok_or_else(|| {
-                refusal(
-                    RefusalCode::AppNotFound,
-                    format!("Application {} is no longer running", app.name),
-                )
-            })
+            .ok_or_else(|| not_running(&app.name))?;
+        let started = started_ms(&self.adapter, &info, deadline)?;
+        if started != app.started_ms {
+            return Err(not_running(&app.name));
+        }
+        LiveApp::new(info, started)
     }
-}
-
-pub(super) fn app_id(app: AppInfo) -> Result<AppId, EngineError> {
-    Ok(AppId {
-        pid: i32::try_from(app.pid)
-            .map_err(|_| AdapterError::internal("Process id exceeds the engine's range"))?,
-        bundle_id: app.bundle_id,
-        name: app.name,
-    })
 }
 
 pub(super) fn refusal(code: RefusalCode, message: impl Into<String>) -> EngineError {
@@ -85,3 +81,7 @@ pub(super) fn refusal(code: RefusalCode, message: impl Into<String>) -> EngineEr
         details: None,
     }
 }
+
+#[cfg(test)]
+#[path = "legacy_engine_tests.rs"]
+mod tests;

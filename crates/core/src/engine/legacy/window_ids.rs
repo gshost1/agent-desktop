@@ -13,15 +13,6 @@ impl IdAssigner for WindowIds<'_> {
             self.root_assigned = true;
             return Ok(self.window);
         }
-        match key {
-            NodeKey::Path { pid, path } => {
-                let path = path.find('/').map_or(path.as_str(), |start| &path[start..]);
-                self.table.assign(&NodeKey::Path {
-                    pid: *pid,
-                    path: format!("body:{}:{path}", self.window.0),
-                })
-            }
-            NodeKey::Token { .. } => self.table.assign(key),
-        }
+        self.table.assign(key)
     }
 }

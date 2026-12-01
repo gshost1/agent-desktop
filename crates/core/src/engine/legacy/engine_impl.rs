@@ -1,11 +1,12 @@
 use super::{
-    legacy_engine::{LegacyEngine, app_id},
-    model_walk, query, read_window, window_inventory,
+    legacy_engine::LegacyEngine,
+    live_app::{LiveApp, started_ms},
+    locate, model_walk, query, read_window, window_inventory,
 };
 use crate::{
     ActionOutcome, AppId, AppModel, ChangesSince, Deadline, Delivery, Engine, EngineAction,
-    EngineError, NodeId, Observation, PlatformAdapter, SearchHit, Target, WaitCondition,
-    WaitOutcome, WindowSummary,
+    EngineError, EngineLocator, NodeId, Observation, PlatformAdapter, SearchHit, Target,
+    WaitCondition, WaitOutcome, WindowSummary,
 };
 
 impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
@@ -14,14 +15,19 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         self.adapter
             .list_apps(*deadline)?
             .into_iter()
-            .map(app_id)
+            .map(|info| {
+                let started = started_ms(&self.adapter, &info, *deadline)?;
+                Ok(LiveApp::new(info, started)?.id)
+            })
             .collect()
     }
 
     fn windows(&self, app: &AppId, deadline: &Deadline) -> Result<Vec<WindowSummary>, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
-            let infos = window_inventory::list(&self.adapter, live, *deadline)?;
-            let summaries = window_inventory::bind(&self.adapter, state, live, &infos, *deadline)?;
+            let infos = window_inventory::list(&self.adapter, &live.info, *deadline)?;
+            let summaries =
+                window_inventory::bind(&self.adapter, state, &live.info, &infos, *deadline)?;
+            live.verify(&self.adapter, *deadline)?;
             state.save(file)?;
             Ok(summaries)
         })
@@ -70,6 +76,20 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<ActionOutcome, EngineError> {
         self.act_on(app, target, action, *deadline)
+    }
+
+    fn locate(
+        &self,
+        app: &AppId,
+        locator: &EngineLocator,
+        deadline: &Deadline,
+    ) -> Result<Vec<NodeId>, EngineError> {
+        self.with_state(app, *deadline, |live, state, file| {
+            let model =
+                read_window::refresh_locator(&self.adapter, live, state, locator, *deadline)?;
+            state.save(file)?;
+            locate::candidates(&model, &state.descriptions, locator)
+        })
     }
 
     fn search(

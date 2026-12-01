@@ -49,7 +49,7 @@ pub(super) fn action(
             to: ScrollTo::Right { amount },
         } => Action::Scroll(Direction::Right, *amount),
         EngineAction::Drag { to } => {
-            let end = locate::resolve(model, to)?;
+            let end = locate::resolve(model, &state.descriptions, to)?;
             Action::Drag(DragParams {
                 from: drag_point(entry(state, id)?)?,
                 to: drag_point(entry(state, end)?)?,

@@ -53,6 +53,14 @@ pub(super) fn contains(model: &AppModel, id: NodeId) -> bool {
     found
 }
 
+pub(super) fn inside(model: &AppModel, block: NodeId, id: NodeId) -> bool {
+    let mut inside = false;
+    visit(model, |_, path, node| {
+        inside |= node.id() == id && path.contains(&block)
+    });
+    inside
+}
+
 pub(super) fn window_of(model: &AppModel, id: NodeId) -> Option<NodeId> {
     let mut found = None;
     visit(model, |window, _, node| {

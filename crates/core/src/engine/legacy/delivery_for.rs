@@ -4,9 +4,26 @@ use crate::{ActionResult, AdapterError, Delivery, DeliverySemantics, EngineError
 pub(super) fn result(result: Result<ActionResult, AdapterError>) -> Result<Delivery, EngineError> {
     match result {
         Ok(result) => Ok(delivery(&result)),
-        Err(error) if error.disposition == DeliverySemantics::NotDelivered => Err(error.into()),
-        Err(error) => Ok(uncertain(error.into())),
+        Err(error) if error.disposition == DeliverySemantics::NotDelivered => {
+            Err(adapter_refusal(error))
+        }
+        Err(error) => Ok(uncertain(adapter_refusal(error))),
     }
+}
+
+pub(super) fn adapter_refusal(error: AdapterError) -> EngineError {
+    let mut error = EngineError::from(error);
+    match error
+        .details
+        .as_ref()
+        .and_then(|details| details.get("kind"))
+        .and_then(serde_json::Value::as_str)
+    {
+        Some("menu_path_not_found") => error.code = RefusalCode::MenuPathNotFound,
+        Some("target_disabled") => error.code = RefusalCode::ElementDisabled,
+        _ => {}
+    }
+    error
 }
 
 fn delivery(result: &ActionResult) -> Delivery {

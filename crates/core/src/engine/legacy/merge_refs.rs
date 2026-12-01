@@ -1,12 +1,16 @@
-use super::{app_state::LegacyAppState, model_walk, ref_binding::RefBinding};
+use super::{
+    app_state::LegacyAppState, locator_description::LocatorDescription, model_walk,
+    ref_binding::RefBinding,
+};
 use crate::{AppModel, Item, NodeId, WindowSummary};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 pub(super) fn update(
     state: &mut LegacyAppState,
     model: &AppModel,
     selected: Option<&WindowSummary>,
     refs: Vec<RefBinding>,
+    descriptions: BTreeMap<NodeId, LocatorDescription>,
 ) {
     let mut cached = HashSet::new();
     model_walk::visit(model, |window, _, node| {
@@ -19,6 +23,8 @@ pub(super) fn update(
         .refs
         .retain(|binding| cached.contains(&binding.id) && !refreshed.contains(&binding.id));
     state.refs.extend(refs);
+    state.descriptions.retain(|id, _| cached.contains(id));
+    state.descriptions.extend(descriptions);
 }
 
 pub(super) fn preserve_rebound(items: &mut [Item], rebound: &HashSet<NodeId>) {

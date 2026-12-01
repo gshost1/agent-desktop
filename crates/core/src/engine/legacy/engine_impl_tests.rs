@@ -1,14 +1,12 @@
 use super::*;
-use crate::adapter::minimal_accessibility_node;
 use crate::engine::legacy::{
-    fake_adapter::{FakeAdapter, button, tree},
+    fake_adapter::{FakeAdapter, tree},
     locate,
-    model_walk::ModelNode,
 };
 use crate::refs::refs_test_support::{HomeGuard, TempDir};
 use crate::{
-    AccessibilityNode, ActionResult, ActionStep, AdapterError, Change, DeliverySemantics,
-    EngineLocator, PointerButton, RefusalCode, WindowKind,
+    ActionResult, ActionStep, AdapterError, Change, DeliverySemantics, EngineLocator,
+    PointerButton, RefusalCode, WindowKind,
 };
 
 fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
@@ -25,25 +23,21 @@ fn ids(model: &AppModel) -> Vec<NodeId> {
 }
 
 fn run_id(model: &AppModel) -> NodeId {
-    locate::resolve(model, &locator(Some("Run"), None, None, None)).unwrap()
-}
-
-fn locator(
-    name: Option<&str>,
-    within: Option<NodeId>,
-    nth: Option<u32>,
-    after: Option<NodeId>,
-) -> Target {
-    Target::Locate {
-        locator: EngineLocator::Match {
-            name: name.map(str::to_owned),
-            role: Some("button".into()),
-            text: None,
-            within,
-            nth,
-            after,
+    locate::resolve(
+        model,
+        &Default::default(),
+        &Target::Locate {
+            locator: EngineLocator::Match {
+                name: Some("Run".into()),
+                role: Some("button".into()),
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
         },
-    }
+    )
+    .unwrap()
 }
 
 fn click() -> EngineAction {
@@ -117,13 +111,14 @@ fn reading_another_window_preserves_the_first_body_and_refreshes_window_metadata
 }
 
 #[test]
-fn a_new_token_rebinds_actionable_refs_to_the_old_id() {
+fn a_new_token_rebinds_refs_and_descriptions_to_the_old_id() {
     let _home = HomeGuard::new();
     let (engine, app, deadline) = fixture();
     let first = engine.model(&app, None, &deadline).unwrap();
     let id = run_id(&first);
     let mut refreshed = tree("Ready", "axtok1:new-run");
     refreshed.children[0].children[0].identity.retained_object = Some("axtok1:run:text".into());
+    refreshed.children[0].children[1].identity.description = Some("Run current report".into());
     engine
         .adapter
         .trees
@@ -139,6 +134,7 @@ fn a_new_token_rebinds_actionable_refs_to_the_old_id() {
                 state.entry(id).unwrap().identity.retained_object.as_deref(),
                 Some("axtok1:new-run")
             );
+            assert_eq!(state.descriptions[&id].text, "Run current report");
             Ok(())
         })
         .unwrap();
@@ -162,80 +158,6 @@ fn an_unknown_id_is_refused_before_dispatch() {
     assert_eq!(error.code, RefusalCode::StaleRef);
     assert!(engine.adapter.actions.lock().unwrap().is_empty());
     assert!(engine.adapter.reads.lock().unwrap().is_empty());
-}
-
-#[test]
-fn locators_apply_name_priority_scope_order_and_nth() {
-    let _home = HomeGuard::new();
-    let (engine, app, deadline) = fixture();
-    let mut root = tree("Ready", "axtok1:run");
-    root.children.push(another_panel());
-    engine
-        .adapter
-        .trees
-        .lock()
-        .unwrap()
-        .insert("w-1".into(), root);
-    let model = engine.model(&app, None, &deadline).unwrap();
-    assert_eq!(
-        locate::resolve(&model, &locator(Some("Missing"), None, None, None))
-            .unwrap_err()
-            .code,
-        RefusalCode::ElementNotFound
-    );
-    assert_ne!(
-        locate::resolve(&model, &locator(Some("run"), None, None, None)).unwrap(),
-        locate::resolve(&model, &locator(Some("RUN"), None, Some(1), None)).unwrap()
-    );
-    assert_eq!(
-        engine
-            .act(
-                &app,
-                &locator(Some("RUN"), None, Some(1), None),
-                &click(),
-                &deadline
-            )
-            .unwrap()
-            .delivery,
-        Delivery::Delivered
-    );
-    let error = locate::resolve(&model, &locator(Some("Run"), None, None, None)).unwrap_err();
-    assert_eq!(error.code, RefusalCode::AmbiguousTarget);
-    assert_eq!(error.candidates.len(), 2);
-    let first = error.candidates[0];
-    let second = error.candidates[1];
-    assert_eq!(
-        locate::resolve(&model, &locator(Some("Run"), None, Some(2), None)).unwrap(),
-        second
-    );
-    assert_eq!(
-        locate::resolve(&model, &locator(Some("Run"), None, None, Some(first))).unwrap(),
-        second
-    );
-    let mut scope = None;
-    model_walk::visit(&model, |_, _, node| {
-        if let ModelNode::Block(block) = node
-            && block.label.as_deref() == Some("Secondary")
-        {
-            scope = Some(block.id);
-        }
-    });
-    assert_eq!(
-        locate::resolve(
-            &model,
-            &locator(Some("Run"), Some(scope.unwrap()), None, None)
-        )
-        .unwrap(),
-        second
-    );
-}
-
-fn another_panel() -> AccessibilityNode {
-    let mut panel = minimal_accessibility_node("group", "Secondary");
-    let mut exact = button("axtok1:lowercase");
-    exact.identity.name = Some("run".into());
-    panel.children = vec![button("axtok1:second"), exact];
-    panel
 }
 
 #[test]
@@ -312,18 +234,38 @@ fn action_dispositions_survive_the_ref_action_pipeline() {
 }
 
 #[test]
+fn adapter_refusal_kinds_reach_the_action_outcome() {
+    let _home = HomeGuard::new();
+    let (engine, app, deadline) = fixture();
+    let model = engine.model(&app, None, &deadline).unwrap();
+    let target = Target::Id { id: run_id(&model) };
+    for (kind, code) in [
+        ("menu_path_not_found", RefusalCode::MenuPathNotFound),
+        ("target_disabled", RefusalCode::ElementDisabled),
+    ] {
+        let details = serde_json::json!({ "kind": kind });
+        let error = AdapterError::internal("adapter refused the action")
+            .with_details(details.clone())
+            .unsent();
+        *engine.adapter.next_action.lock().unwrap() = Some(Err(error));
+        let error = engine.act(&app, &target, &click(), &deadline).unwrap_err();
+        assert_eq!(error.code, code);
+        assert_eq!(error.details, Some(details));
+    }
+}
+
+#[test]
 fn state_survives_a_new_engine_under_configured_home() {
     const CHILD: &str = "DESKREF_TEST_LEGACY_STATE_CHILD";
     if std::env::var_os(CHILD).is_some() {
         let (engine, app, deadline) = fixture();
         let first = engine.model(&app, None, &deadline).unwrap();
         drop(engine);
+        let state_file = std::path::PathBuf::from(std::env::var_os("AGENT_DESKTOP_HOME").unwrap())
+            .join("engine/legacy/42-1700000000345/state.json");
         let (second, same_app, deadline) = fixture();
         assert_eq!(app, same_app);
         assert_eq!(second.model(&same_app, None, &deadline).unwrap(), first);
-        let state_file = std::path::PathBuf::from(std::env::var_os("AGENT_DESKTOP_HOME").unwrap())
-            .join("engine/legacy/42-fixture-instance/state.json");
-        assert!(state_file.is_file());
         std::fs::write(&state_file, b"invalid state").unwrap();
         assert_eq!(
             second.model(&same_app, None, &deadline).unwrap_err().code,
@@ -353,7 +295,7 @@ fn state_survives_a_new_engine_under_configured_home() {
     );
     assert!(
         home.path()
-            .join("engine/legacy/42-fixture-instance/state.json")
+            .join("engine/legacy/42-1700000000345/state.json")
             .is_file()
     );
 }

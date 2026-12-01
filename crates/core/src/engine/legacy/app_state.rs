@@ -1,8 +1,11 @@
-use super::{ref_binding::RefBinding, window_binding::WindowBinding};
+use super::{
+    locator_description::LocatorDescription, ref_binding::RefBinding, window_binding::WindowBinding,
+};
 use crate::engine::{identity::node_table::NodeTable, model::model_history::ModelHistory};
 use crate::storage::state_file::StateFile;
-use crate::{AdapterError, AppInfo, EngineError, NodeId, RefEntry};
+use crate::{AdapterError, AppId, EngineError, NodeId, RefEntry};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 const MAX_STATE_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -12,12 +15,13 @@ pub(crate) struct LegacyAppState {
     pub(crate) history: ModelHistory,
     pub(crate) refs: Vec<RefBinding>,
     pub(crate) windows: Vec<WindowBinding>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) descriptions: BTreeMap<NodeId, LocatorDescription>,
 }
 
 impl LegacyAppState {
-    pub(crate) fn file(app: &AppInfo) -> Result<StateFile, EngineError> {
-        let instance = app.process_instance.as_deref().filter(|id| !id.is_empty());
-        let process = format!("{}-{}", app.pid, instance.unwrap_or("none"));
+    pub(crate) fn file(app: &AppId) -> Result<StateFile, EngineError> {
+        let process = format!("{}-{}", app.pid, app.started_ms);
         Ok(StateFile::under_state_root(&[
             "engine",
             "legacy",
@@ -36,6 +40,7 @@ impl LegacyAppState {
                 history: ModelHistory::new(),
                 refs: Vec::new(),
                 windows: Vec::new(),
+                descriptions: BTreeMap::new(),
             }),
         }
     }

@@ -4,15 +4,20 @@
 pub(crate) mod act;
 pub(crate) mod action_for;
 pub(crate) mod app_state;
+pub(crate) mod closest;
 pub(crate) mod delivery_for;
 pub(crate) mod engine_impl;
 #[cfg(test)]
 pub(crate) mod fake_adapter;
 pub(crate) mod legacy_engine;
 pub(crate) mod lifecycle;
+pub(crate) mod live_app;
 pub(crate) mod locate;
+pub(crate) mod locate_scope;
+pub(crate) mod locator_description;
 pub(crate) mod merge_refs;
 pub(crate) mod model_walk;
+pub(crate) mod name_match;
 pub(crate) mod query;
 pub(crate) mod read_window;
 pub(crate) mod ref_binding;

@@ -1,0 +1,69 @@
+use super::{
+    legacy_engine::refusal,
+    model_walk::{self, ModelNode},
+    name_match::{normalize, scope_rank},
+};
+use crate::{Anchor, AppModel, EngineError, NodeId, RefusalCode};
+
+pub(super) fn resolve_within(model: &AppModel, scope: &Anchor) -> Result<NodeId, EngineError> {
+    let id = resolve(model, scope)?;
+    let mut block = None;
+    model_walk::visit(model, |_, path, node| {
+        if node.id() == id {
+            block = match node {
+                ModelNode::Block(_) => Some(id),
+                _ if matches!(scope, Anchor::Text { .. }) => path.last().copied(),
+                _ => None,
+            };
+        }
+    });
+    block.ok_or_else(|| {
+        refusal(
+            RefusalCode::LocateScopeNotFound,
+            "Locator scope was not found",
+        )
+    })
+}
+
+pub(super) fn resolve(model: &AppModel, scope: &Anchor) -> Result<NodeId, EngineError> {
+    match scope {
+        Anchor::Id { id } => Ok(*id),
+        Anchor::Text { text } => anchor(model, text),
+    }
+}
+
+pub(super) fn anchor(model: &AppModel, text: &str) -> Result<NodeId, EngineError> {
+    let query = normalize(text);
+    let mut best = u8::MAX;
+    let mut candidates = Vec::new();
+    model_walk::visit(model, |_, _, node| {
+        let (name, value) = match &node {
+            ModelNode::Block(block) => (block.label.as_deref().unwrap_or_default(), None),
+            ModelNode::Control(control) => (control.name.as_str(), control.value.as_deref()),
+            ModelNode::Text(item) => (item.text.as_str(), None),
+        };
+        if let Some(rank) = scope_rank(name, value, &query)
+            && rank <= best
+        {
+            if rank < best {
+                best = rank;
+                candidates.clear();
+            }
+            candidates.push(node.id());
+        }
+    });
+    match candidates.as_slice() {
+        [id] => Ok(*id),
+        [] => Err(refusal(
+            RefusalCode::LocateScopeNotFound,
+            format!("Locator scope text {text:?} was not found"),
+        )),
+        _ => Err(EngineError {
+            candidates,
+            ..refusal(
+                RefusalCode::LocateAmbiguous,
+                format!("Locator scope text {text:?} matched multiple anchors"),
+            )
+        }),
+    }
+}

@@ -1,3 +1,4 @@
+use super::locator_description::LocatorDescription;
 use super::{legacy_engine::LegacyEngine, locate, model_walk, query, read_window};
 use crate::wait::deadline::{now, sleep};
 use crate::{
@@ -22,28 +23,19 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 let window = match condition {
                     WaitCondition::Gone { target }
                     | WaitCondition::State { target, .. }
-                    | WaitCondition::Focus { target } => {
-                        previous.and_then(|model| locate::window_hint(model, target))
-                    }
+                    | WaitCondition::Focus { target } => previous
+                        .and_then(|model| locate::window_hint(model, &state.descriptions, target)),
                     _ => None,
                 };
-                let model = match read_window::refresh(&self.adapter, live, state, window, deadline)
-                {
-                    Err(error) if window.is_some() && error.code == RefusalCode::WindowNotFound => {
-                        read_window::refresh(&self.adapter, live, state, None, deadline)?
-                    }
-                    result => result?,
-                };
+                let model =
+                    read_window::refresh_or_default(&self.adapter, live, state, window, deadline)?;
                 state.save(file)?;
-                Ok(model)
+                version = model.version;
+                met(&model, &state.descriptions, condition)
             });
             match model {
-                Ok(model) => {
-                    version = model.version;
-                    if met(&model, condition)? {
-                        return Ok(outcome(true, version, started));
-                    }
-                }
+                Ok(true) => return Ok(outcome(true, version, started)),
+                Ok(false) => {}
                 Err(error) if error.code == RefusalCode::Timeout => {
                     if deadline.is_expired() {
                         break;
@@ -57,10 +49,14 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     }
 }
 
-fn met(model: &AppModel, condition: &WaitCondition) -> Result<bool, EngineError> {
+fn met(
+    model: &AppModel,
+    descriptions: &std::collections::BTreeMap<crate::NodeId, LocatorDescription>,
+    condition: &WaitCondition,
+) -> Result<bool, EngineError> {
     Ok(match condition {
         WaitCondition::Text { text } => !query::search(model, text, None).is_empty(),
-        WaitCondition::Gone { target } => resolve(model, target)?.is_none(),
+        WaitCondition::Gone { target } => resolve(model, descriptions, target)?.is_none(),
         WaitCondition::Window { title, kind } => model.windows.iter().any(|window| {
             title
                 .as_ref()
@@ -68,21 +64,25 @@ fn met(model: &AppModel, condition: &WaitCondition) -> Result<bool, EngineError>
                 && kind.is_none_or(|kind| window.kind == kind)
         }),
         WaitCondition::Focus { target } => {
-            resolve(model, target)?.is_some_and(|id| model.focused == Some(id))
+            resolve(model, descriptions, target)?.is_some_and(|id| model.focused == Some(id))
         }
-        WaitCondition::State { target, state } => resolve(model, target)?
+        WaitCondition::State { target, state } => resolve(model, descriptions, target)?
             .and_then(|id| model_walk::control(model, id))
             .is_some_and(|control| control.state.states.contains(state)),
     })
 }
 
-fn resolve(model: &AppModel, target: &Target) -> Result<Option<crate::NodeId>, EngineError> {
-    match locate::resolve(model, target) {
+fn resolve(
+    model: &AppModel,
+    descriptions: &std::collections::BTreeMap<crate::NodeId, LocatorDescription>,
+    target: &Target,
+) -> Result<Option<crate::NodeId>, EngineError> {
+    match locate::resolve(model, descriptions, target) {
         Ok(id) => Ok(Some(id)),
         Err(error)
             if matches!(
                 error.code,
-                RefusalCode::StaleRef | RefusalCode::ElementNotFound
+                RefusalCode::StaleRef | RefusalCode::LocateNotFound
             ) =>
         {
             Ok(None)

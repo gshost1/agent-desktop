@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 pub(super) struct FakeAdapter {
+    pub(super) started_ms: Mutex<Option<u64>>,
     pub(super) windows: Mutex<Vec<WindowInfo>>,
     pub(super) trees: Mutex<HashMap<String, AccessibilityNode>>,
     pub(super) reads: Mutex<Vec<String>>,
@@ -21,6 +22,7 @@ pub(super) struct FakeAdapter {
 impl FakeAdapter {
     pub(super) fn new() -> Self {
         Self {
+            started_ms: Mutex::new(Some(1_700_000_000_345)),
             windows: Mutex::new(vec![
                 window("w-1", "Main", true),
                 window("w-2", "Extra", false),
@@ -39,6 +41,15 @@ impl FakeAdapter {
 impl ObservationOps for FakeAdapter {
     fn list_apps(&self, _deadline: Deadline) -> Result<Vec<AppInfo>, AdapterError> {
         Ok(vec![app()])
+    }
+
+    fn process_started_ms(
+        &self,
+        pid: ProcessId,
+        _deadline: Deadline,
+    ) -> Result<Option<u64>, AdapterError> {
+        assert_eq!(pid, app().pid);
+        Ok(*self.started_ms.lock().unwrap())
     }
 
     fn list_windows(

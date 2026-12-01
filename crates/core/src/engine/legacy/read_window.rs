@@ -1,9 +1,9 @@
 use super::{
-    app_state::LegacyAppState, model_walk, ref_binding::RefBinding, window_ids::WindowIds,
-    window_inventory,
+    app_state::LegacyAppState, live_app::LiveApp, locate, locator_description, model_walk,
+    ref_binding::RefBinding, window_ids::WindowIds, window_inventory,
 };
 use crate::engine::{
-    identity::rebind::rebind,
+    identity::{read_scope::ReadScope, rebind::rebind},
     model::{
         project::{mark_ambiguous, project},
         project_request::ProjectRequest,
@@ -12,20 +12,52 @@ use crate::engine::{
 };
 use crate::snapshot::SnapshotResult;
 use crate::{
-    AdapterError, AppId, AppInfo, AppModel, Block, BlockKind, Deadline, EngineError, NodeId,
-    PlatformAdapter, TreeOptions, Truncation, WindowModel, WindowSummary,
+    AdapterError, AppId, AppModel, Block, BlockKind, Deadline, EngineError, EngineLocator, NodeId,
+    PlatformAdapter, RefusalCode, TreeOptions, Truncation, WindowModel, WindowSummary,
 };
 use std::collections::HashSet;
 
-pub(super) fn refresh(
+const MAX_STALE_READS: u32 = 3;
+
+pub(super) fn refresh_locator(
     adapter: &dyn PlatformAdapter,
-    app: &AppInfo,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    locator: &EngineLocator,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    locate::ensure_supported(locator)?;
+    let window = state
+        .history
+        .latest()
+        .and_then(|model| locate::locator_window_hint(model, &state.descriptions, locator));
+    refresh_or_default(adapter, app, state, window, deadline)
+}
+
+pub(super) fn refresh_or_default(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
     state: &mut LegacyAppState,
     window: Option<NodeId>,
     deadline: Deadline,
 ) -> Result<AppModel, EngineError> {
-    let infos = window_inventory::list(adapter, app, deadline)?;
-    let summaries = window_inventory::bind(adapter, state, app, &infos, deadline)?;
+    match refresh(adapter, app, state, window, deadline) {
+        Err(error) if window.is_some() && error.code == RefusalCode::WindowNotFound => {
+            refresh(adapter, app, state, None, deadline)
+        }
+        result => result,
+    }
+}
+
+pub(super) fn refresh(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    window: Option<NodeId>,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    let infos = window_inventory::list(adapter, &app.info, deadline)?;
+    let summaries = window_inventory::bind(adapter, state, &app.info, &infos, deadline)?;
     let selected = window_inventory::select(&summaries, window)?;
     let snapshot = selected
         .map(|summary| {
@@ -40,21 +72,32 @@ pub(super) fn refresh(
             let snapshot = crate::snapshot::build(
                 adapter,
                 &options,
-                Some(&app.name),
+                Some(&app.info.name),
                 Some(window_id),
                 deadline,
             )
             .map_err(|error| error.into_adapter_error())?;
             if !snapshot.owner.window().is_some_and(|owner| {
-                owner.id == window_id && window_inventory::belongs_to(owner, app)
+                owner.id == window_id && window_inventory::belongs_to(owner, &app.info)
             }) {
                 return Err(window_inventory::missing_window());
             }
             Ok(snapshot)
         })
         .transpose()?;
-    let app = super::legacy_engine::app_id(app.clone())?;
-    reconcile(state, app, &summaries, selected, snapshot)
+    app.verify(adapter, deadline)?;
+    let model = reconcile(state, app.id.clone(), &summaries, selected, snapshot)?;
+    let window_keys = selected
+        .and_then(|summary| state.window_id(summary.id))
+        .map(str::to_owned)
+        .into_iter()
+        .collect();
+    let scope = ReadScope::windows(app.id.pid, window_keys);
+    let keep = state.refs.iter().map(|binding| binding.id).collect();
+    state
+        .table
+        .retain_after_read(&scope, &state.history, &keep, MAX_STALE_READS);
+    Ok(model)
 }
 
 fn reconcile(
@@ -75,6 +118,7 @@ fn reconcile(
         truncated: None,
     };
     let mut refs = Vec::new();
+    let mut projected_descriptions = Vec::new();
     let mut observed = None;
     if let (Some(summary), Some(snapshot)) = (selected, snapshot.as_ref()) {
         let key = state
@@ -105,6 +149,7 @@ fn reconcile(
             },
         )?;
         refs = projection.refs;
+        projected_descriptions = projection.descriptions;
         model.truncated = projection.model.truncated;
         observed = projection.model.windows.into_iter().next();
         if let Some(window) = &mut observed {
@@ -160,25 +205,43 @@ fn reconcile(
     let renames = previous
         .map(|before| rebind(before, &mut model, &mut state.table))
         .unwrap_or_default();
-    super::merge_refs::update(
-        state,
-        &model,
-        selected,
-        refs.into_iter()
-            .filter_map(|(id, reference)| {
-                Some(RefBinding {
-                    id: renames.get(&id).copied().unwrap_or(id),
-                    entry: snapshot.as_ref()?.refmap.get(&reference)?.clone(),
-                })
-            })
-            .collect(),
-    );
+    let mut bindings = Vec::new();
+    let mut supplies_names = HashSet::new();
+    if let Some(snapshot) = snapshot {
+        let fallback_names = locator_description::references_using_fallback_names(&snapshot.tree);
+        for (id, reference) in refs {
+            let id = renames.get(&id).copied().unwrap_or(id);
+            if fallback_names.contains(reference.as_str()) {
+                supplies_names.insert(id);
+            }
+            if let Some(entry) = snapshot.refmap.get(&reference) {
+                bindings.push(RefBinding {
+                    id,
+                    entry: entry.clone(),
+                });
+            }
+        }
+    }
+    let descriptions = projected_descriptions
+        .into_iter()
+        .map(|(id, text)| {
+            let id = renames.get(&id).copied().unwrap_or(id);
+            (
+                id,
+                locator_description::LocatorDescription {
+                    text,
+                    supplies_name: supplies_names.contains(&id),
+                },
+            )
+        })
+        .collect();
+    super::merge_refs::update(state, &model, selected, bindings, descriptions);
     if state.history.latest() != Some(&model) {
         model.version = version
             .checked_add(1)
             .ok_or_else(|| AdapterError::internal("Legacy model version exhausted"))?;
-        state.history.push(model.clone());
     }
+    state.history.push(model.clone());
     Ok(model)
 }
 
@@ -193,6 +256,7 @@ fn empty_window(summary: &WindowSummary) -> WindowModel {
             kind: BlockKind::Group,
             label: None,
             items: Vec::new(),
+            rows_below: None,
         },
     }
 }
