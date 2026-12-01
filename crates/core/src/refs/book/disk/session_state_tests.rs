@@ -8,6 +8,7 @@ pub(super) fn app(pid: i32) -> AppId {
         pid,
         bundle_id: Some(format!("org.example.app{pid}")),
         name: format!("App {pid}"),
+        started_ms: 1_700_000_000_000,
     }
 }
 
@@ -40,6 +41,7 @@ fn exercise_session(mut state: impl SessionState) {
     state.set_cursor(&app(1), 5);
     assert_eq!(state.cursor(&renamed.app), Some(5));
     assert_eq!(state.cursor(&app(2)), Some(7));
+    a_relaunched_app_with_a_reused_pid_has_no_cursor(&mut state);
 
     assert_eq!(state.current_app(), None);
     state.set_current_app(&app(1));
@@ -77,4 +79,18 @@ fn disk_implements_session_behavior() {
     exercise_session(
         DiskSessionState::open(&root, "shared", Deadline::standard().unwrap()).unwrap(),
     );
+}
+
+fn relaunched(app: AppId) -> AppId {
+    AppId {
+        started_ms: app.started_ms + 1,
+        ..app
+    }
+}
+
+fn a_relaunched_app_with_a_reused_pid_has_no_cursor(state: &mut impl SessionState) {
+    assert_eq!(state.cursor(&relaunched(app(1))), None);
+    state.set_cursor(&relaunched(app(1)), 2);
+    assert_eq!(state.cursor(&app(1)), Some(5));
+    assert_eq!(state.cursor(&relaunched(app(1))), Some(2));
 }

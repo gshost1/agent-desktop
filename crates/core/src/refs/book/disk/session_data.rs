@@ -10,14 +10,15 @@ use crate::refs::book::ref_number::RefNumber;
 use crate::refs::book::ref_owner::RefOwner;
 use crate::refs::book::session_error::SessionError;
 
-const FORMAT_VERSION: u64 = 1;
+const FORMAT_VERSION: u64 = 2;
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct SessionData {
     format_version: u64,
     pub(super) last_number: u64,
     pub(super) owners: VecDeque<(RefNumber, RefOwner)>,
-    pub(super) cursors: BTreeMap<i32, u64>,
+    /// `(pid, started_ms, version)`, oldest write first.
+    pub(super) cursors: VecDeque<(i32, u64, u64)>,
     pub(super) current_app: Option<AppId>,
     pub(super) notes: VecDeque<String>,
 }
@@ -28,7 +29,7 @@ impl Default for SessionData {
             format_version: FORMAT_VERSION,
             last_number: 0,
             owners: VecDeque::new(),
-            cursors: BTreeMap::new(),
+            cursors: VecDeque::new(),
             current_app: None,
             notes: VecDeque::new(),
         }

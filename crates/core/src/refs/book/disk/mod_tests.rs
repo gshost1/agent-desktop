@@ -175,13 +175,13 @@ fn corrupt_and_unsupported_state_is_refused_without_overwriting() {
     state.commit().unwrap();
     drop(state);
     let original: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    assert_eq!(original["format_version"], 1);
+    assert_eq!(original["format_version"], 2);
     let mut future = original.clone();
     future["format_version"] = 99.into();
     let mut older = original.clone();
-    older["format_version"] = 0.into();
+    older["format_version"] = 1.into();
     let mut future_shape = original.clone();
-    future_shape["format_version"] = 2.into();
+    future_shape["format_version"] = 3.into();
     future_shape["owners"] = "a new shape".into();
     let mut invalid_owners = original.clone();
     invalid_owners["last_number"] = 0.into();
@@ -209,11 +209,11 @@ fn corrupt_and_unsupported_state_is_refused_without_overwriting() {
         ),
         (
             serde_json::to_vec(&older).unwrap(),
-            "unsupported format version 0",
+            "unsupported format version 1",
         ),
         (
             serde_json::to_vec(&future_shape).unwrap(),
-            "unsupported format version 2",
+            "unsupported format version 3",
         ),
         (
             serde_json::to_vec(&invalid_owners).unwrap(),

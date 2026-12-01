@@ -19,6 +19,7 @@ pub(crate) mod session_data;
 
 const MAX_OWNERS: usize = 50_000;
 const MAX_STATE_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_CURSORS: usize = 256;
 const WINDOWS_RESERVED_NAMES: [&str; 22] = [
     "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
     "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
@@ -115,11 +116,23 @@ impl SessionState for DiskSessionState {
     }
 
     fn cursor(&self, app: &AppId) -> Option<u64> {
-        self.data.cursors.get(&app.pid).copied()
+        self.data
+            .cursors
+            .iter()
+            .find(|(pid, started, _)| *pid == app.pid && *started == app.started_ms)
+            .map(|(_, _, version)| *version)
     }
 
     fn set_cursor(&mut self, app: &AppId, version: u64) {
-        self.data.cursors.insert(app.pid, version);
+        self.data
+            .cursors
+            .retain(|(pid, started, _)| !(*pid == app.pid && *started == app.started_ms));
+        self.data
+            .cursors
+            .push_back((app.pid, app.started_ms, version));
+        while self.data.cursors.len() > MAX_CURSORS {
+            self.data.cursors.pop_front();
+        }
     }
 
     fn current_app(&self) -> Option<AppId> {
