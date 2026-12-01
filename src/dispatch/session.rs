@@ -1,5 +1,10 @@
-use agent_desktop_core::{MemorySessionState, SessionState};
+use agent_desktop_core::{Deadline, DiskSessionState, SessionState, VerbError};
 
-pub(crate) fn open(_id: Option<&str>) -> Box<dyn SessionState> {
-    Box::new(MemorySessionState::new())
+/// The caller's session, kept on disk under `DESKREF_HOME` (default `~/.deskref`) so refs, cursors, the current app
+/// and notes carry from one command to the next. The session stays locked until the command ends.
+pub(crate) fn open(
+    id: Option<&str>,
+    deadline: &Deadline,
+) -> Result<Box<dyn SessionState>, VerbError> {
+    Ok(Box::new(DiskSessionState::open_configured(id, *deadline)?))
 }
