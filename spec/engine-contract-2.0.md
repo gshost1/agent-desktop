@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v16 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v16.1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -129,8 +129,8 @@ Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item }
 - Net change over the range: per id at most one each of `Moved`, `Text`, `Value` and `States`, and a `Replaced`
   excludes the other three for that id; an element added then removed inside the range leaves no record.
   `apply` and `check_order` enforce this (as tabref's contract v3, #141). Order is fixed so recordings replay byte for byte:
-  window-level records first (`WindowOpened`, `WindowClosed`, `WindowMeta`, `Title`, `MenuOpened`,
-  `MenuClosed`, `Truncated`); then element records in dependency order (any `Moved` out of a removed block's old
+  window-level records first (`WindowOpened`, `WindowClosed`, `WindowMeta`, `Title`, `MenuClosed`,
+  `MenuOpened`, `Truncated`; a menu swap is the old menu's `MenuClosed` before the new one's `MenuOpened`); then element records in dependency order (any `Moved` out of a removed block's old
   subtree before that block's `Removed`; a parent's `Added` before anything placed in it), independent records in document order
   (`Removed` by the old model, everything else by the new) and, for one element, in variant order; `Focus` last.
   Applying a `Removed` checks its `item` against the model at the moment of removal (as tabref's contract v3).
