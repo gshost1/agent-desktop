@@ -1,0 +1,57 @@
+app "System Settings" window "Appearance"
+list "Sidebar" 17 items:
+  - [e1 row]
+  - [e2 row (expanded)]
+  - [e3 row]
+  - [e4 row]
+  - [e5 row]
+  - [e6 row]
+  - [e7 row]
+  - [e8 row (expanded)]
+  - [e9 row]
+  - [e10 row]
+  - [e11 row (selected)]
+  - [e12 row]
+  … 5 more items (17 in all): deskref snap --rows 13-
+[e13 item = "0.0036101083032490976"] [e14 button] [e15 button] [e16 textbox Search]
+Appearance
+[e17 button Light (selected)] [e18 button Dark] [e19 button Auto]
+Liquid Glass
+Apple Park
+Welcome to Apple Park
+Cupertino, California
+Learn about the design and history …
+The Architecture
+The Architecture
+Apple Park was made for walking and…
+The Pond
+The Pond
+With gently lapping waves and a sur…
+The Rainbow
+The Rainbow
+One of the most iconic features of …
+[e20 item = "0"] [e21 button] [e22 button] [e23 button] [e24 button]
+[e25 button Capsule Shape On A Rectangle With A Liquid Glass Effect]
+[e26 slider Liquid Glass Tint Amount = "1.1"] [e27 button Capsule Shape On A Rectangle]
+When Reduce Transparency is on, adjusting Liquid Glass may turn this setting off.
+Theme
+Color
+[e28 button Color] [e29 button Color] [e30 button Color] [e31 button Color] [e32 button Color]
+[e33 button Color] [e34 button Color] [e35 button Color] [e36 button Color]
+Color
+Text highlight color
+[e37 select Text highlight color = "Automatic" (readonly)]
+Icon & widget style
+[e38 button Icon & widget style (selected)] [e39 button Icon & widget style] [e40 button Icon & widget style]
+[e41 button Icon & widget style]
+Icon & widget style: [e42 radio]
+Folder color
+Windows
+Sidebar icon size
+Tint window background with wallpaper color
+Show scroll bars
+Click in the scroll bar to
+[e43 item = "0"] [e44 button] [e45 button]
+toolbar: [e46 button Go Back (disabled)] [e47 button Go Forward (disabled)]
+[e48 button Close] [e49 button Zoom] [e50 button Minimize] [e51 item Appearance = "Appearance"]
+-- 55 lines, 1.8k chars; cut: 5 items, 4 paragraphs; more: deskref snap --rows 13- | deskref read

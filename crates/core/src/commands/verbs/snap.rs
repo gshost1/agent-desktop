@@ -30,5 +30,10 @@ pub fn execute(ctx: &mut VerbContext<'_>, options: SnapOptions) -> Result<Reply,
             )
         })?;
     }
-    Ok(view::reply(ctx, &app, observation, options, root))
+    Ok(view::reply(
+        ctx,
+        &app,
+        observation,
+        options.render(selected, root),
+    ))
 }

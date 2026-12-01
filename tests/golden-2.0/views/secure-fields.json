@@ -1,0 +1,101 @@
+{
+  "command": [
+    "deskref",
+    "snap"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 17,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "Fixture",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "control",
+                      "id": 2,
+                      "role": "textbox",
+                      "name": "Filled",
+                      "stable": {
+                        "key": "node 2"
+                      },
+                      "state": {
+                        "visible": true,
+                        "states": [
+                          "secure",
+                          "required"
+                        ]
+                      },
+                      "value": "••••••••"
+                    },
+                    {
+                      "type": "control",
+                      "id": 3,
+                      "role": "textbox",
+                      "name": "Empty",
+                      "stable": {
+                        "key": "node 3"
+                      },
+                      "state": {
+                        "visible": true,
+                        "states": [
+                          "secure",
+                          "required"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "control",
+                      "id": 4,
+                      "role": "button",
+                      "name": "Hidden",
+                      "stable": {
+                        "key": "node 4"
+                      },
+                      "state": {
+                        "visible": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "changes": null
+        }
+      }
+    ]
+  }
+}

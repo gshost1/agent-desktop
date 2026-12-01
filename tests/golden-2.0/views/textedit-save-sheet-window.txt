@@ -1,0 +1,21 @@
+app "TextEdit" window "Untitled 4"
+[e1 textbox] [e2 item = "0.18518517911434174" (disabled)] [e3 item = "0" (disabled)]
+Formatting:
+  [e4 checkbox bold = "0"] [e5 checkbox italic = "0"] [e6 checkbox underline = "0"]
+  [e7 checkbox strikethrough = "0"] [e8 button text color] [e9 button text background color]
+  [e10 select typeface = "Helvetica" (readonly)] [e11 select style = "Regular" (readonly)]
+  [e12 select font size = "12"] [e13 checkbox align left = "1" (checked)] [e14 checkbox align center = "0"]
+  [e15 checkbox align right = "0"] [e16 checkbox fully justify = "0"] [e17 button list style]
+  [e18 select line spacing = "1.0" (readonly)]
+[e19 button Close (disabled)] [e20 button Zoom] [e21 button Minimize] [e22 button document actions (disabled)]
+Untitled 4
+save:
+  Where:
+  [e23 select Where: = "Documents" (readonly)] [e24 disclosure show more options = "0"]
+  Save As:
+  [e25 textbox Save As: = "Untitled 4" (focused)]
+  Tags:
+  [e26 textbox Tags:]
+  File Format:
+  [e27 select File Format: = "Rich Text Document" (readonly)] [e28 button Cancel] [e29 button Save]
+-- 19 lines, 1.0k chars, all shown

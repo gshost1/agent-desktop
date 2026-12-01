@@ -1,0 +1,86 @@
+{
+  "command": [
+    "deskref",
+    "snap"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    },
+    "refs": []
+  },
+  "recording": {
+    "contract_version": 17,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "Fixture",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "text",
+                      "id": 50,
+                      "text": "Main body"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": 99,
+                "title": "Preferences",
+                "kind": "dialog",
+                "on_screen": true,
+                "body": {
+                  "id": 99,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "control",
+                      "id": 2,
+                      "role": "button",
+                      "name": "Done",
+                      "stable": {
+                        "key": "node 2"
+                      },
+                      "state": {
+                        "visible": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "changes": null
+        }
+      }
+    ]
+  }
+}

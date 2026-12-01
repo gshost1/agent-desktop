@@ -1,6 +1,11 @@
+use std::borrow::Cow;
+
 use serde_json::{Value, json};
 
-use crate::{SearchHit, WaitOutcome};
+use crate::{
+    SearchHit, WaitOutcome,
+    view::render::{apps, read},
+};
 
 use super::{
     action_reply::ActionReply, app_windows::AppWindows, note_reply::NoteReply,
@@ -11,7 +16,7 @@ use super::{
 pub enum Reply {
     View(Box<ViewReply>),
     Action(ActionReply),
-    Find(Vec<SearchHit>),
+    Find(Vec<SearchHit>, String),
     Read(String),
     Apps(Vec<AppWindows>),
     Wait(WaitOutcome),
@@ -29,7 +34,37 @@ impl Reply {
             }
             return envelope;
         }
-        json!({"version": "2.0", "ok": true, "command": command, "data": self.data()})
+        let mut envelope =
+            json!({"version": "2.0", "ok": true, "command": command, "data": self.data()});
+        if let Some(text) = self.text() {
+            envelope["text"] = json!(text);
+        }
+        envelope
+    }
+
+    pub fn json_line(&self, command: &str) -> String {
+        let envelope = self.envelope(command);
+        if envelope.get("text").is_none() {
+            return envelope.to_string();
+        }
+        format!(
+            r#"{{"version":{},"ok":{},"command":{},"text":{},"data":{}}}"#,
+            envelope["version"],
+            envelope["ok"],
+            envelope["command"],
+            envelope["text"],
+            envelope["data"]
+        )
+    }
+
+    pub fn text(&self) -> Option<Cow<'_, str>> {
+        match self {
+            Self::View(view) => Some(Cow::Borrowed(&view.text)),
+            Self::Find(_, text) => Some(Cow::Borrowed(text)),
+            Self::Read(text) => Some(Cow::Owned(read::render(text))),
+            Self::Apps(entries) => Some(Cow::Owned(apps::render(entries))),
+            _ => None,
+        }
     }
 
     pub fn error_envelope(command: &str, error: &VerbError) -> Value {
@@ -46,15 +81,14 @@ impl Reply {
     pub fn data(&self) -> Value {
         match self {
             Self::View(view) => {
-                let mut data = json!({"observation": view.observation, "notes": view.notes});
-                if view.from.is_some()
-                    || view.to.is_some()
-                    || view.rows.is_some()
-                    || view.root.is_some()
-                {
-                    data["selection"] = json!({"from": view.from, "to": view.to, "rows": view.rows, "root": view.root});
+                let mut data = json!({"view": view.observation.model, "notes": view.notes});
+                if let Some(changes) = &view.observation.changes {
+                    data["changes"] = json!(changes);
                 }
-                view.refs.annotate(&mut data);
+                if let Some(selection) = &view.selection {
+                    data["selection"] = selection.clone();
+                }
+                view.refs.annotate_view(&mut data["view"]);
                 data
             }
             Self::Action(action) => {
@@ -65,7 +99,7 @@ impl Reply {
                 action.refs.annotate(&mut data);
                 data
             }
-            Self::Find(hits) => json!({"hits": hits}),
+            Self::Find(hits, _) => json!({"hits": hits}),
             Self::Read(text) => json!({"text": text}),
             Self::Apps(apps) => json!({"apps": apps}),
             Self::Wait(outcome) => json!({"outcome": outcome}),

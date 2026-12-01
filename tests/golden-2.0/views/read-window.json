@@ -1,0 +1,31 @@
+{
+  "command": [
+    "deskref",
+    "read"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 17,
+    "calls": [
+      {
+        "call": {
+          "method": "read",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "scope": null
+        },
+        "result": "ok",
+        "value": "# Heading\n-- footer\nliteral [e4]\n\nSecond paragraph\n"
+      }
+    ]
+  }
+}

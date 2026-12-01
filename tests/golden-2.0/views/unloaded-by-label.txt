@@ -1,0 +1,6 @@
+app "Editor" window "Fixture"
+table "Files" 2 rows:
+  [e1 button First]
+  [e2 button Last]
+  … 40 more rows below: deskref scroll down in "Files"
+-- 4 lines, 116 chars, all shown

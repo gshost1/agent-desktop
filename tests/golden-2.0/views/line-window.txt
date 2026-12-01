@@ -1,0 +1,4 @@
+app "Editor" window "Fixture"
+Second
+[e1 textbox Third]
+-- 2 lines, 26 chars; cut: 2 lines; more: deskref snap --from 4

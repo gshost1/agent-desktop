@@ -14,6 +14,10 @@ struct RecordingSession {
 }
 
 impl SessionState for RecordingSession {
+    fn next_number(&self) -> RefNumber {
+        self.state.next_number()
+    }
+
     fn number(&mut self, owner: &RefOwner) -> RefNumber {
         self.state.number(owner)
     }

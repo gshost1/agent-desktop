@@ -1,0 +1,6 @@
+app "TextEdit" window "deskref fixture.txt"
+menubar: TextEdit · File · Edit · Format · View · Window · Help
+toolbar:
+  [e1 select Paragraph style = "Body"] [e2 select Font = "Helvetica"] [e3 button Bold] [e4 button Italic]
+[e5 textbox Document = "deskref 2.0 fixture document. This file exists so the capture has a text view wi…" (focused)]
+-- 3 lines, 233 chars, all shown

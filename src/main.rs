@@ -47,10 +47,12 @@ fn main() -> ExitCode {
 }
 
 fn emit_reply(command: &str, json: bool, reply: &Reply) -> ExitCode {
-    let envelope = reply.envelope(command);
     if json {
-        println!("{envelope}");
+        println!("{}", reply.json_line(command));
+    } else if let Some(text) = reply.text() {
+        print!("{text}");
     } else {
+        let envelope = reply.envelope(command);
         println!("{envelope:#}");
         if let Some(error) = reply.error() {
             error_line(error);

@@ -1,0 +1,39 @@
+app "Finder" window "Applications"
+list "sidebar" 12 items:
+  - [e1 row Recents]
+  - [e2 row Shared]
+  - [e3 row Favorites (expanded)]
+  - [e4 row Applications (selected)]
+  - [e5 row Desktop]
+  - [e6 row Documents]
+  - [e7 row Downloads]
+  - [e8 row Locations (expanded)]
+  - [e9 row iCloud Drive]
+  - [e10 row user]
+  - [e11 row Macintosh HD]
+  - [e12 row AirDrop]
+[e13 item = "0"] [e14 button] [e15 button]
+list "icon view" 1 item:
+  20 items:
+    - [e16 item App Store]
+    - [e17 item Apps]
+    - [e18 item Automator]
+    - [e19 item Books]
+    - [e20 item Calculator]
+    - [e21 item Calendar]
+    - [e22 item Chess]
+    - [e23 item Clock]
+    - [e24 item Contacts]
+    - [e25 item Dictionary]
+    - [e26 item FaceTime]
+    - [e27 item Find My]
+    … 8 more items (20 in all): deskref snap --rows 13-
+[e28 item = "0"] [e29 button] [e30 button]
+48 items, 72.7 GB available
+toolbar:
+  Back/Forward: [e31 button back (disabled)] [e32 button forward (disabled)]
+  [e33 radio icon view = "1" (checked)] [e34 radio list view = "0"] [e35 radio column view = "0"]
+  [e36 radio gallery view = "0"] [e37 button Group] [e38 button Share (disabled)]
+  [e39 button Edit Tags (disabled)] [e40 button Action] [e41 textbox Search]
+[e42 button Close] [e43 button Full Screen] [e44 button Minimize] [e45 item Applications = "Applications"]
+-- 37 lines, 1.3k chars; cut: 8 items; more: deskref snap --rows 13-

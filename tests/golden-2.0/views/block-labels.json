@@ -1,0 +1,151 @@
+{
+  "command": [
+    "deskref",
+    "snap"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 17,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "Fixture",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "block",
+                      "id": 2,
+                      "kind": "group",
+                      "items": [
+                        {
+                          "type": "text",
+                          "id": 3,
+                          "text": "Instructions"
+                        }
+                      ],
+                      "label": "Panel"
+                    },
+                    {
+                      "type": "block",
+                      "id": 4,
+                      "kind": "tab_group",
+                      "items": [
+                        {
+                          "type": "control",
+                          "id": 5,
+                          "role": "tab",
+                          "name": "General",
+                          "stable": {
+                            "key": "node 5"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        }
+                      ],
+                      "label": "Settings"
+                    },
+                    {
+                      "type": "block",
+                      "id": 6,
+                      "kind": "web_area",
+                      "items": [
+                        {
+                          "type": "control",
+                          "id": 7,
+                          "role": "link",
+                          "name": "Next",
+                          "stable": {
+                            "key": "node 7"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        }
+                      ],
+                      "label": "Page"
+                    },
+                    {
+                      "type": "block",
+                      "id": 8,
+                      "kind": {
+                        "other": "form"
+                      },
+                      "items": [
+                        {
+                          "type": "control",
+                          "id": 9,
+                          "role": "textbox",
+                          "name": "Email",
+                          "stable": {
+                            "key": "node 9"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        }
+                      ],
+                      "label": "Details"
+                    },
+                    {
+                      "type": "block",
+                      "id": 10,
+                      "kind": "toolbar",
+                      "items": [
+                        {
+                          "type": "control",
+                          "id": 11,
+                          "role": "button",
+                          "name": "Help",
+                          "stable": {
+                            "key": "node 11"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        }
+                      ],
+                      "label": "Tools"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "changes": null
+        }
+      }
+    ]
+  }
+}

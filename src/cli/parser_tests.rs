@@ -324,3 +324,12 @@ fn script_refuses_bad_lines_with_original_line_numbers() {
         assert!(error.message.starts_with("line 4:"), "{}", error.message);
     }
 }
+
+#[test]
+fn snap_accepts_all_with_an_explicit_row_range() {
+    let Verb::Snap(options) = command(&["snap", "--all", "--rows", "4-6"]) else {
+        panic!("expected snap");
+    };
+    assert!(options.all);
+    assert_eq!(options.rows, Some((4, Some(6))));
+}

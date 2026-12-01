@@ -1,0 +1,7 @@
+app "Editor" window "Fixture"
+list "Files" 2 items:
+  - [e1 row Parent (expanded)]
+    1 item:
+      - [e2 row Child]
+  - [e3 row Peer]
+-- 5 lines, 106 chars, all shown

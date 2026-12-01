@@ -1,0 +1,168 @@
+{
+  "command": [
+    "deskref",
+    "find",
+    "econ."
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    },
+    "refs": [
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 4
+      }
+    ]
+  },
+  "recording": {
+    "contract_version": 17,
+    "calls": [
+      {
+        "call": {
+          "method": "search",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "text": "econ.",
+          "role": null
+        },
+        "result": "ok",
+        "value": [
+          {
+            "id": 7,
+            "text": "econ.EM (Econometrics)",
+            "visible": false,
+            "path": [
+              2,
+              3
+            ],
+            "expander": 4
+          },
+          {
+            "id": 6,
+            "text": "See econ.EM for methods.",
+            "visible": true,
+            "path": [
+              2,
+              5
+            ]
+          },
+          {
+            "id": 8,
+            "text": "econ.HE (History)",
+            "visible": false,
+            "path": [
+              2,
+              3
+            ]
+          },
+          {
+            "id": 9,
+            "text": "econ.GN (General Economics)",
+            "visible": false,
+            "path": [
+              2,
+              3
+            ]
+          },
+          {
+            "id": 10,
+            "text": "econ.TH (Theory)",
+            "visible": false,
+            "path": [
+              2,
+              999
+            ]
+          }
+        ]
+      },
+      {
+        "call": {
+          "method": "model",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null
+        },
+        "result": "ok",
+        "value": {
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "version": 7,
+          "windows": [
+            {
+              "id": 1,
+              "title": "Fixture",
+              "kind": "window",
+              "on_screen": true,
+              "body": {
+                "id": 1,
+                "kind": "group",
+                "items": [
+                  {
+                    "type": "block",
+                    "id": 2,
+                    "kind": "group",
+                    "items": [
+                      {
+                        "type": "block",
+                        "id": 3,
+                        "kind": "group",
+                        "items": [
+                          {
+                            "type": "control",
+                            "id": 4,
+                            "role": "button",
+                            "name": "Economics",
+                            "stable": {
+                              "key": "node 4"
+                            },
+                            "state": {
+                              "visible": true,
+                              "states": [
+                                "collapsed"
+                              ]
+                            }
+                          }
+                        ],
+                        "label": "Economics"
+                      },
+                      {
+                        "type": "block",
+                        "id": 5,
+                        "kind": "group",
+                        "items": [
+                          {
+                            "type": "text",
+                            "id": 6,
+                            "text": "See econ.EM for methods."
+                          }
+                        ],
+                        "label": "Archive"
+                      }
+                    ],
+                    "label": "Category guide"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

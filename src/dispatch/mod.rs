@@ -34,3 +34,7 @@ fn execute_verb(verb: Verb, context: &mut VerbContext<'_>) -> Result<Reply, Verb
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "view_golden_tests.rs"]
+mod view_golden_tests;

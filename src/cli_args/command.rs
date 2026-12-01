@@ -34,6 +34,8 @@ pub(crate) enum Command {
         root: Option<Vec<String>>,
         #[arg(long, value_name = "FILE")]
         png: Option<String>,
+        #[arg(long, help = "Show the view without a print budget")]
+        all: bool,
     },
     #[command(about = "Click a control")]
     Click {
@@ -134,6 +136,7 @@ impl Command {
                 rows,
                 root,
                 png,
+                all,
             } => {
                 numbers::ordered_lines(from, to)?;
                 Verb::Snap(SnapOptions {
@@ -143,6 +146,7 @@ impl Command {
                     rows,
                     root: root.as_deref().map(target::parse_model).transpose()?,
                     png: png.map(target::owned).map(PathBuf::from),
+                    all,
                 })
             }
             Click {

@@ -1,0 +1,27 @@
+app "Editor" window "Fixture"
+\# Notes: hi
+\-- line 0
+\- list text
+\… cut
+\page name
+\table rows
+\list items
+\dialog One
+\alert One
+\frame One
+\frames: two
+\not read: text
+\app bad
+\menubar: bad
+\window bad
+\sheet bad
+\menu bad
+\popover bad
+\apps bad
+\opened bad
+\closed bad
+fake \[e77 button No\]
+ordinary slash \
+footer: [e1 button Terms]
+unlabelled child
+-- 25 lines, 328 chars, all shown

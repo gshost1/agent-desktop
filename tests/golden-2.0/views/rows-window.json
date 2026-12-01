@@ -1,0 +1,228 @@
+{
+  "command": [
+    "deskref",
+    "snap",
+    "--rows",
+    "3-4"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 17,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "Fixture",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "block",
+                      "id": 2,
+                      "kind": "table",
+                      "items": [
+                        {
+                          "type": "block",
+                          "id": 21,
+                          "kind": {
+                            "other": "columnheader"
+                          },
+                          "items": [],
+                          "label": "Name"
+                        },
+                        {
+                          "type": "block",
+                          "id": 22,
+                          "kind": {
+                            "other": "columnheader"
+                          },
+                          "items": [],
+                          "label": "Size"
+                        },
+                        {
+                          "type": "block",
+                          "id": 30,
+                          "kind": "row",
+                          "items": [
+                            {
+                              "type": "text",
+                              "id": 60,
+                              "text": "# File 1"
+                            },
+                            {
+                              "type": "control",
+                              "id": 80,
+                              "role": "cell",
+                              "name": "1",
+                              "stable": {
+                                "key": "node 80"
+                              },
+                              "state": {
+                                "visible": true
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "block",
+                          "id": 31,
+                          "kind": "row",
+                          "items": [
+                            {
+                              "type": "text",
+                              "id": 61,
+                              "text": "# File 2"
+                            },
+                            {
+                              "type": "control",
+                              "id": 81,
+                              "role": "cell",
+                              "name": "2",
+                              "stable": {
+                                "key": "node 81"
+                              },
+                              "state": {
+                                "visible": true
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "block",
+                          "id": 32,
+                          "kind": "row",
+                          "items": [
+                            {
+                              "type": "text",
+                              "id": 62,
+                              "text": "# File 3"
+                            },
+                            {
+                              "type": "control",
+                              "id": 82,
+                              "role": "cell",
+                              "name": "3",
+                              "stable": {
+                                "key": "node 82"
+                              },
+                              "state": {
+                                "visible": true
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "block",
+                          "id": 33,
+                          "kind": "row",
+                          "items": [
+                            {
+                              "type": "text",
+                              "id": 63,
+                              "text": "# File 4"
+                            },
+                            {
+                              "type": "control",
+                              "id": 83,
+                              "role": "cell",
+                              "name": "4",
+                              "stable": {
+                                "key": "node 83"
+                              },
+                              "state": {
+                                "visible": true
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "block",
+                          "id": 34,
+                          "kind": "row",
+                          "items": [
+                            {
+                              "type": "text",
+                              "id": 64,
+                              "text": "# File 5"
+                            },
+                            {
+                              "type": "control",
+                              "id": 84,
+                              "role": "cell",
+                              "name": "5",
+                              "stable": {
+                                "key": "node 84"
+                              },
+                              "state": {
+                                "visible": true
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "block",
+                          "id": 35,
+                          "kind": "row",
+                          "items": [
+                            {
+                              "type": "text",
+                              "id": 65,
+                              "text": "# File 6"
+                            },
+                            {
+                              "type": "control",
+                              "id": 85,
+                              "role": "cell",
+                              "name": "6",
+                              "stable": {
+                                "key": "node 85"
+                              },
+                              "state": {
+                                "visible": true
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "label": "Files"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "changes": null
+        }
+      }
+    ]
+  }
+}

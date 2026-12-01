@@ -1,0 +1,5 @@
+app "Editor" window "Fixture" · window 1 of 2
+dialog "Preferences":
+  [e1 button Done]
+Main body
+-- 1 line, 10 chars, all shown
