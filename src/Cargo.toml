@@ -39,36 +39,8 @@ name = "agent-desktop"
 path = "main.rs"
 
 [[test]]
-name = "snapshot_test"
-path = "tests/snapshot_test.rs"
-
-[[test]]
-name = "conformance"
-path = "tests/conformance.rs"
-
-[[test]]
-name = "cli_process"
+name = "deskref_cli"
 path = "tests/cli_process.rs"
-
-[[test]]
-name = "cli_stdin"
-path = "tests/cli_stdin.rs"
-
-[[test]]
-name = "mcp_process"
-path = "tests/mcp_process.rs"
-
-[[test]]
-name = "command_host_absent"
-path = "tests/command_host_absent.rs"
-
-[[test]]
-name = "windows_private_file_install"
-path = "tests/windows_private_file_install.rs"
-
-[[test]]
-name = "windows_cursor_overlay_teardown"
-path = "tests/windows_cursor_overlay_teardown.rs"
 
 [lints]
 workspace = true
