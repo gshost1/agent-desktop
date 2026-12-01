@@ -96,7 +96,16 @@ fn a_null_handle_press_sends_with_no_gate_even_under_headless_policy() {
 
 #[test]
 fn the_policies_split_keys_from_the_pointer() {
-    assert!(ensure_keyboard_policy(InteractionPolicy::headless()).is_err());
+    let error = ensure_keyboard_policy(InteractionPolicy::headless()).unwrap_err();
+    assert_eq!(error.code, ErrorCode::PolicyDenied);
+    assert_eq!(
+        error.disposition,
+        agent_desktop_core::DeliverySemantics::NotDelivered
+    );
+    assert_eq!(
+        error.details.unwrap()["kind"],
+        agent_desktop_core::FOCUS_FALLBACK_DENIED_KIND
+    );
     assert!(ensure_keyboard_policy(InteractionPolicy::focus_fallback()).is_ok());
     assert!(ensure_headed_click_policy(InteractionPolicy::focus_fallback()).is_err());
     assert!(ensure_headed_click_policy(InteractionPolicy::headed()).is_ok());

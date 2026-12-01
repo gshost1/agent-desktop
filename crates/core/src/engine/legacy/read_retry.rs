@@ -1,30 +1,38 @@
 use crate::wait::deadline::sleep;
-use crate::{AdapterError, Deadline, ErrorCode, WINDOW_INVENTORY_TIMEOUT_KIND};
+use crate::{
+    AdapterError, Deadline, EngineTiming, ErrorCode, SURFACE_RESOLUTION_TIMEOUT_KIND,
+    WINDOW_INVENTORY_TIMEOUT_KIND,
+};
 use std::time::Duration;
 
-const RETRY_INTERVAL: Duration = Duration::from_millis(150);
+pub(super) const RETRY_INTERVAL: Duration = Duration::from_millis(150);
 
 pub(super) fn until<T>(
     deadline: Deadline,
+    retry_phase: &'static str,
     read: impl FnMut(Deadline) -> Result<T, AdapterError>,
 ) -> Result<T, AdapterError> {
-    until_with_retry_budget(deadline, read, |deadline, _| deadline)
+    until_with_retry_budget(deadline, retry_phase, read, |deadline, _| deadline)
 }
 
 pub(super) fn until_with_retry_budget<T>(
     mut deadline: Deadline,
+    retry_phase: &'static str,
     mut read: impl FnMut(Deadline) -> Result<T, AdapterError>,
     mut retry_budget: impl FnMut(Deadline, &AdapterError) -> Deadline,
 ) -> Result<T, AdapterError> {
     deadline.ensure_remaining()?;
+    let mut result = read(deadline);
     loop {
-        match read(deadline) {
+        match result {
             Err(error) if retryable(&error) => {
                 deadline = retry_budget(deadline, &error);
                 sleep(deadline.remaining().min(RETRY_INTERVAL));
                 if deadline.is_expired() {
                     return Err(error);
                 }
+                let _timing = EngineTiming::start(retry_phase, deadline);
+                result = read(deadline);
             }
             result => return result,
         }
@@ -33,7 +41,7 @@ pub(super) fn until_with_retry_budget<T>(
 
 pub(super) fn retryable(error: &AdapterError) -> bool {
     error.is_explicitly_retryable()
-        || window_inventory_timeout(error)
+        || window_pending_timeout(error)
         || matches!(
             error
                 .details
@@ -43,13 +51,18 @@ pub(super) fn retryable(error: &AdapterError) -> bool {
         )
 }
 
-pub(super) fn window_inventory_timeout(error: &AdapterError) -> bool {
-    error.code == ErrorCode::Timeout
-        && error
-            .details
-            .as_ref()
-            .and_then(|details| details["kind"].as_str())
-            == Some(WINDOW_INVENTORY_TIMEOUT_KIND)
+pub(super) fn window_pending_timeout(error: &AdapterError) -> bool {
+    matches!(
+        timeout_kind(error),
+        Some(WINDOW_INVENTORY_TIMEOUT_KIND | SURFACE_RESOLUTION_TIMEOUT_KIND)
+    )
+}
+
+pub(super) fn timeout_kind(error: &AdapterError) -> Option<&str> {
+    if error.code != ErrorCode::Timeout {
+        return None;
+    }
+    error.details.as_ref()?.get("kind")?.as_str()
 }
 
 #[cfg(test)]

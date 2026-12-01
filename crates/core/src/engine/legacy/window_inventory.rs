@@ -1,8 +1,8 @@
 use super::{legacy_engine::refusal, read_retry, window_binding::WindowBinding};
 use crate::engine::{identity::node_table::NodeTable, node_key::NodeKey};
 use crate::{
-    AppInfo, Deadline, EngineError, NodeId, PlatformAdapter, ProcessIdentity, RefusalCode,
-    WindowFilter, WindowInfo, WindowKind, WindowSummary,
+    AppInfo, Deadline, EngineError, EngineTiming, NodeId, PlatformAdapter, ProcessIdentity,
+    RefusalCode, WindowFilter, WindowInfo, WindowKind, WindowSummary,
 };
 use std::collections::HashMap;
 use std::time::Duration;
@@ -25,8 +25,16 @@ pub(super) fn list(
         focused_only: false,
         app: Some(app.name.clone()),
     };
-    let mut windows = read_retry::until(deadline, |budget| {
-        adapter.list_windows(&filter, budget.capped(INVENTORY_ATTEMPT))
+    let mut cap = INVENTORY_ATTEMPT;
+    let mut windows = read_retry::until(deadline, "inventory_retry", |budget| {
+        let attempt = if budget.remaining() <= cap.saturating_add(read_retry::RETRY_INTERVAL) {
+            budget
+        } else {
+            budget.capped(cap)
+        };
+        cap = cap.saturating_mul(2);
+        let _timing = EngineTiming::start("inventory", attempt);
+        adapter.list_windows(&filter, attempt)
     })?;
     windows.retain(|info| belongs_to(info, app) && !info.id.is_empty());
     Ok(windows)
@@ -141,3 +149,7 @@ pub(super) fn select(
 pub(super) fn missing_window() -> EngineError {
     refusal(RefusalCode::WindowNotFound, "Window is no longer available")
 }
+
+#[cfg(test)]
+#[path = "window_inventory_tests.rs"]
+mod tests;

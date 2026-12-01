@@ -2,7 +2,10 @@ use crate::engine::legacy::{
     fake_adapter::FakeAdapter, legacy_engine::LegacyEngine, legacy_home::LegacyHome, read_window,
 };
 use crate::wait::deadline::{VirtualClock, sleep};
-use crate::{AdapterError, Deadline, Engine, ErrorCode, RefusalCode, WaitCondition};
+use crate::{
+    AdapterError, Deadline, Engine, ErrorCode, RefusalCode, SURFACE_RESOLUTION_TIMEOUT_KIND,
+    WaitCondition,
+};
 use serde_json::json;
 use std::time::Duration;
 
@@ -133,4 +136,47 @@ fn an_always_busy_surface_falls_back_within_three_seconds_or_half_the_budget() {
         );
         assert_eq!(clock.elapsed(), Duration::from_millis(1_000 + cap_ms));
     }
+}
+
+#[test]
+fn a_surface_timeout_returns_a_truncated_model_with_the_timeout_reason() {
+    let _home = LegacyHome::new();
+    let clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let message = "Accessibility surface resolution exceeded its absolute deadline";
+    {
+        let mut seams = engine.adapter.seams.lock().unwrap();
+        seams.effects.reads.snapshot_errors = vec![
+            AdapterError::timeout(message).with_details(
+                json!({ "kind": SURFACE_RESOLUTION_TIMEOUT_KIND })
+            );
+            2
+        ]
+        .into();
+        seams.effects.on_read = Some(|adapter| {
+            if adapter.reads.lock().unwrap().len() == 2 {
+                sleep(Deadline::standard().unwrap().remaining());
+            }
+        });
+    }
+
+    let model = engine.model(&app, None, &deadline).unwrap();
+
+    let truncation = model.truncated.unwrap();
+    assert_eq!(
+        truncation.reason,
+        format!("{SURFACE_RESOLUTION_TIMEOUT_KIND}: {message}")
+    );
+    assert_eq!(truncation.nodes_read, 0);
+    assert!(
+        model
+            .windows
+            .iter()
+            .all(|window| window.body.items.is_empty())
+    );
+    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1"]);
+    assert_eq!(clock.elapsed(), Duration::from_millis(2_500));
+    assert!(!deadline.is_expired());
 }

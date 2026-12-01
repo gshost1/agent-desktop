@@ -1,4 +1,4 @@
-use agent_desktop_core::{AdapterError, ErrorCode};
+use agent_desktop_core::{AdapterError, ErrorCode, SURFACE_RESOLUTION_TIMEOUT_KIND};
 use std::time::Instant;
 
 pub(crate) fn elements(
@@ -189,6 +189,7 @@ pub(crate) fn reports_invalid_element(error: &AdapterError) -> bool {
 
 fn deadline_error() -> AdapterError {
     AdapterError::timeout("Accessibility surface resolution exceeded its absolute deadline")
+        .with_details(serde_json::json!({ "kind": SURFACE_RESOLUTION_TIMEOUT_KIND }))
 }
 
 #[cfg(test)]
@@ -245,9 +246,11 @@ mod tests {
         let expired = Instant::now();
         let permission = finish::<()>(Err(kAXErrorAPIDisabled), "AXRole", expired).unwrap_err();
         assert_eq!(permission.code, ErrorCode::PermDenied);
+        let late_value = finish(Ok(Some(())), "AXRole", expired).unwrap_err();
+        assert_eq!(late_value.code, ErrorCode::Timeout);
         assert_eq!(
-            finish(Ok(Some(())), "AXRole", expired).unwrap_err().code,
-            ErrorCode::Timeout
+            late_value.details.unwrap()["kind"],
+            SURFACE_RESOLUTION_TIMEOUT_KIND
         );
         let permission = elements_with_reader("AXChildren", expired, |_| {
             let mut read = super::super::query::child_read::ChildRead::empty(false);
@@ -257,14 +260,15 @@ mod tests {
         .err()
         .expect("permission failure must reject the array read");
         assert_eq!(permission.code, ErrorCode::PermDenied);
+        let late_array = elements_with_reader("AXChildren", expired, |_| {
+            super::super::query::child_read::ChildRead::empty(true)
+        })
+        .err()
+        .expect("expired deadline must reject the successful array read");
+        assert_eq!(late_array.code, ErrorCode::Timeout);
         assert_eq!(
-            elements_with_reader("AXChildren", expired, |_| {
-                super::super::query::child_read::ChildRead::empty(true)
-            })
-            .err()
-            .expect("expired deadline must reject the successful array read")
-            .code,
-            ErrorCode::Timeout
+            late_array.details.unwrap()["kind"],
+            SURFACE_RESOLUTION_TIMEOUT_KIND
         );
     }
 

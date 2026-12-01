@@ -8,8 +8,8 @@ use crate::tree::state::{SECURE, SECURE_VALUE_MASK, has_state};
 use crate::wait::deadline::enter_scope;
 use crate::{
     Action, ActionOutcome, ActionRequest, AppId, AppModel, CommandContext, Deadline, Delivery,
-    DeliverySemantics, EngineAction, EngineError, EngineLocator, NodeId, PlatformAdapter,
-    PointerButton, Readback, RefusalCode, ScrollTo, Target,
+    EngineAction, EngineError, EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback,
+    RefusalCode, ScrollTo, Target,
 };
 
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
@@ -158,13 +158,12 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                             &context,
                         );
                         if !self.pointer_input
-                            && matches!(action, EngineAction::Click { .. })
-                            && result.as_ref().is_err_and(|error| {
-                                error.is_pointer_policy_denial()
-                                    && error.disposition == DeliverySemantics::NotDelivered
-                            })
+                            && let Some(refusal) = result
+                                .as_ref()
+                                .err()
+                                .and_then(|error| delivery_for::pointer_policy_refusal(action, error))
                         {
-                            return Err(delivery_for::pointer_required("click"));
+                            return Err(refusal);
                         }
                         delivery_for::result(&live.info.name, result)?
                     };

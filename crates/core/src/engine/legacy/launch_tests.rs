@@ -4,8 +4,10 @@ use crate::engine::legacy::{
     legacy_home::LegacyHome,
 };
 use crate::system::launch_result::LaunchResult;
-use crate::wait::deadline::VirtualClock;
-use crate::{AdapterError, Deadline, DeliverySemantics, Engine, RefusalCode};
+use crate::wait::deadline::{VirtualClock, sleep};
+use crate::{
+    AdapterError, Deadline, DeliverySemantics, Engine, RefusalCode, SURFACE_RESOLUTION_TIMEOUT_KIND,
+};
 use crate::{ProcessId, refs::refs_test_support::TempDir, storage::state_file::StateFile};
 use std::time::Duration;
 
@@ -25,6 +27,11 @@ fn started_launch() -> LaunchResult {
 fn timed_out_launch() -> AdapterError {
     AdapterError::timeout("Window inventory elapsed after launch")
         .with_disposition(DeliverySemantics::DeliveredUnverified)
+}
+
+fn surface_timeout() -> AdapterError {
+    AdapterError::timeout("Accessibility surface resolution exceeded its absolute deadline")
+        .with_details(serde_json::json!({ "kind": SURFACE_RESOLUTION_TIMEOUT_KIND }))
 }
 
 #[test]
@@ -128,6 +135,32 @@ fn launch_recovers_identity_after_the_adapter_uses_all_its_budget() {
 }
 
 #[test]
+fn launch_returns_the_identified_app_when_its_window_surface_times_out() {
+    let _home = LegacyHome::new();
+    let clock = VirtualClock::freeze();
+    let adapter = FakeAdapter::new();
+    {
+        let mut seams = adapter.seams.lock().unwrap();
+        seams.effects.system.launch_result = Some(Err(surface_timeout().unsent()));
+        seams.effects.reads.snapshot_errors = vec![surface_timeout(); 3].into();
+        seams.effects.on_read = Some(|_| sleep(Deadline::standard().unwrap().remaining()));
+    }
+    let engine = LegacyEngine::new(adapter);
+    let deadline = Deadline::after(5_000).unwrap();
+
+    let app = engine.launch(&app_info().name, &deadline).unwrap();
+
+    assert_eq!(app.pid, i32::try_from(app_info().pid).unwrap());
+    assert_eq!(
+        Some(app.started_ms),
+        *engine.adapter.started_ms.lock().unwrap()
+    );
+    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1", "w-1"]);
+    assert_eq!(clock.elapsed(), Duration::from_secs(3));
+    assert!(!deadline.is_expired());
+}
+
+#[test]
 fn windowless_launch_succeeds_after_at_most_three_seconds() {
     for (budget_ms, window_wait) in [
         (5_000, Duration::from_secs(3)),
@@ -192,13 +225,15 @@ fn launch_checks_readiness_without_running_state_pruning() {
 fn launch_still_fails_when_no_process_started() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
-    let adapter = FakeAdapter::new();
-    *adapter.started_ms.lock().unwrap() = None;
-    adapter.seams.lock().unwrap().effects.system.launch_result = Some(Err(timed_out_launch()));
-    let engine = LegacyEngine::new(adapter);
-    let error = engine
-        .launch(&app_info().name, &Deadline::standard().unwrap())
-        .unwrap_err();
-    assert_eq!(error.code, RefusalCode::Timeout);
-    assert!(engine.adapter.reads.lock().unwrap().is_empty());
+    for timeout in [timed_out_launch(), surface_timeout().unsent()] {
+        let adapter = FakeAdapter::new();
+        *adapter.started_ms.lock().unwrap() = None;
+        adapter.seams.lock().unwrap().effects.system.launch_result = Some(Err(timeout));
+        let engine = LegacyEngine::new(adapter);
+        let error = engine
+            .launch(&app_info().name, &Deadline::standard().unwrap())
+            .unwrap_err();
+        assert_eq!(error.code, RefusalCode::Timeout);
+        assert!(engine.adapter.reads.lock().unwrap().is_empty());
+    }
 }

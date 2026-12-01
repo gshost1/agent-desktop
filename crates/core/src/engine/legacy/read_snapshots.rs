@@ -6,14 +6,13 @@ use super::{
 use crate::snapshot::{SnapshotResult, build_for_owners};
 use crate::wait::deadline::enter_scope;
 use crate::{
-    Deadline, EngineError, ErrorCode, NodeId, PlatformAdapter, SnapshotOwner, TreeOptions,
-    Truncation, WindowSummary,
+    Deadline, EngineError, ErrorCode, NodeId, PlatformAdapter, SURFACE_RESOLUTION_TIMEOUT_KIND,
+    SnapshotOwner, TreeOptions, Truncation, WindowSummary,
 };
 use std::time::Duration;
 
 const BUSY_READ_CAP: Duration = Duration::from_secs(3);
 const RETURN_RESERVE: Duration = Duration::from_millis(250);
-const BUSY_REASON: &str = "app_unresponsive: ";
 
 pub(super) struct WindowSnapshots<'a> {
     pub(super) captured: Vec<(&'a WindowSummary, &'a str, SnapshotResult)>,
@@ -59,10 +58,11 @@ pub(super) fn read<'a>(
             .iter()
             .find(|info| &info.id == window_id)
             .ok_or_else(window_inventory::missing_window)?;
-        let mut last_busy = None;
+        let mut last_retry_reason = None;
         let mut busy_deadline = None;
         let snapshot = read_retry::until_with_retry_budget(
             initial_deadline,
+            "snapshot_retry",
             |attempt| {
                 let _scope = enter_scope(Some(attempt));
                 build_for_owners(
@@ -77,7 +77,11 @@ pub(super) fn read<'a>(
                 if !allow_fallback || error.code == ErrorCode::AppNotFound {
                     return budget;
                 }
-                last_busy = Some(error.message.clone());
+                let kind = match read_retry::timeout_kind(error) {
+                    Some(SURFACE_RESOLUTION_TIMEOUT_KIND) => SURFACE_RESOLUTION_TIMEOUT_KIND,
+                    _ => "app_unresponsive",
+                };
+                last_retry_reason = Some(format!("{kind}: {}", error.message));
                 *busy_deadline.get_or_insert_with(|| {
                     budget.capped(BUSY_READ_CAP.min(deadline.remaining() / 2))
                 })
@@ -104,14 +108,14 @@ pub(super) fn read<'a>(
                 {
                     return Err(error.into());
                 }
-                let Some(message) = last_busy
+                let Some(reason) = last_retry_reason
                     .filter(|_| read_retry::retryable(&error) || error.code == ErrorCode::Timeout)
                 else {
                     return Err(error.into());
                 };
                 truncated = Some(Truncation {
                     nodes_read: 0,
-                    reason: format!("{BUSY_REASON}{message}"),
+                    reason,
                 });
                 captured.clear();
                 break;

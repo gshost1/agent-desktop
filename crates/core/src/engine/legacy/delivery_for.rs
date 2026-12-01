@@ -1,15 +1,37 @@
 use super::legacy_engine::refusal;
 use crate::{
-    ActionResult, AdapterError, Delivery, DeliverySemantics, EngineError, ErrorCode, RefusalCode,
+    ActionResult, AdapterError, Delivery, DeliverySemantics, EngineAction, EngineError, ErrorCode,
+    RefusalCode,
 };
 
 pub(super) fn pointer_required(verb: &str) -> EngineError {
+    pointer_permission(format!("{verb} moves the real pointer"))
+}
+
+fn pointer_permission(message: impl Into<String>) -> EngineError {
     EngineError {
         details: Some(serde_json::json!({ "needs": "pointer" })),
-        ..refusal(
-            RefusalCode::PolicyDenied,
-            format!("{verb} moves the real pointer"),
-        )
+        ..refusal(RefusalCode::PolicyDenied, message)
+    }
+}
+
+pub(super) fn pointer_policy_refusal(
+    action: &EngineAction,
+    error: &AdapterError,
+) -> Option<EngineError> {
+    if error.disposition != DeliverySemantics::NotDelivered {
+        return None;
+    }
+    match action {
+        EngineAction::Click { .. } if error.is_pointer_policy_denial() => {
+            Some(pointer_required("click"))
+        }
+        EngineAction::Type { .. } | EngineAction::Press { .. }
+            if error.is_focus_fallback_denial() =>
+        {
+            Some(pointer_permission(error.message.clone()))
+        }
+        _ => None,
     }
 }
 

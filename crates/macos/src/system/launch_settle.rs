@@ -52,6 +52,7 @@ where
     S: FnMut() -> Result<bool, AdapterError>,
     A: FnMut() -> Result<(), AdapterError>,
 {
+    let _timing = agent_desktop_core::EngineTiming::start("macos_launch_settle", deadline);
     let SettleProbes {
         mut read,
         mut startup_finished,
