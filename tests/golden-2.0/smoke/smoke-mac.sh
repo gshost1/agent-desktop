@@ -115,7 +115,8 @@ if [ "${SKIP_FIXTURE_APP:-0}" != "1" ] && command -v swiftc > /dev/null; then
     step ok uncheck "toggle-box" --app AgentDeskFixture
     step ok click "primary-button" --app AgentDeskFixture
     step ok wait --text "Primary Action" --app AgentDeskFixture --timeout 5000
-    script_step ok AgentDeskFixture "$(printf 'hover "primary-button"\nfocus textbox "text-input"\nnote "smoke"')"
+    script_step ok AgentDeskFixture "$(printf 'focus textbox "text-input"\nnote "smoke"')"
+    script_step policy_denied AgentDeskFixture 'hover "primary-button"'
     step ok snap --app AgentDeskFixture
     first_ref="$(grep -oE '"ref":"e[0-9]+"' "$OUT/steps/$(printf '%02d' "$step_number").json" | head -1 | cut -d'"' -f4)"
     if [ -n "$first_ref" ]; then
