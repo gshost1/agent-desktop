@@ -1,6 +1,6 @@
 # deskref output format 2.0: desktop appendix
 
-Status: 2.0 draft 7 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
+Status: 2.0 draft 8 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
 orchestrator.
 
 deskref prints the shared core of tabref's format spec, Part A of `spec/format-0.3.md` in gshost1/tabref, and this
@@ -8,7 +8,7 @@ appendix. The appendix plays the role tabref's Part B plays for the web: it fill
 what the desktop adds and lists the desktop's own codes. Where this file and Part A disagree, Part A wins and this
 file is the defect.
 
-Core pin: `gshost1/tabref spec/format-0.3.md @ 04ffb6a0` (feat/mirror-0.3, PR #202 merged, DRAFT 20). Later core
+Core pin: `gshost1/tabref spec/format-0.3.md @ 549ae9e6` (feat/mirror-0.3, PR #212 merged, DRAFT 22). Later core
 changes arrive as separate tabref PRs and are re-pinned here. References below as §A<n> are to that file; `[C§n]`
 points to `spec/engine-contract-2.0.md`.
 
@@ -134,12 +134,16 @@ toolbar:
 - **Header line 2:** `menubar: ` and the top-level menu titles joined by ` · `, no refs, no Apple menu. An app with no
   menubar prints no line. Menu items are reached with a menu target (§D5); menubar titles never take refs.
 - **Notes line** (§A10) follows the header.
-- **Short items share a line** (§A4): the 40-character limit is per item, a whole control token or a text item,
-  and the 110-character line counts the indent. A text item equal to the name of the control printed immediately
-  before or after it in the same block does not print. Below, `e30` (45 characters) and `e32` print alone, so `e31`
-  does too; the `menu "Format"` line wraps before `e43` at 110. Header lines are not items and never share a line; a
+- **Controls share a line** (§A3): consecutive controls of at most 40 printed characters each in one block print on
+  one line up to 110 printed characters, indent included, separated by one space, whatever their role, so toolbars,
+  button rows and menus stay compact. Text items join a line only in §A4's form-item runs (a run with a form
+  control); prose keeps its own lines. A text item equal to the name of the
+  control printed immediately before or after it in the same block does not print (§A4). Below, `e30` (45
+  characters) and `e32` print alone, so `e31` does too; the `menu "Format"` line wraps before `e43` at 110. Header lines are not items and never share a line; a
   block line (`toolbar:`, `sheet "Save":`) takes its items only when all of them fit on it (§A4). Above, `toolbar:`
   and its items would be 112 characters, so they go on the next line.
+- **Title echoes:** a text item in a window's or modal's own body whose text equals that window's or modal's title
+  (trimmed) does not print; its header line already carries the title. The same text under another header prints.
 - **Modal blocks** (§A4) print before the body. Kinds come from the window's `WindowKind` [C§3]: `sheet`, `alert`,
   `dialog`, `popover`, `menu`; an untitled one prints `<kind>:`. An alert's message prints as text items in its block (§A4).
   An open menu prints its items as `menuitem` controls in menu order, with no shortcut or submenu mark (the contract
@@ -241,6 +245,9 @@ current app: the open itself succeeded, so it is not a `timeout`. Any other refu
 
 Receipts (§A7.1), settle lines (§A7.2), delta lines (§A8), the cap (§A9) and full-view reasons (§A6) are the core's,
 `no visible page change` and `page changed: full view` included, so a model trained on tabref reads the same cues.
+The cap's summary line is `… 182 more changes (150 text, 30 added, 2 removed): deskref snap`. Outside the cap
+(never counted, never cut) are §A9's lines, an `opened <kind>` block in full and a `closed <kind>` line included,
+plus, on the desktop, `page changed: app quit`.
 
 Desktop receipts, beside §A7.1's:
 
@@ -257,7 +264,7 @@ Desktop records [C§4]:
 |---|---|
 | `WindowOpened`, `MenuOpened` | `opened <kind> "<label>":` (untitled: `opened <kind>:`) + the block in full (§A6) |
 | `WindowClosed`, `MenuClosed` | `closed <kind> "<label>"`, kind and label from the model at the delta's start; without that model, `closed window` / `closed menu` |
-| `WindowMeta` | `~ <kind> "<title>" now on screen` / `now off screen`; a kind change prints the new kind |
+| `WindowMeta` | `~ <kind> "<title>" now on screen` / `now off screen`; a kind change prints the new kind; past the cap it counts as `changed` (§A9) |
 | `Title` | `~ title "Untitled" -> "report.txt"` |
 | `Focus` to another control | `~ [e9 textbox Name (focused)]` (a States line, §A8); focus landing on the action's own target prints no line (the receipt shows it) |
 | `Truncated` | the §D4 `not read:` line when the engine starts cutting; nothing when it stops |
