@@ -6,6 +6,11 @@ use std::time::Instant;
 
 use crate::system::window::window_presence::WindowPresence;
 
+#[path = "cg_window_capture.rs"]
+pub(super) mod capture;
+#[path = "cg_window_worker.rs"]
+pub(super) mod worker;
+
 pub(in crate::system) type WindowDictionary = CFDictionary<CFString, CFType>;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,6 +56,7 @@ pub(crate) enum WindowRecordScope<'a> {
     Pid(i32),
     Pids(&'a rustc_hash::FxHashSet<i32>),
     Window(i64),
+    All,
 }
 
 impl WindowRecordScope<'_> {
@@ -59,6 +65,7 @@ impl WindowRecordScope<'_> {
             Self::Pid(expected) => pid == expected,
             Self::Pids(expected) => expected.contains(&pid),
             Self::Window(expected) => window_number == expected,
+            Self::All => true,
         }
     }
 }
@@ -75,7 +82,7 @@ pub(crate) fn window_records_until(
             &pids.iter().copied().collect::<Vec<_>>(),
             deadline,
         ),
-        WindowRecordScope::Window(_) => {}
+        WindowRecordScope::Window(_) | WindowRecordScope::All => {}
     }
     let mut records = stabilize_records_until(deadline, || capture_once(deadline, scope))?;
     super::window_presence::retain_published_floating(&mut records, |pid| {
@@ -89,8 +96,7 @@ fn capture_once(
     scope: WindowRecordScope<'_>,
 ) -> Result<Vec<WindowRecord>, AdapterError> {
     ensure_before_deadline(deadline)?;
-    let mut records =
-        records_from_dictionaries(window_dictionaries_with_deadline(Some(deadline))?, scope)?;
+    let mut records = capture::capture_records(deadline, scope)?;
     capture_process_instances(&mut records, deadline)?;
     ensure_before_deadline(deadline)?;
     Ok(records)

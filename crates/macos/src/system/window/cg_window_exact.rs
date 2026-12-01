@@ -2,19 +2,28 @@ use agent_desktop_core::AdapterError;
 use core_foundation::array::CFArray;
 use std::time::Instant;
 
-use super::cg_window::{WindowDictionary, WindowRecord, WindowRecordScope};
+use super::cg_window::{self, WindowDictionary, WindowRecord, WindowRecordScope};
 
 pub(crate) fn exact_window_record_until(
     window_number: i64,
     deadline: Instant,
 ) -> Result<Option<WindowRecord>, AdapterError> {
     exact_window_record_until_with(window_number, deadline, || {
-        let dictionaries = exact_window_dictionaries(window_number, deadline)?;
-        let mut records = super::cg_window::records_from_dictionaries(
-            dictionaries,
-            WindowRecordScope::Window(window_number),
+        let mut records = cg_window::worker::worker()?.capture(
+            deadline,
+            move || {
+                let dictionaries = exact_window_dictionaries(window_number, deadline)?;
+                let records = cg_window::records_from_dictionaries(
+                    dictionaries,
+                    WindowRecordScope::Window(window_number),
+                )?;
+                let cached = (records.len() <= 1)
+                    .then(|| cg_window::capture::cache_records(records.clone()));
+                Ok((records, cached))
+            },
+            Some(window_number),
         )?;
-        super::cg_window::capture_process_instances(&mut records, deadline)?;
+        cg_window::capture_process_instances(&mut records, deadline)?;
         Ok(records)
     })
 }
