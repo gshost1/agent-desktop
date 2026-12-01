@@ -8,7 +8,8 @@ use super::{MAX_NOTE_CHARS, MAX_NOTES};
 use crate::contract::app_id::AppId;
 use crate::contract::node_id::NodeId;
 
-/// Session state for one process: tests, replays, and the in-process path before a persistent store exists.
+/// Session state for one process: tests, replays, and the in-process path before a persistent store exists. Changes
+/// apply at once and `commit` only reports an exhausted counter; there is no rollback.
 #[derive(Debug, Default)]
 pub struct MemorySessionState {
     last_number: u64,
@@ -17,6 +18,7 @@ pub struct MemorySessionState {
     cursors: BTreeMap<i32, u64>,
     current_app: Option<AppId>,
     notes: VecDeque<String>,
+    exhausted: bool,
 }
 
 impl MemorySessionState {
@@ -30,8 +32,12 @@ impl SessionState for MemorySessionState {
         if let Some(number) = self.existing(owner) {
             return number;
         }
-        self.last_number += 1;
-        let number = RefNumber(self.last_number);
+        let Some(next) = self.last_number.checked_add(1) else {
+            self.exhausted = true;
+            return RefNumber(0);
+        };
+        self.last_number = next;
+        let number = RefNumber(next);
         self.numbers.insert((owner.app.pid, owner.id), number);
         self.owners.insert(number, owner.clone());
         number
@@ -71,7 +77,7 @@ impl SessionState for MemorySessionState {
                 max: MAX_NOTE_CHARS,
             });
         }
-        if self.notes.len() == MAX_NOTES {
+        while self.notes.len() >= MAX_NOTES {
             self.notes.pop_front();
         }
         self.notes.push_back(text.to_string());
@@ -83,6 +89,11 @@ impl SessionState for MemorySessionState {
     }
 
     fn commit(&mut self) -> Result<(), SessionError> {
+        if self.exhausted {
+            return Err(SessionError::Storage {
+                message: "ref counter exhausted".into(),
+            });
+        }
         Ok(())
     }
 }
