@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v12 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v13 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -121,11 +121,12 @@ Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item }
   elision flip appears as `Added` plus `Moved`. `Value` and `Text` records for one node coalesce before the cap.
 - Freshness: the engine re-reads the target window after every action and before every look; a `model` call
   never answers from a model older than that.
-- Net change over the range: at most one `Text`, `Value`, `States` or `Replaced` record per id, and an element
-  added then removed inside the range leaves no record. Order is fixed so recordings replay byte for byte:
+- Net change over the range: per id at most one each of `Moved`, `Text`, `Value` and `States`, and a `Replaced`
+  excludes the other three for that id; an element added then removed inside the range leaves no record.
+  `apply` and `check_order` enforce this (as tabref's contract v3, #141). Order is fixed so recordings replay byte for byte:
   window-level records first (`WindowOpened`, `WindowClosed`, `WindowMeta`, `Title`, `MenuOpened`,
-  `MenuClosed`, `Truncated`); then element records in dependency order (a `Moved` out of a block before that
-  block's `Removed`; a parent's `Added` before anything placed in it), independent records in document order
+  `MenuClosed`, `Truncated`); then element records in dependency order (any `Moved` out of a removed block's old
+  subtree before that block's `Removed`; a parent's `Added` before anything placed in it), independent records in document order
   (`Removed` by the old model, everything else by the new) and, for one element, in variant order; `Focus` last.
   Applying a `Removed` checks its `item` against the model at the moment of removal (as tabref's contract v3).
 - `churn`: ids that changed in at least 2 of the last 8 versions, so the surface prints the action's own changes
@@ -145,7 +146,7 @@ Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item }
 
 ```
 act(app, Target, Action, Deadline) -> ActionOutcome
-Target  = Id(NodeId) | Locate(Locator)
+Target  = Id(NodeId) | Locate(Locator) | Block(label)   (a list or region with no ref, by its label)
 Locator = { name, role, text, within: Option<NodeId>, nth: Option<u32>, after: Option<NodeId> } | MenuPath(Vec<String>)
 Action  = Click { count: u8, button } | Fill { text } | Type { text } | Select { option }
         | SetChecked(bool) | Expand(bool) | Press { key, in_target: bool } | Focus | Hover
