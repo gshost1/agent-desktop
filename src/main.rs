@@ -62,7 +62,7 @@ fn emit_reply(command: &str, json: bool, reply: &mut Reply, caller_deadline: boo
         let envelope = reply.envelope(command);
         println!("{envelope:#}");
         if let Some(error) = reply.error() {
-            error_line(error);
+            print!("{}", error.text());
         }
     }
     reply
@@ -74,14 +74,7 @@ fn emit_error(command: &str, json: bool, error: &VerbError) -> ExitCode {
     if json {
         println!("{}", Reply::error_envelope(command, error));
     } else {
-        error_line(error);
+        print!("{}", error.text());
     }
     error.exit_code().into()
-}
-
-fn error_line(error: &VerbError) {
-    eprintln!("error {}: {}", error.code, error.message);
-    if let Some(hint) = &error.hint {
-        eprintln!("hint: {hint}");
-    }
 }

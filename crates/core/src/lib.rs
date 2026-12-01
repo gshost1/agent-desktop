@@ -166,6 +166,7 @@ pub use response::reply::step_reply::StepReply;
 pub use response::reply::verb_error::VerbError;
 pub use response::reply::verb_reply::Reply;
 pub use response::reply::view_reply::ViewReply;
+pub use response::reply::wait_reply::WaitReply;
 pub use response::retry_disposition::RetryDisposition;
 pub use session::interaction_lease::INTERACTION_LEASE_HANDLE_ENV;
 pub use session::interaction_lease::InteractionLease;

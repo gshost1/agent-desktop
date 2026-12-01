@@ -115,6 +115,7 @@ fn snapshot_refs_are_session_wide_and_move_the_action_cursor() {
             None,
         ),
         observed(&other, None, vec![control(12, "Do", RoleWord::Button)]),
+        observed(&other, None, vec![control(12, "Do", RoleWord::Button)]),
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&first);

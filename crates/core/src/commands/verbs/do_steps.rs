@@ -4,7 +4,8 @@ use super::{context::VerbContext, step::Step};
 
 pub fn execute(ctx: &mut VerbContext<'_>, steps: Vec<Step>) -> Result<Reply, VerbError> {
     let mut replies = Vec::with_capacity(steps.len());
-    for Step { line, app, verb } in steps {
+    let total = steps.len();
+    for (index, Step { line, app, verb }) in steps.into_iter().enumerate() {
         let command = verb.name();
         let mut step_ctx = VerbContext {
             engine: ctx.engine,
@@ -18,6 +19,7 @@ pub fn execute(ctx: &mut VerbContext<'_>, steps: Vec<Step>) -> Result<Reply, Ver
             line,
             command,
             result,
+            steps_after: total.saturating_sub(index + 1),
         });
         if failed {
             break;

@@ -340,9 +340,12 @@ fn do_keeps_five_notes_and_stops_on_a_failed_step() {
         .unwrap();
     let envelope = reply.envelope("do");
     assert_eq!(envelope["error"]["code"], "note_too_long");
-    let steps = envelope["error"]["details"]["steps"].as_array().unwrap();
-    assert_eq!(steps.len(), 7);
-    assert_eq!(steps[5]["data"]["receipt"], "ok note (5 of 5)");
+    assert_eq!(envelope["error"]["details"]["failed_step"], 7);
+    let steps = envelope["error"]["details"]["steps_done"]
+        .as_array()
+        .unwrap();
+    assert_eq!(steps.len(), 6);
+    assert_eq!(steps[5]["receipt"], "ok note (5 of 5); dropped \"1\"");
     assert_eq!(state.notes(), ["2", "3", "4", "5", "6"]);
     Verb::Note(None)
         .execute(&mut context(&engine, &mut state, &deadline))

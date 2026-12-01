@@ -6,3 +6,4 @@ pub(crate) mod step_reply;
 pub(crate) mod verb_error;
 pub(crate) mod verb_reply;
 pub(crate) mod view_reply;
+pub(crate) mod wait_reply;

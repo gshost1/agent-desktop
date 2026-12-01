@@ -150,6 +150,20 @@ fn menu_paths_stay_live_and_engine_codes_use_the_wire_name() {
                 },
             },
         },
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(
+                &app,
+                vec![
+                    control(44, "One", RoleWord::Button),
+                    control(45, "Two", RoleWord::Button),
+                ],
+            )
+            .model,
+        ),
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
@@ -158,7 +172,10 @@ fn menu_paths_stay_live_and_engine_codes_use_the_wire_name() {
     click(spec.clone()).execute(&mut ctx).unwrap();
     let error = click(spec).execute(&mut ctx).unwrap_err();
     assert_eq!(json!(error.code), json!(code));
-    assert_eq!(error.message, "not unique; candidates: e1, e2");
+    assert_eq!(
+        error.message,
+        "not unique: [e1 button One], [e2 button Two]"
+    );
     assert_eq!(engine.remaining(), 0);
 }
 

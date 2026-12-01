@@ -15,6 +15,27 @@ pub(crate) fn execute(
     spec: &TargetSpec,
     action: EngineAction,
 ) -> Result<Reply, VerbError> {
+    if matches!(spec, TargetSpec::Menu(_)) && !matches!(action, EngineAction::Click { .. }) {
+        let verb = match action {
+            EngineAction::Fill { .. } => "fill",
+            EngineAction::Type { .. } => "type",
+            EngineAction::Select { .. } => "select",
+            EngineAction::SetChecked { checked: true }
+            | EngineAction::Expand { expanded: true } => "check",
+            EngineAction::SetChecked { .. } | EngineAction::Expand { .. } => "uncheck",
+            EngineAction::Press { .. } => "press",
+            EngineAction::Scroll { .. } => "scroll",
+            EngineAction::Focus => "focus",
+            EngineAction::Hover => "hover",
+            EngineAction::Drag { .. } => "drag",
+            EngineAction::SelectText { .. } => "select text",
+            EngineAction::Click { .. } => "click",
+        };
+        return Err(VerbError::new(
+            "target_kind",
+            format!("{verb} takes a control, not a menu path"),
+        ));
+    }
     validate_ref(ctx, Some(spec))?;
     let app = ctx.current_app()?;
     let target = resolve(ctx, &app, spec)?;

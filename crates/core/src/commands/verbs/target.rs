@@ -1,22 +1,48 @@
-use crate::{Anchor, AppId, EngineLocator, RefNumber, Target, VerbError};
+use crate::{
+    Anchor, AppId, EngineLocator, RefNumber, Target, VerbError,
+    view::render::{error::observation_effects, header},
+};
 
 use super::{context::VerbContext, qualifier::Qualifier, target_spec::TargetSpec};
 
 pub(crate) fn validate_ref(
-    ctx: &VerbContext<'_>,
+    ctx: &mut VerbContext<'_>,
     spec: Option<&TargetSpec>,
 ) -> Result<(), VerbError> {
     if let Some(TargetSpec::Ref(text)) = spec {
         let number = ref_number(text)?;
         if ctx.session.owner(number).is_none() {
-            return Err(stale(number));
+            return Err(stale(ctx, number));
         }
     }
     Ok(())
 }
 
-fn stale(number: RefNumber) -> VerbError {
-    VerbError::new("stale_ref", format!("this session did not give {number}"))
+fn stale(ctx: &mut VerbContext<'_>, number: RefNumber) -> VerbError {
+    let mut message = format!("{number} is gone");
+    if let Some(identity) = ctx.session.ref_identity(number) {
+        message.push_str(&format!(" (was {identity})"));
+    }
+    let mut error = VerbError::new("stale_ref", message);
+    picture(ctx, &mut error);
+    error
+}
+
+fn picture(ctx: &mut VerbContext<'_>, error: &mut VerbError) {
+    error.set_notes(header::render_notes(&ctx.session.notes()));
+    let Some(app) = ctx.session.current_app() else {
+        return;
+    };
+    let cursor = ctx.session.cursor(&app);
+    let Ok(observation) = ctx.engine.observe(&app, None, cursor, ctx.deadline) else {
+        return;
+    };
+    error.set_tail(Some(observation_effects(
+        ctx.session,
+        &app,
+        &observation,
+        cursor,
+    )));
 }
 
 fn ref_number(text: &str) -> Result<RefNumber, VerbError> {
@@ -33,7 +59,7 @@ fn ref_number(text: &str) -> Result<RefNumber, VerbError> {
     }
     Err(VerbError::new(
         "ref_malformed",
-        format!("invalid ref {text:?}"),
+        format!("{text:?} is not a ref; refs look like e12"),
     ))
 }
 
@@ -45,7 +71,10 @@ pub(crate) fn resolve(
     match spec {
         TargetSpec::Ref(text) => {
             let number = ref_number(text)?;
-            let owner = ctx.session.owner(number).ok_or_else(|| stale(number))?;
+            let owner = ctx
+                .session
+                .owner(number)
+                .ok_or_else(|| stale(ctx, number))?;
             if owner.app.pid != app.pid {
                 let mut error = VerbError::new(
                     "ref_other_app",
@@ -55,6 +84,7 @@ pub(crate) fn resolve(
                     ),
                 );
                 error.hint = Some(format!("deskref open {:?}", owner.app.name));
+                picture(ctx, &mut error);
                 return Err(error);
             }
             Ok(Target::Id { id: owner.id })

@@ -142,9 +142,10 @@ fn reports_exit_codes_for_engine_and_usage_errors() {
         .unwrap();
     assert_eq!(resident.status.code(), Some(2));
     assert_eq!(
-        String::from_utf8(resident.stderr).unwrap(),
-        "error usage: engine \"resident\" is not built yet\n"
+        String::from_utf8(resident.stdout).unwrap(),
+        "error usage: engine \"resident\" is not built yet\nhint: deskref --help\n"
     );
+    assert!(resident.stderr.is_empty());
 
     if !cfg!(target_os = "macos") {
         let legacy = deskref()
@@ -298,14 +299,14 @@ fn do_shares_the_ref_book_and_reports_the_first_failed_step() {
     assert_eq!(output.status.code(), Some(1));
     let value = reply(&output);
     assert_eq!(value["error"]["code"], "stale_ref");
-    let steps = value["error"]["details"]["steps"].as_array().unwrap();
-    assert_eq!(steps.len(), 3);
+    assert_eq!(value["error"]["details"]["failed_step"], 3);
+    let steps = value["error"]["details"]["steps_done"].as_array().unwrap();
+    assert_eq!(steps.len(), 2);
     assert_eq!(
-        steps[0]["data"]["view"]["windows"][0]["body"]["items"][0]["ref"],
+        steps[0]["view"]["windows"][0]["body"]["items"][0]["ref"],
         "e1"
     );
-    assert_eq!(steps[1]["data"]["notes"], json!(["remember this"]));
-    assert_eq!(steps[2]["error"]["code"], "stale_ref");
+    assert_eq!(steps[1]["notes"], json!(["remember this"]));
 }
 
 #[test]

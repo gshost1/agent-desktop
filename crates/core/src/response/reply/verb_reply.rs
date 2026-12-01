@@ -3,13 +3,13 @@ use std::borrow::Cow;
 use serde_json::{Value, json};
 
 use crate::{
-    RefNumber, SearchHit, WaitOutcome,
+    RefNumber, SearchHit,
     view::render::{apps, read},
 };
 
 use super::{
     action_reply::ActionReply, app_windows::AppWindows, note_reply::NoteReply,
-    step_reply::StepReply, verb_error::VerbError, view_reply::ViewReply,
+    step_reply::StepReply, verb_error::VerbError, view_reply::ViewReply, wait_reply::WaitReply,
 };
 
 #[derive(Debug)]
@@ -19,7 +19,7 @@ pub enum Reply {
     Find(Vec<SearchHit>, String, Vec<Option<RefNumber>>),
     Read(String),
     Apps(Vec<AppWindows>),
-    Wait(WaitOutcome),
+    Wait(Box<WaitReply>),
     Note(NoteReply),
     Steps(Vec<StepReply>),
 }
@@ -43,8 +43,17 @@ impl Reply {
         if let Some(error) = self.error() {
             let mut envelope = Self::error_envelope(command, error);
             if let Self::Steps(steps) = self {
-                envelope["error"]["details"] =
-                    json!({"cause": error.details, "steps": step_values(steps)});
+                let mut details = serde_json::Map::new();
+                if let Some(cause) = &error.details {
+                    details.insert("cause".into(), cause.clone());
+                }
+                details.insert("failed_step".into(), json!(steps.len()));
+                let done: Vec<_> = steps
+                    .iter()
+                    .filter_map(|step| step.result.as_ref().ok().map(Reply::data))
+                    .collect();
+                details.insert("steps_done".into(), json!(done));
+                envelope["error"]["details"] = Value::Object(details);
             }
             return envelope;
         }
@@ -84,7 +93,13 @@ impl Reply {
             Self::Read(text) => Some(Cow::Owned(read::render(text))),
             Self::Apps(entries) => Some(Cow::Owned(apps::render(entries))),
             Self::Action(action) => Some(Cow::Owned(action.text())),
-            _ => None,
+            Self::Wait(wait) => Some(Cow::Owned(wait.text())),
+            Self::Note(note) => Some(Cow::Owned(format!(
+                "{}
+",
+                note.receipt
+            ))),
+            Self::Steps(steps) => Some(Cow::Owned(steps_text(steps))),
         }
     }
 
@@ -150,11 +165,40 @@ impl Reply {
             }
             Self::Read(text) => json!({"text": text}),
             Self::Apps(apps) => json!({"apps": apps}),
-            Self::Wait(outcome) => json!({"outcome": outcome}),
+            Self::Wait(wait) => json!({"outcome": wait.outcome}),
             Self::Note(note) => json!(note),
             Self::Steps(steps) => json!({"steps": step_values(steps)}),
         }
     }
+}
+
+fn steps_text(steps: &[StepReply]) -> String {
+    let mut out = String::new();
+    for step in steps {
+        match &step.result {
+            Ok(reply) => {
+                if let Some(text) = reply.text() {
+                    out.push_str(&text);
+                }
+            }
+            Err(error) => {
+                out.push_str(&error.text());
+                if step.steps_after != 0 {
+                    let noun = if step.steps_after == 1 {
+                        "step"
+                    } else {
+                        "steps"
+                    };
+                    out.push_str(&format!(
+                        "{} {} after it did not run
+",
+                        step.steps_after, noun
+                    ));
+                }
+            }
+        }
+    }
+    out
 }
 
 fn step_values(steps: &[StepReply]) -> Vec<Value> {

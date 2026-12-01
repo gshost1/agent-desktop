@@ -91,7 +91,7 @@ fn locate_one(
                 "locate_ambiguous",
                 format!("{} controls match {name:?}", many.len()),
             );
-            error.add_candidates(ctx.session, app, many.to_vec());
+            error.add_candidates(ctx.session, app, many.to_vec(), None);
             Err(error)
         }
     }

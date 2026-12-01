@@ -1,4 +1,7 @@
-use crate::{AppId, Deadline, Engine, EngineError, RefusalCode, SessionState, VerbError};
+use crate::{
+    AppId, Deadline, Engine, EngineError, RefusalCode, SessionState, VerbError,
+    view::render::{error::observation_effects, header},
+};
 
 pub struct VerbContext<'a> {
     pub engine: &'a dyn Engine,
@@ -47,6 +50,30 @@ impl VerbContext<'_> {
         result: Result<T, EngineError>,
         app: Option<&AppId>,
     ) -> Result<T, VerbError> {
-        result.map_err(|error| VerbError::engine(error, self.session, app))
+        result.map_err(|error| {
+            let picture = (error.code == RefusalCode::StaleRef
+                || (error.code == RefusalCode::LocateNotFound && error.candidates.is_empty()))
+            .then(|| {
+                let cursor = self.session.cursor(app?);
+                let observation = self
+                    .engine
+                    .observe(app?, None, cursor, self.deadline)
+                    .ok()?;
+                Some(observation_effects(
+                    self.session,
+                    app?,
+                    &observation,
+                    cursor,
+                ))
+            })
+            .flatten();
+            let model = (!error.candidates.is_empty())
+                .then(|| app.and_then(|app| self.engine.model(app, None, self.deadline).ok()))
+                .flatten();
+            let mut error = VerbError::engine_with_model(error, self.session, app, model.as_ref());
+            error.set_notes(header::render_notes(&self.session.notes()));
+            error.set_tail(picture);
+            error
+        })
     }
 }

@@ -16,15 +16,15 @@ const STATES: &[&str] = &[
     "invalid",
 ];
 
-pub(super) fn control(control: &Control, number: Option<RefNumber>) -> String {
+pub(crate) fn control(control: &Control, number: Option<RefNumber>) -> String {
     render(control, number, true)
 }
 
-pub(super) fn delta(control: &Control, number: Option<RefNumber>) -> String {
+pub(crate) fn delta(control: &Control, number: Option<RefNumber>) -> String {
     render(control, number, false)
 }
 
-pub(super) fn identity(control: &Control, number: Option<RefNumber>) -> String {
+pub(crate) fn identity(control: &Control, number: Option<RefNumber>) -> String {
     format!("{}]", head(control, number))
 }
 
