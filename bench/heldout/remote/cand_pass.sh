@@ -22,7 +22,7 @@ H=${BENCH_HELDOUT:-$HOME/.t3/worktrees/agent-desktop/perf-speed-cost/bench/heldo
 B=$(dirname "$H")
 P=$HELDOUT_PY
 LABEL=$1; TASKS=${2:-all}; N=${3:-5}; MODEL=${4:-claude-sonnet-5-5}; CONTROL=${5:-}; [ "$CONTROL" = none ] && CONTROL=""; TASKSET=${6:-}; CAP_USD=${CAP_USD:-15}
-HOST=${HELDOUT_HOST:-friend-m1pro}
+HOST=${HELDOUT_HOST:-remote}
 OWNER="perf/speed-cost heldout"
 CHROME_ARGS=(--chrome-arg=--use-mock-keychain --chrome-arg=--password-store=basic)
 ALL_NATIVE=(hn1 hn2 hn3 hn4 hn5 hn6 hn7 hn8)

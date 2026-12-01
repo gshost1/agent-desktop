@@ -27,7 +27,7 @@ H=${BENCH_HELDOUT:-$HOME/.t3/worktrees/agent-desktop/perf-speed-cost/bench/heldo
 B=$(dirname "$H")
 P=$HELDOUT_PY
 NAME=$1; ARMS_CSV=$2; TASKS=$3; N=$4; MODEL=$5; TASKSET=$6; export HO_RULES=${7:-v2}; CAP_USD=${CAP_USD:-15}
-HOST=${HELDOUT_HOST:-friend-m1pro}
+HOST=${HELDOUT_HOST:-remote}
 OWNER="perf/speed-cost heldout"
 CANDS=$HOME/.agent-desktop-bench-target/heldout-tools/candidates
 log() { echo "[$(date +%H:%M:%S)] $*"; }

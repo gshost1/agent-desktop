@@ -20,8 +20,8 @@
 # BENCH_USER_FILE.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-BENCH_HOST=${BENCH_HOST:-100.111.59.3}
-BENCH_USER_FILE=${BENCH_USER_FILE:-$HOME/.t3/userdata/secrets/files/cf0799bbd72ebce8960876e9f8890bbf}
+BENCH_HOST=${BENCH_HOST:?set BENCH_HOST to the bench Mac (host or address); it is not stored in the repository}
+BENCH_USER_FILE=${BENCH_USER_FILE:?set BENCH_USER_FILE to the file holding the bench account name}
 SSHDIR=$HOME/.agent-desktop-bench-target/remote/ssh
 RESULTS=$HOME/.agent-desktop-bench-target/remote/results
 MODEL=${MODEL:-claude-sonnet-5-5}

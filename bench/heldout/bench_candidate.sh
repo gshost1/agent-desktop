@@ -24,8 +24,8 @@
 # Env: MODEL (claude-sonnet-5-5), CAP_USD (enforced by the remote pass too), NATIVE_USD (estimate per native run, 0.10), NOTE (one line for VERSION), CONTROL, TASKSET, BENCH_HOST, BENCH_USER_FILE.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-BENCH_HOST=${BENCH_HOST:-100.111.59.3}
-BENCH_USER_FILE=${BENCH_USER_FILE:-$HOME/.t3/userdata/secrets/files/2e9f373fbe3227c5e3303f683361bc8d}
+BENCH_HOST=${BENCH_HOST:?set BENCH_HOST to the bench Mac (host or address); it is not stored in the repository}
+BENCH_USER_FILE=${BENCH_USER_FILE:?set BENCH_USER_FILE to the file holding the bench account name}
 SSHDIR=$HOME/.agent-desktop-bench-target/remote/ssh
 RESULTS=$HOME/.agent-desktop-bench-target/remote/results
 MODEL=${MODEL:-claude-sonnet-5-5}
