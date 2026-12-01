@@ -5,6 +5,14 @@ use crate::AppWindows;
 use super::literal;
 
 pub(crate) fn render(apps: &[AppWindows]) -> String {
+    if let [app] = apps
+        && app.window_pending
+    {
+        return format!(
+            "{}: window pending; next: deskref snap\n",
+            literal::label(&app.app.name)
+        );
+    }
     let mut out = String::from("apps (frontmost first):\n");
     for app in apps {
         let _ = write!(out, "  {}: ", literal::label(&app.app.name));

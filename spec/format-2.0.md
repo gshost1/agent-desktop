@@ -1,6 +1,6 @@
 # deskref output format 2.0: desktop appendix
 
-Status: 2.0 draft 5 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
+Status: 2.0 draft 6 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
 orchestrator.
 
 deskref prints the shared core of tabref's format spec, Part A of `spec/format-0.3.md` in gshost1/tabref, and this
@@ -8,7 +8,7 @@ appendix. The appendix plays the role tabref's Part B plays for the web: it fill
 what the desktop adds and lists the desktop's own codes. Where this file and Part A disagree, Part A wins and this
 file is the defect.
 
-Core pin: `gshost1/tabref spec/format-0.3.md @ 7c4ada8d` (feat/mirror-0.3, PR #171 merged, DRAFT 13). Later core
+Core pin: `gshost1/tabref spec/format-0.3.md @ 6bf70273` (feat/mirror-0.3, PR #197 merged, DRAFT 19). Later core
 changes arrive as separate tabref PRs and are re-pinned here. References below as §A<n> are to that file; `[C§n]`
 points to `spec/engine-contract-2.0.md`.
 
@@ -35,7 +35,11 @@ Sessions (for §A2): a deskref session is one session id under one state root (�
 `DESKREF_SESSION`, else `default`. The core's "caller" is the session: cursors, the current app and notes are kept
 per session. A session starts with the first command that uses its id and lasts until its folder
 `<root>/sessions/<id>/` is removed; resident-process restarts and idle exits do not end it. A harness starts each
-task with a fresh id or a fresh `DESKREF_HOME`, so the task's refs start at `e1`.
+task with a fresh id or a fresh `DESKREF_HOME`, so the task's refs start at `e1`. Two agents that drive deskref at the same
+time without their own ids share `default`: they share the current app, so `click "Save"` acts on whichever app the
+other last used, they share ref numbering, notes and the session lock, and each one's deltas (§A2) are computed
+against the other's last look. Each agent passes its own `--session` (or `DESKREF_SESSION`); the usage text says so
+in one line.
 
 Addressable (§A2): every control the engine reports is addressable on the desktop (contract §2), so every control
 prints with a ref.
@@ -79,7 +83,7 @@ the whole command, waiting for the session lock included), `--session ID`.
 
 | Verb | Arguments | Reply (§A1) |
 |---|---|---|
-| `open` | `[APP] [--window N]` | no APP: the app list (§D6). APP: starts or brings it forward, then its view (as `snap`) |
+| `open` | `[APP] [--window N]` | no APP: the app list (§D6). APP: starts or brings it forward, then its view (as `snap`), or `window pending` (§D6) |
 | `snap` | `[--window N] [--from N] [--to N] [--rows A-B] [--root T] [--all]` | view; `--from`/`--to` print only those body lines, `--rows` picks list or table rows (§A4), `--root T` prints control T and the items of its `held` block (contract v18), or control T alone when it holds nothing |
 | `click` | `T [--double] [--right]` | action |
 | `fill` | `T TEXT` | action; replaces the value |
@@ -103,8 +107,9 @@ Not in 2.0: tabref's `upload`, `js`, `connect`, `tabs`, `tab`; agent-desktop 1.6
 deskref acts through accessibility actions and never moves the real pointer unless the command allows it. `hover`,
 `drag`, and `click --double` / `click --right` on an element that offers no accessibility action for them need the
 pointer: by default they fail before anything is sent, with
-`error policy_denied: hover moves the real pointer` + `hint: add --pointer to let this command move it`.
-The global flag `--pointer` (or `DESKREF_POINTER=1`) allows it for that command only; the pointer is not put back
+`error policy_denied: hover moves the real pointer` + `hint: add --pointer to let this command move it`; the JSON
+error carries `"details": {"needs": "pointer"}` (`details.cause.needs` when a `do` step failed), and the hint keys on
+that, never on the message. The global flag `--pointer` (or `DESKREF_POINTER=1`) allows it for that command only; the pointer is not put back
 afterwards.
 
 ### D3.1 Names
@@ -221,6 +226,10 @@ apps (frontmost first):
 
 An app whose windows could not be read prints `Mail: windows not read (app_unresponsive)`.
 
+`open APP` that started the app or brought it forward but ran out of time reading its window prints that app's line,
+`TextEdit: window pending; next: deskref snap` (JSON: the app list with `"window_pending": true`), and makes it the
+current app: the open itself succeeded, so it is not a `timeout`. Any other refusal of that first read is the error.
+
 ## D7. Action replies and errors: desktop rows
 
 Receipts (§A7.1), settle lines (§A7.2), delta lines (§A8), the cap (§A9) and full-view reasons (§A6) are the core's,
@@ -256,7 +265,7 @@ Desktop error codes, added to §A11's table. `usage` (surface) is a command line
 | Code | Line(s) |
 |---|---|
 | `ref_other_app` (surface) | `error ref_other_app: e12 belongs to app "Finder", not "TextEdit"` + `hint: deskref open "Finder"` |
-| `target_kind` (surface, §A11) | `error target_kind: fill takes a control, not a menu path` (`<verb> takes a control, not a menu path / a block`) |
+| `target_kind` (surface, §A11) | `error target_kind: fill takes a control, not a menu path` (`<verb> takes a control, not a menu path / a block`); with what the verb expects, as §A11: `error target_kind: select takes a select, not a button`; `check` and `uncheck` take a checkbox, switch, checkable menu item, `disclosure` or `row`: `error target_kind: check takes a checkbox, switch, menu item, disclosure or row, not a button`; a refusal while resolving `snap --root T` names `snap` (the core's `{see}`). The desktop prints no `; not checked:` suffix (§A7): the engine reports no coverage gaps |
 | `menu_path_not_found` | `error menu_path_not_found: no "Export" in menu "File"; it has: New, Open…, Save, Save As…, Close` |
 | `app_not_found` | `error app_not_found: no app named "Txt Edit"; running: TextEdit, Finder, Safari` |
 | `window_not_found` | `error window_not_found: TextEdit has no window 3; it has 2` + `hint: deskref open "TextEdit"` |
@@ -301,11 +310,11 @@ menu, an alert and an Electron app.
 
 The binary on `feat/deskref-2` does not yet do these; each lands with the view renderer or the resident process:
 text output (the binary prints JSON in both modes until the renderer), `do STEP` as arguments, the §D7 texts of
-`target_kind` and the menu-path refusals, `scroll down|up eN` and
+`target_kind` and the menu-path refusals, the role check before `select`, `check` and `uncheck` send (today a wrong
+kind ends in the engine's refusal, such as `action_not_supported`, not `target_kind`), `scroll down|up eN` and
 `scroll down|up in "<label>"` (`Target::Block`), `snap --all`, `deskref --stop-resident` and
-`DESKREF_RESIDENT`, the resident process itself, `--pointer` / `DESKREF_POINTER` (§D3.0), the 8-bullet mask (the
-engine still sends `"••••"`; contract and engine follow the core), and a failed `do`'s `--json` details as §A11 pins
-them (`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
+`DESKREF_RESIDENT`, the resident process itself, and a failed `do`'s `--json` details as §A11 pins them
+(`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
 
 ## D12. Settled points
 

@@ -1,6 +1,7 @@
 use super::{LegacyAppState, MAX_STATE_BYTES};
 use crate::engine::legacy::fake_adapter::FakeAdapter;
 use crate::engine::legacy::legacy_home::LegacyHome;
+use crate::engine::legacy::state_root;
 use crate::{
     AppId, AppModel, Deadline, Engine, LegacyEngine, NodeId, RefusalCode, Target, Truncation,
     WaitCondition,
@@ -26,7 +27,7 @@ fn corrupt_and_oversized_state_resets_and_makes_old_ids_stale() {
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::standard().unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
-    let file = LegacyAppState::file(&app).unwrap();
+    let file = state_root::app_file(&engine.state_directory().unwrap(), &app);
     for bytes in [vec![b'{'], vec![b' '; MAX_STATE_BYTES as usize + 1]] {
         let old = engine.model(&app, None, &deadline).unwrap().windows[0].id;
         file.write(&bytes).unwrap();
@@ -57,7 +58,8 @@ fn saving_drops_only_as_many_old_models_as_needed() {
         name: "Fixture".into(),
         bundle_id: None,
     };
-    let file = LegacyAppState::file(&app).unwrap();
+    let directory = state_root::legacy_directory(&state_root::configured().unwrap());
+    let file = state_root::app_file(&directory, &app);
     let mut state = LegacyAppState::load(&file).unwrap();
     state.history.push(model(&app, 1, MAX_STATE_BYTES as usize));
     state.history.push(model(&app, 2, 0));

@@ -1,4 +1,6 @@
-use agent_desktop_core::{AdapterError, ErrorCode, Rect, WindowInfo};
+use agent_desktop_core::{
+    AdapterError, ErrorCode, Rect, WINDOW_INVENTORY_TIMEOUT_KIND, WindowInfo,
+};
 use core_foundation::{base::CFType, dictionary::CFDictionary, string::CFString};
 use std::time::Instant;
 
@@ -87,7 +89,8 @@ fn capture_once(
     scope: WindowRecordScope<'_>,
 ) -> Result<Vec<WindowRecord>, AdapterError> {
     ensure_before_deadline(deadline)?;
-    let mut records = records_from_dictionaries(window_dictionaries()?, scope)?;
+    let mut records =
+        records_from_dictionaries(window_dictionaries_with_deadline(Some(deadline))?, scope)?;
     capture_process_instances(&mut records, deadline)?;
     ensure_before_deadline(deadline)?;
     Ok(records)
@@ -183,10 +186,21 @@ pub(in crate::system) fn records_from_dictionaries(
 }
 
 pub(in crate::system) fn window_dictionaries() -> Result<Vec<WindowDictionary>, AdapterError> {
+    window_dictionaries_with_deadline(None)
+}
+
+fn window_dictionaries_with_deadline(
+    deadline: Option<Instant>,
+) -> Result<Vec<WindowDictionary>, AdapterError> {
     use crate::tree::properties::cf_type::borrowed_cf_dictionary;
     use core_graphics::display::CGDisplay;
     let options = window_list_options();
-    let array = CGDisplay::window_list_info(options, None).ok_or_else(|| {
+    let array = {
+        let _timing =
+            deadline.map(|end| agent_desktop_core::EngineTiming::until("cg_window_list", end));
+        CGDisplay::window_list_info(options, None)
+    }
+    .ok_or_else(|| {
         inventory_error("CGWindowListCopyWindowInfo returned null instead of a window inventory")
     })?;
 
@@ -237,11 +251,15 @@ fn capture_process_instances_with(
 
 pub(in crate::system) fn ensure_before_deadline(deadline: Instant) -> Result<(), AdapterError> {
     if Instant::now() >= deadline {
-        return Err(AdapterError::timeout(
-            "CoreGraphics window inventory timed out",
-        ));
+        return Err(inventory_timeout("CoreGraphics window inventory timed out"));
     }
     Ok(())
+}
+
+fn inventory_timeout(message: &str) -> AdapterError {
+    AdapterError::timeout(message).with_details(serde_json::json!({
+        "kind": WINDOW_INVENTORY_TIMEOUT_KIND,
+    }))
 }
 
 pub(in crate::system) fn inventory_error(message: &str) -> AdapterError {
@@ -264,7 +282,7 @@ fn expired_deadline_error(
     last_failure: Option<&AdapterError>,
 ) -> AdapterError {
     if attempts == 0 {
-        return AdapterError::timeout(
+        return inventory_timeout(
             "CoreGraphics window inventory deadline elapsed before any capture attempt",
         );
     }

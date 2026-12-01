@@ -1,14 +1,14 @@
 use super::fake_action_seams::FakeActionSeams;
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::adapter::{
-    ActionOps, InputOps, ObservationOps, SystemOps, minimal_accessibility_node, observed_tree,
+    ActionOps, InputOps, ObservationOps, minimal_accessibility_node, observed_tree,
 };
 use crate::locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree};
 use crate::{
     AccessibilityNode, ActionRequest, ActionResult, AdapterError, AppInfo, Deadline,
     DeliverySemantics, ElementState, IdentifierEvidence, InteractionLease, LiveElement,
     LiveIdentity, LocatorField, NativeHandle, ProcessId, ProcessIdentity, Rect, RefEntry,
-    SnapshotSurface, SurfaceInfo, WindowFilter, WindowInfo, WindowState,
+    RendererKind, SnapshotSurface, SurfaceInfo, WindowFilter, WindowInfo, WindowState,
 };
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -51,18 +51,40 @@ impl ObservationOps for FakeAdapter {
     fn process_started_ms(
         &self,
         pid: ProcessId,
-        _deadline: Deadline,
+        deadline: Deadline,
     ) -> Result<Option<u64>, AdapterError> {
-        assert_eq!(pid, app().pid);
+        if pid != app().pid {
+            let seams = self.seams.lock().unwrap();
+            return seams.effects.reads.process_started_ms(pid, deadline);
+        }
         Ok(*self.started_ms.lock().unwrap())
+    }
+
+    fn renderer_kind(
+        &self,
+        pid: ProcessId,
+        _deadline: Deadline,
+    ) -> Result<Option<RendererKind>, AdapterError> {
+        assert_eq!(pid, app().pid);
+        self.seams.lock().unwrap().effects.renderer.probe()
     }
 
     fn list_windows(
         &self,
         _filter: &WindowFilter,
-        _deadline: Deadline,
+        deadline: Deadline,
     ) -> Result<Vec<WindowInfo>, AdapterError> {
-        Ok(self.windows.lock().unwrap().clone())
+        if let Some(error) = self
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .next_inventory_error(deadline)
+        {
+            return Err(error);
+        }
+        Ok(self.inventory())
     }
 
     fn list_surfaces(
@@ -74,7 +96,7 @@ impl ObservationOps for FakeAdapter {
             id: "w-2".into(),
             kind: "sheet".into(),
             title: Some("Extra".into()),
-            item_count: None,
+            item_count: Some(7),
             unclassified: Vec::new(),
         }])
     }
@@ -90,20 +112,34 @@ impl ObservationOps for FakeAdapter {
     fn observe_tree(
         &self,
         root: ObservationRoot<'_>,
-        _request: &ObservationRequest,
+        request: &ObservationRequest,
     ) -> Result<ObservedTree, AdapterError> {
+        self.seams
+            .lock()
+            .unwrap()
+            .effects
+            .renderer
+            .observation_flags
+            .push(request.observation_mode.force_renderer_accessibility);
         match root {
             ObservationRoot::Window(window) => {
                 self.reads.lock().unwrap().push(window.id.clone());
-                let (on_read, fail) = {
-                    let seams = self.seams.lock().unwrap();
-                    (seams.effects.on_read, seams.effects.fail_reads)
+                let (on_read, fail, error) = {
+                    let effects = &mut self.seams.lock().unwrap().effects;
+                    (
+                        effects.on_read,
+                        effects.fail_reads,
+                        effects.reads.snapshot_errors.pop_front(),
+                    )
                 };
                 if let Some(on_read) = on_read {
                     on_read(self);
                 }
                 if fail {
                     return Err(AdapterError::internal("window read failed"));
+                }
+                if let Some(error) = error {
+                    return Err(error);
                 }
                 observed_tree(&root, self.trees.lock().unwrap()[&window.id].clone())
             }
@@ -114,9 +150,14 @@ impl ObservationOps for FakeAdapter {
                 assert_eq!(owner.pid, app().pid);
                 {
                     let mut seams = self.seams.lock().unwrap();
-                    seams.effects.menubar_reads += 1;
-                    if let Some(error) = &seams.effects.menubar_error {
-                        return Err(error.clone());
+                    let reads = &mut seams.effects.reads;
+                    reads.menubar_reads += 1;
+                    if let Some(error) = reads
+                        .menubar_errors
+                        .pop_front()
+                        .or_else(|| reads.menubar_error.clone())
+                    {
+                        return Err(error);
                     }
                 }
                 observed_tree(&root, self.trees.lock().unwrap()["menubar"].clone())
@@ -229,6 +270,11 @@ impl ActionOps for FakeAdapter {
                     .identity
                     .name = Some("Done".into());
             }
+            let after = seams.effects.on_action.take();
+            drop(seams);
+            if let Some(after) = after {
+                after(self);
+            }
         }
         Ok(result)
     }
@@ -253,35 +299,6 @@ impl ActionOps for FakeAdapter {
 }
 
 impl InputOps for FakeAdapter {}
-
-impl SystemOps for FakeAdapter {
-    crate::adapter::guarded_interaction_lease!();
-    crate::adapter::exact_window_focus!();
-
-    fn supported_surfaces(&self) -> Vec<SnapshotSurface> {
-        let mut surfaces = vec![SnapshotSurface::Window];
-        if self.trees.lock().unwrap().contains_key("menubar") {
-            surfaces.push(SnapshotSurface::Menubar);
-        }
-        surfaces
-    }
-
-    fn press_key_for_window(
-        &self,
-        window: &WindowInfo,
-        combo: &crate::KeyCombo,
-        _policy: crate::InteractionPolicy,
-        _lease: &InteractionLease,
-    ) -> Result<ActionResult, AdapterError> {
-        self.seams
-            .lock()
-            .unwrap()
-            .effects
-            .keys
-            .push((window.clone(), combo.clone()));
-        Ok(ActionResult::delivered_unverified("key").with_verified_delivery())
-    }
-}
 
 pub(super) fn app() -> AppInfo {
     AppInfo {

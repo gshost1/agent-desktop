@@ -9,6 +9,9 @@ pub struct AppWindows {
     pub windows: Option<Vec<WindowSummary>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<Value>,
+    /// `open` started the app, but its window was not ready before the deadline.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub window_pending: bool,
 }
 
 impl AppWindows {
@@ -18,12 +21,28 @@ impl AppWindows {
                 app,
                 windows: Some(windows),
                 error: None,
+                window_pending: false,
             },
-            Err(error) => Self {
-                app,
-                windows: None,
-                error: Some(json!({"code": error.code, "message": error.message})),
-            },
+            Err(error) => Self::unread(app, error),
+        }
+    }
+
+    /// An app `open` started whose window was not ready before the deadline.
+    pub(crate) fn pending(app: AppId) -> Self {
+        Self {
+            app,
+            windows: None,
+            error: None,
+            window_pending: true,
+        }
+    }
+
+    fn unread(app: AppId, error: EngineError) -> Self {
+        Self {
+            app,
+            windows: None,
+            error: Some(json!({"code": error.code, "message": error.message})),
+            window_pending: false,
         }
     }
 }

@@ -18,7 +18,7 @@ pub(crate) fn click_via_bounds(
     deadline: Deadline,
 ) -> Result<(), AdapterError> {
     if !policy.allow_cursor_move || !policy.allow_focus_steal {
-        return Err(AdapterError::policy_denied_for_policy(
+        return Err(AdapterError::pointer_policy_denied(
             "Physical click fallback is disabled by the current interaction policy",
             policy,
         ));

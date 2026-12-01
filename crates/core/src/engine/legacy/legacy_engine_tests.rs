@@ -1,4 +1,4 @@
-use super::super::{app_state::LegacyAppState, fake_adapter::FakeAdapter, model_walk};
+use super::super::{fake_adapter::FakeAdapter, model_walk};
 use super::*;
 use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::{Engine, EngineAction, NodeId, PointerButton, Target};
@@ -56,7 +56,8 @@ fn reusing_a_pid_creates_separate_state_and_refuses_the_old_app_and_node_ids() {
         count: 1,
         button: PointerButton::Left,
     };
-    let old_file = LegacyAppState::file(&old_app).unwrap();
+    let directory = engine.state_directory().unwrap();
+    let old_file = state_root::app_file(&directory, &old_app);
     let old_bytes = std::fs::read(old_file.path()).unwrap();
 
     *engine.adapter.started_ms.lock().unwrap() = Some(old_app.started_ms + 1);
@@ -82,7 +83,7 @@ fn reusing_a_pid_creates_separate_state_and_refuses_the_old_app_and_node_ids() {
         RefusalCode::StaleRef
     );
     assert!(engine.adapter.actions.lock().unwrap().is_empty());
-    let new_file = LegacyAppState::file(&new_app).unwrap();
+    let new_file = state_root::app_file(&directory, &new_app);
     assert_ne!(new_file.path(), old_file.path());
     assert!(new_file.path().is_file());
     assert_eq!(std::fs::read(old_file.path()).unwrap(), old_bytes);

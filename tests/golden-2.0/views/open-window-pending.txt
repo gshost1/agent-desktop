@@ -1,0 +1,1 @@
+TextEdit: window pending; next: deskref snap

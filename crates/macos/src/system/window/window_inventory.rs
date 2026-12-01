@@ -206,6 +206,7 @@ pub(crate) fn real_windows_for_pid_until(
     pid: i32,
     deadline: Instant,
 ) -> Result<Vec<WindowInfo>, AdapterError> {
+    let _timing = agent_desktop_core::EngineTiming::until("inventory", deadline);
     let records =
         cg_window::window_records_until(deadline, cg_window::WindowRecordScope::Pid(pid))?;
     let mut windows = windows_from_records_with_focus(

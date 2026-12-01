@@ -3,6 +3,7 @@ use crate::{AppModel, EngineError, NodeId, WindowSummary};
 
 pub(super) enum WindowRead<'a> {
     One(Option<NodeId>),
+    Observation(Option<NodeId>),
     OnScreen,
     AfterAction {
         target: Option<NodeId>,
@@ -16,9 +17,11 @@ impl WindowRead<'_> {
         summaries: &[WindowSummary],
     ) -> Result<Vec<&WindowSummary>, EngineError> {
         match self {
-            Self::One(window) => Ok(window_inventory::select(summaries, window)?
-                .into_iter()
-                .collect()),
+            Self::One(window) | Self::Observation(window) => {
+                Ok(window_inventory::select(summaries, window)?
+                    .into_iter()
+                    .collect())
+            }
             Self::OnScreen => Ok(summaries
                 .iter()
                 .filter(|summary| summary.on_screen)

@@ -8,7 +8,10 @@ use crate::engine::model::{
 use crate::engine::settle::settle_machine::{HARD_CAP, SettleMachine};
 use crate::storage::state_file::StateFile;
 use crate::wait::deadline::{now, sleep};
-use crate::{AppModel, Change, ChangeSet, ChangesSince, Deadline, NodeId, PlatformAdapter, Settle};
+use crate::{
+    AppModel, Change, ChangeSet, ChangesSince, Deadline, EngineTiming, NodeId, PlatformAdapter,
+    Settle,
+};
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -32,6 +35,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     ) -> (Settle, ChangeSet, Option<AppModel>) {
         let started = now();
         let deadline = request.deadline.capped(HARD_CAP);
+        let _timing = EngineTiming::start("settle", deadline);
         let mut machine = SettleMachine::new(
             self.quiet,
             deadline.expires_at().saturating_duration_since(started),
@@ -78,7 +82,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             && state.save(file).is_ok()
         {
             let mut changes = changes(state, request.before, &model);
-            changes.overflow |= failed;
+            changes.overflow |= failed || state.observation_busy;
             return (settle, changes, Some(model));
         }
         let version = request.before.version;

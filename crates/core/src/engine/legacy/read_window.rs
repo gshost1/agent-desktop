@@ -1,6 +1,12 @@
 use super::{
-    app_state::LegacyAppState, live_app::LiveApp, locate, locator_description, model_walk,
-    read_menubar, ref_binding::RefBinding, window_ids::WindowIds, window_inventory,
+    app_state::LegacyAppState,
+    inventory_model::{self, empty_window},
+    live_app::LiveApp,
+    locate, locator_description, model_walk, read_menubar,
+    read_snapshots::{self, WindowSnapshots},
+    ref_binding::RefBinding,
+    window_ids::WindowIds,
+    window_inventory::{self, WindowInventory},
     window_read::WindowRead,
 };
 use crate::engine::{
@@ -13,11 +19,10 @@ use crate::engine::{
         window_source::WindowSource,
     },
 };
-use crate::snapshot::{SnapshotResult, build_for_owners};
+use crate::snapshot::SnapshotResult;
 use crate::{
-    AccessibilityNode, AdapterError, AppId, AppModel, Block, BlockKind, Deadline, EngineError,
-    EngineLocator, NodeId, PlatformAdapter, RefusalCode, SnapshotOwner, TreeOptions, Truncation,
-    WindowModel, WindowSummary,
+    AccessibilityNode, AdapterError, Anchor, AppId, AppModel, Deadline, EngineError, EngineLocator,
+    NodeId, PlatformAdapter, RefusalCode, Truncation,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -31,6 +36,15 @@ pub(super) fn refresh_locator(
     deadline: Deadline,
 ) -> Result<AppModel, EngineError> {
     locate::ensure_supported(locator)?;
+    if state.observation_busy {
+        if let EngineLocator::Match { within, after, .. } = locator
+            && let Some(Anchor::Id { id }) = within.as_ref().or(after.as_ref())
+            && let Some(window) = state.window_for_node(*id)
+        {
+            return refresh_or_default(adapter, app, state, Some(window), deadline);
+        }
+        return refresh_on_screen(adapter, app, state, deadline);
+    }
     let window = state
         .history
         .latest()
@@ -90,60 +104,62 @@ pub(super) fn read(
     deadline: Deadline,
 ) -> Result<(AppModel, Option<NodeId>), EngineError> {
     let infos = window_inventory::list(adapter, &app.info, deadline)?;
-    let (summaries, bindings) =
-        window_inventory::bind(adapter, &mut state.table, &app.info, &infos, deadline)?;
+    let inventory = window_inventory::bind(adapter, &mut state.table, &app.info, infos, deadline)?;
     let refresh_menubar = !matches!(selection, WindowRead::AfterAction { .. });
-    let selected = selection.select(&summaries)?;
-    let options = TreeOptions {
-        include_bounds: true,
-        max_depth: crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH,
-        ..TreeOptions::default()
-    };
-    let mut snapshots = Vec::with_capacity(selected.len());
-    let mut window_keys = Vec::with_capacity(selected.len());
-    for summary in selected {
-        deadline.ensure_remaining()?;
-        let window_id = &bindings
-            .iter()
-            .find(|binding| binding.id == summary.id)
-            .ok_or_else(window_inventory::missing_window)?
-            .window_id;
-        let owner = infos
-            .iter()
-            .find(|info| &info.id == window_id)
-            .ok_or_else(window_inventory::missing_window)?;
-        let snapshot = build_for_owners(
-            adapter,
-            &options,
-            vec![SnapshotOwner::Window(owner.clone())],
-            deadline,
-        )
-        .map_err(|error| error.into_adapter_error())?;
-        snapshots.push((summary, window_id.as_str(), snapshot));
-        window_keys.push(window_id.clone());
-    }
+    let force_renderer_accessibility = state.renderer.request_accessibility(
+        adapter,
+        app,
+        refresh_menubar && !inventory.summaries.is_empty(),
+        deadline,
+    );
+    let snapshots = read_snapshots::read(
+        adapter,
+        &inventory,
+        selection,
+        deadline,
+        force_renderer_accessibility,
+    )?;
     app.verify(adapter, deadline)?;
+    let focused = inventory
+        .summaries
+        .iter()
+        .find(|summary| summary.focused)
+        .map(|summary| summary.id);
+    if let Some(truncated) = snapshots.truncated {
+        deadline.ensure_remaining()?;
+        state.observation_busy = true;
+        let model = inventory_model::truncated(app, state.history.latest(), &inventory, truncated);
+        state.windows = inventory.bindings;
+        return Ok((model, focused));
+    }
     let menubar = if refresh_menubar {
-        read_menubar::read(adapter, app, deadline).ok()
+        read_menubar::read(adapter, app, deadline, force_renderer_accessibility).ok()
     } else {
         None
     };
-    let model = reconcile(state, app.id.clone(), &summaries, snapshots, menubar)?;
-    state.windows = bindings;
-    let scope = ReadScope::windows(app.id.pid, window_keys);
+    let scope = ReadScope::windows(
+        app.id.pid,
+        snapshots
+            .captured
+            .iter()
+            .map(|(_, key, _)| (*key).to_owned())
+            .collect(),
+    );
+    let model = reconcile(state, app.id.clone(), &inventory, snapshots, menubar)?;
+    state.observation_busy = false;
+    state.windows = inventory.bindings;
     let keep = state.refs.iter().map(|binding| binding.id).collect();
     state
         .table
         .retain_after_read(&scope, &state.history, &keep, MAX_STALE_READS);
-    let focused = summaries.iter().find(|summary| summary.focused);
-    Ok((model, focused.map(|summary| summary.id)))
+    Ok((model, focused))
 }
 
 fn reconcile(
     state: &mut LegacyAppState,
     app: AppId,
-    summaries: &[WindowSummary],
-    snapshots: Vec<(&WindowSummary, &str, SnapshotResult)>,
+    inventory: &WindowInventory,
+    snapshots: WindowSnapshots<'_>,
     menubar_read: Option<Option<SnapshotResult>>,
 ) -> Result<AppModel, EngineError> {
     let version = state.history.latest().map_or(0, |model| model.version);
@@ -158,10 +174,10 @@ fn reconcile(
     let mut bindings = Vec::new();
     let mut descriptions = BTreeMap::new();
     let mut observed = BTreeMap::new();
-    let mut refreshed = HashSet::new();
+    let mut refreshed: HashSet<_> = snapshots.inaccessible.iter().copied().collect();
     let mut nodes_read = 0u32;
     let mut incomplete = false;
-    for (summary, window_id, snapshot) in &snapshots {
+    for (summary, window_id, snapshot) in &snapshots.captured {
         let projection = project(
             ProjectRequest {
                 app: model.app.clone(),
@@ -234,9 +250,11 @@ fn reconcile(
         reason: "snapshot_incomplete".into(),
     });
     let previous = state.history.latest();
-    for summary in summaries {
+    for summary in &inventory.summaries {
         let mut window = if let Some(window) = observed.remove(&summary.id) {
             window
+        } else if snapshots.inaccessible.contains(&summary.id) {
+            empty_window(summary)
         } else {
             previous
                 .and_then(|model| model.windows.iter().find(|window| window.id == summary.id))
@@ -252,7 +270,8 @@ fn reconcile(
     if let Some(before) = previous
         && let Some(focused) = before.focused
         && let Some(window) = model_walk::window_of(before, focused)
-        && summaries
+        && inventory
+            .summaries
             .iter()
             .any(|summary| summary.id == window && summary.focused)
         && !refreshed.contains(&window)
@@ -347,22 +366,6 @@ fn index_references<'a>(
     }
     for child in &node.children {
         index_references(child, nodes);
-    }
-}
-
-fn empty_window(summary: &WindowSummary) -> WindowModel {
-    WindowModel {
-        id: summary.id,
-        kind: summary.kind,
-        title: summary.title.clone(),
-        on_screen: summary.on_screen,
-        body: Block {
-            id: summary.id,
-            kind: BlockKind::Group,
-            label: None,
-            items: Vec::new(),
-            rows_below: None,
-        },
     }
 }
 

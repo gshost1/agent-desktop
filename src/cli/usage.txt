@@ -19,3 +19,4 @@ Also
   deskref wait --text X | --gone X | --window X
   deskref do <<'EOF'                       known steps, one per line, stops at an error
   Quit an app: press cmd+q. stale_ref: the element is gone; use the view it printed.
+  Two agents at once: give each its own --session (a1, a2).

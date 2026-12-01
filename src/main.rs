@@ -40,7 +40,13 @@ fn main() -> ExitCode {
     };
     let session = args.session.or_else(|| env::var("DESKREF_SESSION").ok());
     let name = verb.name();
-    match dispatch::execute(verb, args.app.as_deref(), session.as_deref(), args.timeout) {
+    match dispatch::execute(
+        verb,
+        args.app.as_deref(),
+        session.as_deref(),
+        args.timeout,
+        args.pointer,
+    ) {
         Ok(reply) => emit_reply(name, args.json, &reply),
         Err(error) => emit_error(name, args.json, &error),
     }

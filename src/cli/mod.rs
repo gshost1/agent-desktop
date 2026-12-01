@@ -21,6 +21,7 @@ pub(crate) const MORE: &str = concat!(
     "--json                 Print a JSON reply.\n",
     "--timeout MS           Set the command deadline in milliseconds.\n",
     "--session ID           Select a session (or set DESKREF_SESSION).\n",
+    "--pointer              Let this command move the real pointer (or set DESKREF_POINTER=1).\n",
 );
 
 #[derive(Debug, Parser)]
@@ -38,6 +39,8 @@ pub(crate) struct Cli {
     pub session: Option<String>,
     #[arg(long, global = true, value_name = "A")]
     pub app: Option<String>,
+    #[arg(long, global = true)]
+    pub pointer: bool,
     #[command(subcommand)]
     pub command: Command,
 }
@@ -77,7 +80,7 @@ pub(crate) fn text_args<'a>(
         match word.split('=').next().unwrap_or(word) {
             "--" if word == "--" => protect = false,
             "--app" | "--session" | "--timeout" => option_value = !word.contains('='),
-            "--json" | "--help" | "--version" | "-h" | "-V" | "-" => {}
+            "--json" | "--pointer" | "--help" | "--version" | "-h" | "-V" | "-" => {}
             _ if word.starts_with('-') => return format!("{QUOTED}{word}").into(),
             _ => {}
         }

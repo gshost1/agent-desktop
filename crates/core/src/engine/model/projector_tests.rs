@@ -328,3 +328,39 @@ fn a_secure_field_never_puts_its_text_into_names_keys_or_descriptions() {
             .all(|(_, description)| !description.contains(password))
     );
 }
+
+#[test]
+fn a_held_block_keeps_its_id_when_an_unrelated_twin_is_inserted_before_its_owner() {
+    let held_block_id = |with_twin: bool, ids: &mut SeqIds| {
+        let mut nested = named_node("button", "Clear");
+        nested.ref_id = Some("e2".to_string());
+        nested.identity.retained_object = Some("axtok1:clear".to_string());
+        let mut field = named_node("textfield", "Search");
+        field.ref_id = Some("e1".to_string());
+        field.identity.retained_object = Some("axtok1:search".to_string());
+        field.children.push(nested);
+        let mut root = node("window");
+        if with_twin {
+            let mut twin = named_node("textfield", "Search");
+            twin.identity.retained_object = Some("axtok1:twin".to_string());
+            root.children.push(twin);
+        }
+        root.children.push(field);
+        let projection = single_window(&root, "Find", ids);
+        projection.model.windows[0]
+            .body
+            .items
+            .iter()
+            .find_map(|item| match item {
+                Item::Block(block) if matches!(block.kind, BlockKind::Held { .. }) => {
+                    Some(block.id)
+                }
+                _ => None,
+            })
+            .expect("a held block")
+    };
+    let mut ids = SeqIds::new();
+    let first = held_block_id(false, &mut ids);
+    let second = held_block_id(true, &mut ids);
+    assert_eq!(first, second);
+}

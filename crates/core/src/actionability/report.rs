@@ -41,10 +41,13 @@ impl ActionabilityReport {
     /// returns the first blocking check that carries a code rather than the
     /// first blocking check outright.
     pub(crate) fn terminal_code(&self) -> Option<ErrorCode> {
+        self.terminal_check()?.terminal_code.clone()
+    }
+
+    pub(crate) fn terminal_check(&self) -> Option<&ActionabilityCheck> {
         self.checks
             .iter()
-            .filter(|check| is_blocking(check))
-            .find_map(|check| check.terminal_code.clone())
+            .find(|check| is_blocking(check) && check.terminal_code.is_some())
     }
 
     /// Whether `stable` is the sole reason this report is not actionable.
