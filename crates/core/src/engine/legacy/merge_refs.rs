@@ -22,10 +22,26 @@ pub(super) fn update(
             cached.insert(node.id());
         }
     });
+    let unread_windows: HashSet<_> = state
+        .windows
+        .iter()
+        .filter(|binding| {
+            !refreshed_roots.contains(&binding.id)
+                && model.windows.iter().any(|window| window.id == binding.id)
+        })
+        .map(|binding| binding.window_id.as_str())
+        .collect();
     let refreshed: HashSet<_> = refs.iter().map(|binding| binding.id).collect();
-    state
-        .refs
-        .retain(|binding| cached.contains(&binding.id) && !refreshed.contains(&binding.id));
+    state.refs.retain(|binding| {
+        !refreshed.contains(&binding.id)
+            && (cached.contains(&binding.id)
+                || binding
+                    .entry
+                    .source
+                    .source_window_id
+                    .as_deref()
+                    .is_some_and(|key| unread_windows.contains(key)))
+    });
     state.refs.extend(refs);
     state.descriptions.retain(|id, _| cached.contains(id));
     state.descriptions.extend(descriptions);

@@ -105,7 +105,7 @@ fn leaking_adapter_text_is_redacted_in_outputs_and_persisted_refs() {
         "action outcome contains secure text"
     );
 
-    let state_file = LegacyAppState::file(&app).unwrap();
+    let state_file = super::super::state_root::app_file(&engine.state_directory().unwrap(), &app);
     assert!(
         !std::fs::read_to_string(state_file.path())
             .unwrap()

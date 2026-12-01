@@ -1,4 +1,4 @@
-use super::{legacy_engine::refusal, window_binding::WindowBinding};
+use super::{legacy_engine::refusal, read_retry, window_binding::WindowBinding};
 use crate::engine::{identity::node_table::NodeTable, node_key::NodeKey};
 use crate::{
     AppInfo, Deadline, EngineError, NodeId, PlatformAdapter, ProcessIdentity, RefusalCode,
@@ -7,17 +7,27 @@ use crate::{
 use std::collections::HashMap;
 use std::time::Duration;
 
+const INVENTORY_ATTEMPT: Duration = Duration::from_secs(1);
+
+pub(super) struct WindowInventory {
+    pub(super) infos: Vec<WindowInfo>,
+    pub(super) summaries: Vec<WindowSummary>,
+    pub(super) bindings: Vec<WindowBinding>,
+    pub(super) item_counts: HashMap<NodeId, u32>,
+}
+
 pub(super) fn list(
     adapter: &dyn PlatformAdapter,
     app: &AppInfo,
     deadline: Deadline,
 ) -> Result<Vec<WindowInfo>, EngineError> {
-    deadline.ensure_remaining()?;
     let filter = WindowFilter {
         focused_only: false,
         app: Some(app.name.clone()),
     };
-    let mut windows = adapter.list_windows(&filter, deadline)?;
+    let mut windows = read_retry::until(deadline, |budget| {
+        adapter.list_windows(&filter, budget.capped(INVENTORY_ATTEMPT))
+    })?;
     windows.retain(|info| belongs_to(info, app) && !info.id.is_empty());
     Ok(windows)
 }
@@ -34,9 +44,9 @@ pub(super) fn bind(
     adapter: &dyn PlatformAdapter,
     table: &mut NodeTable,
     app: &AppInfo,
-    windows: &[WindowInfo],
+    windows: Vec<WindowInfo>,
     deadline: Deadline,
-) -> Result<(Vec<WindowSummary>, Vec<WindowBinding>), EngineError> {
+) -> Result<WindowInventory, EngineError> {
     let surfaces: HashMap<_, _> = app
         .process_instance
         .as_ref()
@@ -51,12 +61,13 @@ pub(super) fn bind(
         .flatten()
         .filter_map(|surface| {
             let kind = match surface.kind.as_str() {
+                "window" => WindowKind::Window,
                 "sheet" => WindowKind::Sheet,
                 "dialog" => WindowKind::Dialog,
                 "alert" => WindowKind::Alert,
                 _ => return None,
             };
-            Some((surface.id, kind))
+            Some((surface.id, (kind, surface.item_count)))
         })
         .collect();
     let pid = i32::try_from(app.pid).map_err(|_| {
@@ -66,6 +77,7 @@ pub(super) fn bind(
         )
     })?;
     let mut summaries = Vec::with_capacity(windows.len());
+    let mut item_counts = HashMap::new();
     let bindings = windows
         .iter()
         .map(|info| {
@@ -73,12 +85,16 @@ pub(super) fn bind(
                 pid,
                 path: format!("window:{}", info.id),
             })?;
+            let (kind, count) = surfaces
+                .get(&info.id)
+                .copied()
+                .unwrap_or((WindowKind::Window, None));
+            if let Some(count) = count {
+                item_counts.insert(id, u32::try_from(count).unwrap_or(u32::MAX));
+            }
             summaries.push(WindowSummary {
                 id,
-                kind: surfaces
-                    .get(&info.id)
-                    .copied()
-                    .unwrap_or(WindowKind::Window),
+                kind,
                 title: info.title.clone(),
                 on_screen: info.state.minimized != Some(true) && info.state.visible.unwrap_or(true),
                 focused: info.state.is_focused,
@@ -89,7 +105,12 @@ pub(super) fn bind(
             })
         })
         .collect::<Result<_, _>>()?;
-    Ok((summaries, bindings))
+    Ok(WindowInventory {
+        infos: windows,
+        summaries,
+        bindings,
+        item_counts,
+    })
 }
 
 pub(super) fn select(

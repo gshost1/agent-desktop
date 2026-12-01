@@ -14,6 +14,10 @@ mod fake_action_effects;
 pub(crate) mod fake_action_seams;
 #[cfg(test)]
 pub(crate) mod fake_adapter;
+#[cfg(test)]
+mod fake_read_effects;
+#[cfg(test)]
+mod fake_renderer;
 pub(crate) mod legacy_engine;
 #[cfg(test)]
 pub(crate) mod legacy_home;
@@ -27,9 +31,15 @@ pub(crate) mod model_walk;
 pub(crate) mod name_match;
 pub(crate) mod query;
 mod read_menubar;
+mod read_retry;
+mod read_snapshots;
 pub(crate) mod read_window;
 pub(crate) mod ref_binding;
+mod renderer_cache;
 pub(crate) mod screenshot;
+mod state_lock;
+mod state_prune;
+mod state_root;
 pub(crate) mod wait;
 pub(crate) mod window_binding;
 pub(crate) mod window_ids;

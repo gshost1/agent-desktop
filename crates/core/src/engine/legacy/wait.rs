@@ -48,6 +48,16 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 let previous = state.history.latest();
                 version = previous.map_or(version, |model| model.version);
                 let window = match condition {
+                    WaitCondition::Gone {
+                        target: Target::Id { id },
+                    }
+                    | WaitCondition::State {
+                        target: Target::Id { id },
+                        ..
+                    }
+                    | WaitCondition::Focus {
+                        target: Target::Id { id },
+                    } => state.window_for_node(*id),
                     WaitCondition::Gone { target }
                     | WaitCondition::State { target, .. }
                     | WaitCondition::Focus { target } => previous

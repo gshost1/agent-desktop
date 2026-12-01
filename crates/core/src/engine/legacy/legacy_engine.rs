@@ -2,18 +2,25 @@ use super::{
     app_locks::AppLocks,
     app_state::LegacyAppState,
     live_app::{LiveApp, not_running, started_ms},
+    state_lock, state_prune, state_root,
 };
 use crate::engine::settle::settle_machine::DEFAULT_QUIET;
 use crate::storage::state_file::StateFile;
 use crate::wait::deadline::sleep;
 use crate::{AdapterError, AppId, Deadline, EngineError, PlatformAdapter, RefusalCode};
-use std::sync::TryLockError;
+use std::path::PathBuf;
+use std::sync::{
+    TryLockError,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Duration;
 
 /// Implements the desktop engine contract through a platform adapter.
 pub struct LegacyEngine<A> {
     pub(super) adapter: A,
     state: AppLocks,
+    state_root: Option<PathBuf>,
+    state_pruned: AtomicBool,
     pub(super) quiet: Duration,
 }
 
@@ -22,8 +29,24 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         Self {
             adapter,
             state: AppLocks::default(),
+            state_root: None,
+            state_pruned: AtomicBool::new(false),
             quiet: DEFAULT_QUIET,
         }
+    }
+
+    /// Stores LegacyEngine state under an explicit deskref root.
+    pub fn with_state_root(mut self, root: PathBuf) -> Self {
+        self.state_root = Some(root);
+        self
+    }
+
+    pub(super) fn state_directory(&self) -> Result<PathBuf, EngineError> {
+        let root = match &self.state_root {
+            Some(root) => root.clone(),
+            None => state_root::configured()?,
+        };
+        Ok(state_root::legacy_directory(&root))
     }
 
     /// Sets how many milliseconds without a model change count as quiet.
@@ -54,10 +77,23 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             }
         };
         let live = self.live_app(app, deadline)?;
-        let file = LegacyAppState::file(&live.id)?;
-        let _file_guard = file.lock(deadline, "legacy engine state")?;
+        let directory = self.state_directory()?;
+        let file = state_root::app_file(&directory, &live.id);
+        let app_directory = file
+            .path()
+            .parent()
+            .ok_or_else(|| AdapterError::internal("Legacy engine state has no parent directory"))?;
+        let _file_guard = state_lock::acquire(&directory, app_directory, deadline)?;
         live.verify(&self.adapter, deadline)?;
+        if !self.state_pruned.swap(true, Ordering::Relaxed) {
+            state_prune::remove_old_instances(&self.adapter, &directory, &live.id, deadline);
+        }
+        deadline.ensure_remaining()?;
         let mut state = LegacyAppState::load(&file)?;
+        if state.renderer.probe(&self.adapter, live.info.pid) {
+            live.verify(&self.adapter, deadline)?;
+            state.save(&file)?;
+        }
         run(&live, &mut state, &file)
     }
 

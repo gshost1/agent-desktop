@@ -1,0 +1,199 @@
+use crate::adapter::minimal_accessibility_node as node;
+use crate::engine::legacy::{
+    fake_adapter::FakeAdapter, legacy_engine::LegacyEngine, legacy_home::LegacyHome,
+};
+use crate::wait::deadline::VirtualClock;
+use crate::{
+    AdapterError, Deadline, Engine, EngineAction, EngineLocator, ErrorCode, PointerButton,
+    RefusalCode, Target,
+};
+use serde_json::json;
+
+#[test]
+fn windows_retries_an_adapter_attempt_that_spent_its_own_budget() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(2_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    {
+        let mut seams = engine.adapter.seams.lock().unwrap();
+        let reads = &mut seams.effects.reads;
+        reads.inventory_errors.push_back((
+            AdapterError::timeout("Global inventory unstable")
+                .with_details(json!({ "kind": "global_window_inventory_unstable" })),
+            true,
+        ));
+    }
+
+    assert_eq!(engine.windows(&app, &deadline).unwrap().len(), 2);
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .inventory_reads,
+        2
+    );
+    assert_eq!(deadline.remaining_ms(), 850);
+}
+
+#[test]
+fn windows_returns_the_last_retryable_error_at_the_deadline() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(200).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .inventory_errors = [
+        AdapterError::timeout("first read"),
+        AdapterError::new(ErrorCode::AppUnresponsive, "last read"),
+    ]
+    .map(|error| (error.with_details(json!({ "retryable": true })), false))
+    .into();
+
+    let error = engine.windows(&app, &deadline).unwrap_err();
+    assert_eq!(error.code, RefusalCode::AppUnresponsive);
+    assert_eq!(error.message, "last read");
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .inventory_reads,
+        2
+    );
+    assert!(deadline.is_expired());
+}
+
+#[test]
+fn windows_returns_a_nonretryable_error_without_sleep_or_another_read() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(200).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .inventory_errors
+        .push_back((
+            AdapterError::new(ErrorCode::PermDenied, "access denied"),
+            false,
+        ));
+
+    let error = engine.windows(&app, &deadline).unwrap_err();
+    assert_eq!(error.code, RefusalCode::PermDenied);
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .inventory_reads,
+        1
+    );
+    assert_eq!(deadline.remaining_ms(), 200);
+}
+
+#[test]
+fn model_retries_the_window_and_menubar_snapshots() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(1_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut menu = node("menubar", "Menu bar");
+    menu.children.push(node("menuitem", "File"));
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("menubar".into(), menu);
+    {
+        let mut seams = engine.adapter.seams.lock().unwrap();
+        let reads = &mut seams.effects.reads;
+        reads.snapshot_errors.push_back(
+            AdapterError::new(ErrorCode::AppUnresponsive, "busy window")
+                .with_details(json!({ "kind": "surface_array_incomplete" })),
+        );
+        reads.menubar_errors.push_back(
+            AdapterError::new(ErrorCode::AppUnresponsive, "busy menu")
+                .with_details(json!({ "retryable": true })),
+        );
+    }
+
+    let model = engine.model(&app, None, &deadline).unwrap();
+    assert!(!model.windows[0].body.items.is_empty());
+    assert!(model.menubar.is_some());
+    assert!(model.truncated.is_none());
+    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1"]);
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .menubar_reads,
+        2
+    );
+    assert_eq!(deadline.remaining_ms(), 700);
+}
+
+#[test]
+fn post_action_snapshot_retries_do_not_send_another_menu_press() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|adapter| {
+        adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .snapshot_errors
+            .push_back(
+                AdapterError::new(ErrorCode::AppUnresponsive, "busy after press")
+                    .with_details(json!({ "retryable": true })),
+            );
+    });
+    let target = Target::Locate {
+        locator: EngineLocator::MenuPath {
+            segments: vec!["File".into()],
+        },
+    };
+    let action = EngineAction::Click {
+        count: 1,
+        button: PointerButton::Left,
+    };
+
+    let outcome = engine.act(&app, &target, &action, &deadline).unwrap();
+    assert!(!outcome.changes.overflow);
+    assert_eq!(engine.adapter.seams.lock().unwrap().menus.len(), 1);
+    assert!(engine.adapter.reads.lock().unwrap().len() > 2);
+}

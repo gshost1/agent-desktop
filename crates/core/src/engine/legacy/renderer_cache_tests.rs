@@ -1,0 +1,69 @@
+use crate::adapter::minimal_accessibility_node as node;
+use crate::engine::legacy::{
+    fake_adapter::FakeAdapter, legacy_engine::LegacyEngine, legacy_home::LegacyHome,
+};
+use crate::{Deadline, Engine, RendererKind};
+
+#[test]
+fn chromium_is_activated_once_and_all_reads_ask_for_renderer_accessibility() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    engine.adapter.seams.lock().unwrap().effects.renderer.kind = Some(RendererKind::Chromium);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("menubar".into(), node("menubar", "Menu bar"));
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+
+    engine.model(&app, None, &deadline).unwrap();
+    engine.model(&app, None, &deadline).unwrap();
+
+    {
+        let seams = engine.adapter.seams.lock().unwrap();
+        let renderer = &seams.effects.renderer;
+        assert_eq!(renderer.probes, 1);
+        assert_eq!(renderer.observation_flags, [true; 4]);
+        assert_eq!(renderer.activations.len(), 1);
+        assert_eq!(renderer.activations[0].pid.get(), app.pid as u32);
+        assert_eq!(renderer.activations[0].instance, "fixture-instance");
+    }
+
+    let reopened = LegacyEngine::new(FakeAdapter::new());
+    reopened.model(&app, None, &deadline).unwrap();
+    let seams = reopened.adapter.seams.lock().unwrap();
+    assert_eq!(seams.effects.renderer.probes, 0);
+    assert_eq!(seams.effects.renderer.observation_flags, [true]);
+    assert!(seams.effects.renderer.activations.is_empty());
+}
+
+#[test]
+fn unknown_renderer_is_cached_without_forcing_and_rechecked_after_pid_reuse() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let first = engine.apps(&deadline).unwrap().remove(0);
+    engine.model(&first, None, &deadline).unwrap();
+
+    let reopened = LegacyEngine::new(FakeAdapter::new());
+    reopened.adapter.seams.lock().unwrap().effects.renderer.kind = Some(RendererKind::Chromium);
+    reopened.model(&first, None, &deadline).unwrap();
+    {
+        let seams = reopened.adapter.seams.lock().unwrap();
+        assert_eq!(seams.effects.renderer.probes, 0);
+        assert_eq!(seams.effects.renderer.observation_flags, [false]);
+        assert!(seams.effects.renderer.activations.is_empty());
+    }
+
+    *reopened.adapter.started_ms.lock().unwrap() = Some(first.started_ms + 1);
+    let second = reopened.apps(&deadline).unwrap().remove(0);
+    assert_eq!(second.pid, first.pid);
+    reopened.model(&second, None, &deadline).unwrap();
+
+    let seams = reopened.adapter.seams.lock().unwrap();
+    assert_eq!(seams.effects.renderer.probes, 1);
+    assert_eq!(seams.effects.renderer.observation_flags, [false, true]);
+    assert_eq!(seams.effects.renderer.activations.len(), 1);
+}

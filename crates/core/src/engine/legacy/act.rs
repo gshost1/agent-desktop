@@ -183,14 +183,7 @@ fn refresh_target(
             if !state.table.knows(*id) {
                 return Err(locate::stale());
             }
-            let window = if state.window_id(*id).is_some() {
-                Some(*id)
-            } else {
-                state
-                    .history
-                    .latest()
-                    .and_then(|model| model_walk::window_of(model, *id))
-            };
+            let window = state.window_for_node(*id);
             read_window::refresh(adapter, live, state, window, deadline).map_err(|error| {
                 if error.code == RefusalCode::WindowNotFound {
                     locate::stale()

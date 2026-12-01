@@ -135,7 +135,14 @@ fn menu_press_uses_the_menubar_id_when_available() {
         locator: menu_path(),
     };
     engine.adapter.reads.lock().unwrap().clear();
-    engine.adapter.seams.lock().unwrap().effects.menubar_reads = 0;
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .menubar_reads = 0;
     assert_eq!(
         engine
             .act(&app, &target, &click(), &deadline)
@@ -144,7 +151,14 @@ fn menu_press_uses_the_menubar_id_when_available() {
         bar.id
     );
     assert_eq!(
-        engine.adapter.seams.lock().unwrap().effects.menubar_reads,
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .menubar_reads,
         1
     );
     assert!(engine.adapter.reads.lock().unwrap().len() > 2);
