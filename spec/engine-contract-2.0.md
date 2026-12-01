@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v16.1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v16.2 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -194,6 +194,7 @@ Settle   = Quiet { ms } | Capped { ms }
   model and the changes since `since`, both at the same version, so the surface never races between two calls.
 - `locate(app, locator) -> Vec<NodeId>`: every match of a locator under the engine's rules, so the surface never
   resolves names itself and one resolver decides for every verb.
+  Zero matches is `Err(locate_not_found)` with the closest elements in `candidates`, never an empty `Ok`.
 - `search(app, text, role) -> Vec<Hit { id: Option<NodeId>, text, visible: bool, path: Vec<NodeId>,
   expander: Option<NodeId> }>`: `path` is the hit's block ancestors, `expander` the control that reveals it.
 - `read(app, scope: Option<NodeId>) -> String`: the text content of a window, block or element.
