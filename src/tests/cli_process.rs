@@ -75,7 +75,7 @@ fn help_and_version_use_deskref() {
 fn reports_exit_codes_for_engine_and_usage_errors() {
     let home = fresh_home();
     let refusal = json!({
-        "contract_version": 17,
+        "contract_version": agent_desktop_core::CONTRACT_VERSION,
         "calls": [{
             "call": {"method": "launch", "name": "Editor"},
             "result": "err",
@@ -287,7 +287,7 @@ fn refs_from_one_command_resolve_in_the_next_through_the_disk_session() {
     );
     let app = json!({"pid": 42, "name": "Editor", "started_ms": 1_700_000_000_000_u64});
     let click = json!({
-        "contract_version": 17,
+        "contract_version": agent_desktop_core::CONTRACT_VERSION,
         "calls": [{
             "call": {"method": "act", "app": app, "target": {"type": "id", "id": 12},
                      "action": {"type": "click", "count": 1, "button": "left"}},
