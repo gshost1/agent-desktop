@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v15 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v15.1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -114,7 +114,7 @@ ChangeSet { from: u64, to: u64, records: Vec<Change>, churn: Vec<NodeId>, overfl
 Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item }
           | Removed { id: NodeId, item: Item }   (the item as it was, so the view can name it)
           | Replaced { id, item }                (a control's name, options, actions, visibility or identity flags)
-          | BlockMeta { id, kind, label } | WindowMeta { id, kind, on_screen } | Truncated { truncated }
+          | BlockMeta { id, kind, label, rows_below } | WindowMeta { id, kind, on_screen } | Truncated { truncated }
           | Text { id, old, new } | Value { id, old, new } | States { id, added, removed }
           | Moved { id, parent, after } | Title { window: NodeId, old, new }
           | WindowOpened { window: WindowModel } | WindowClosed { id } | Focus { from, to }
