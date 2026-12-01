@@ -145,9 +145,6 @@ impl<'data> Body<'data, '_> {
                 } else {
                     parent
                 };
-                let anchor = lines
-                    .iter()
-                    .rposition(|line| matches!(line, OutlineLine::Row(..)));
                 for item in row {
                     if let Some(nested) = direct_outline(item) {
                         self.outline_group(nested, depth + 2, owner, lines);
@@ -155,6 +152,9 @@ impl<'data> Body<'data, '_> {
                         && let Item::Block(block) = item
                         && is_collection(block)
                     {
+                        let anchor = lines
+                            .iter()
+                            .rposition(|line| matches!(line, OutlineLine::Row(..)));
                         lines.push(OutlineLine::Collection(block, depth + 2, anchor));
                     }
                 }

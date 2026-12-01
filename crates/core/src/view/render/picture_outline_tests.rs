@@ -127,3 +127,21 @@ fn an_empty_unloaded_group_follows_the_last_row_before_it() {
     let last = output(&model, rows(13, None));
     assert_eq!(last.matches("5 more items below").count(), 1, "{last}");
 }
+
+#[test]
+fn a_list_after_a_nested_group_in_the_same_row_follows_that_groups_rows() {
+    let mut items: Vec<Item> = (1..=12).map(|i| text(100 + i, &format!("P{i}"))).collect();
+    let group = block(
+        20,
+        BlockKind::Outline,
+        vec![text(21, "g1"), text(22, "g2"), text(23, "g3")],
+        None,
+    );
+    let list = block(30, BlockKind::List, vec![text(31, "x")], None);
+    items.push(block(40, BlockKind::Row, vec![group, list], None));
+    let model = model(vec![block(10, BlockKind::Outline, items, None)]);
+    let first = output(&model, Options::default());
+    assert!(!first.contains("- x"), "{first}");
+    let last = output(&model, rows(13, None));
+    assert!(last.contains("  - g3\n  1 item:\n  - x\n"), "{last}");
+}
