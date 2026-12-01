@@ -1,7 +1,7 @@
 use crate::engine::legacy::{
     fake_adapter::FakeAdapter, legacy_engine::LegacyEngine, legacy_home::LegacyHome, read_window,
 };
-use crate::wait::deadline::VirtualClock;
+use crate::wait::deadline::{VirtualClock, sleep};
 use crate::{AdapterError, Deadline, Engine, ErrorCode, RefusalCode, WaitCondition};
 use serde_json::json;
 use std::time::Duration;
@@ -73,8 +73,29 @@ fn search_and_text_wait_skip_windows_without_ax_and_clear_their_old_bodies() {
 }
 
 #[test]
+fn a_slow_healthy_first_snapshot_can_use_more_than_three_seconds() {
+    let _home = LegacyHome::new();
+    let clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine.adapter.seams.lock().unwrap().effects.on_read = Some(|_| {
+        let capture = Deadline::standard().unwrap();
+        assert_eq!(capture.remaining_ms(), 4_750);
+        sleep(Duration::from_millis(3_500));
+        assert!(!capture.is_expired());
+    });
+
+    let model = engine.model(&app, None, &deadline).unwrap();
+
+    assert!(model.truncated.is_none());
+    assert!(!model.windows[0].body.items.is_empty());
+    assert_eq!(clock.elapsed(), Duration::from_millis(3_500));
+}
+
+#[test]
 fn an_always_busy_surface_falls_back_within_three_seconds_or_half_the_budget() {
-    for (budget_ms, cap_ms) in [(15_000, 3_000), (4_000, 2_000)] {
+    for (budget_ms, cap_ms) in [(15_000, 3_000), (5_000, 2_000)] {
         let _home = LegacyHome::new();
         let clock = VirtualClock::freeze();
         let engine = LegacyEngine::new(FakeAdapter::new());
@@ -82,8 +103,14 @@ fn an_always_busy_surface_falls_back_within_three_seconds_or_half_the_budget() {
         let app = engine.apps(&deadline).unwrap().remove(0);
         {
             let mut seams = engine.adapter.seams.lock().unwrap();
-            seams.effects.on_read = Some(|_| {
-                assert!(Deadline::standard().unwrap().remaining_ms() <= 3_000);
+            seams.effects.on_read = Some(|adapter| {
+                let capture = Deadline::standard().unwrap();
+                if adapter.reads.lock().unwrap().len() == 1 {
+                    assert!(capture.remaining_ms() > 3_000);
+                    sleep(Duration::from_secs(1));
+                } else {
+                    assert!(capture.remaining_ms() <= 3_000);
+                }
             });
             seams.effects.reads.snapshot_errors =
                 vec![
@@ -104,6 +131,6 @@ fn an_always_busy_surface_falls_back_within_three_seconds_or_half_the_budget() {
                 .iter()
                 .all(|window| window.body.items.is_empty())
         );
-        assert_eq!(clock.elapsed(), Duration::from_millis(cap_ms));
+        assert_eq!(clock.elapsed(), Duration::from_millis(1_000 + cap_ms));
     }
 }

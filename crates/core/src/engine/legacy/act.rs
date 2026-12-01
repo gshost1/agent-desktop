@@ -8,8 +8,8 @@ use crate::tree::state::{SECURE, SECURE_VALUE_MASK, has_state};
 use crate::wait::deadline::enter_scope;
 use crate::{
     Action, ActionOutcome, ActionRequest, AppId, AppModel, CommandContext, Deadline, Delivery,
-    DeliverySemantics, EngineAction, EngineError, EngineLocator, ErrorCode, NodeId,
-    PlatformAdapter, PointerButton, Readback, RefusalCode, ScrollTo, Target,
+    DeliverySemantics, EngineAction, EngineError, EngineLocator, NodeId, PlatformAdapter,
+    PointerButton, Readback, RefusalCode, ScrollTo, Target,
 };
 
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
@@ -80,13 +80,25 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             {
                 let id = locate::resolve(&before, &state.descriptions, target)?;
                 let window = model_walk::window_of(&before, id);
+                let combo = action_for::key_combo(&self.adapter, key)?;
+                let lease = press::prepare(&self.adapter, live, deadline)?;
+                let focused = if *in_target {
+                    None
+                } else {
+                    press::focused_window(&self.adapter, live, &mut state.table, lease.deadline())?
+                };
                 let adapter_window = window
                     .filter(|_| *in_target)
                     .map(|id| state.window_id(id).ok_or_else(locate::stale))
                     .transpose()?;
-                let combo = action_for::key_combo(&self.adapter, key)?;
-                let delivery = press::deliver(&self.adapter, live, adapter_window, &combo, deadline)?;
-                (id, window, delivery)
+                let delivery = press::deliver(&self.adapter, live, adapter_window, &combo, &lease)?;
+                let settle_window = focused.or(window);
+                let target = if *in_target {
+                    id
+                } else {
+                    settle_window.unwrap_or(id)
+                };
+                (target, settle_window, delivery)
             } else {
                 let id = locate::resolve(&before, &state.descriptions, target)?;
                 let window_scroll = state.window_id(id).is_some()
@@ -148,7 +160,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         if !self.pointer_input
                             && matches!(action, EngineAction::Click { .. })
                             && result.as_ref().is_err_and(|error| {
-                                error.code == ErrorCode::PolicyDenied
+                                error.is_pointer_policy_denial()
                                     && error.disposition == DeliverySemantics::NotDelivered
                             })
                         {

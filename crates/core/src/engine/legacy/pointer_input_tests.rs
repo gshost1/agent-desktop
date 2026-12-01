@@ -88,11 +88,10 @@ fn pointer_off_normalizes_a_click_fallback_refusal_from_the_adapter() {
     let engine = LegacyEngine::new(adapter()).with_pointer_input(false);
     let deadline = Deadline::standard().unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
-    *engine.adapter.next_action.lock().unwrap() =
-        Some(Err(AdapterError::policy_denied_for_policy(
-            "Physical click fallback is disabled by the current interaction policy",
-            InteractionPolicy::headless(),
-        )));
+    *engine.adapter.next_action.lock().unwrap() = Some(Err(AdapterError::pointer_policy_denied(
+        "Physical click fallback is disabled by the current interaction policy",
+        InteractionPolicy::headless(),
+    )));
 
     let error = engine
         .act(&app, &named("Drop"), &click(), &deadline)
@@ -102,6 +101,31 @@ fn pointer_off_normalizes_a_click_fallback_refusal_from_the_adapter() {
     let actions = engine.adapter.actions.lock().unwrap();
     assert_eq!(actions.len(), 1);
     assert_eq!(actions[0].policy, InteractionPolicy::headless());
+}
+
+#[test]
+fn an_unrelated_policy_denial_on_click_keeps_its_message() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(adapter());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let message = "Inherited interaction lease does not identify the canonical lock file";
+    *engine.adapter.next_action.lock().unwrap() = Some(Err(AdapterError::policy_denied(message)));
+
+    let error = engine
+        .act(&app, &named("Drop"), &click(), &deadline)
+        .unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::PolicyDenied);
+    assert_eq!(error.message, message);
+    assert!(
+        error
+            .details
+            .as_ref()
+            .and_then(|details| details.get("needs"))
+            .is_none()
+    );
 }
 
 #[test]

@@ -120,7 +120,7 @@ pub(crate) fn ensure_keyboard_policy(policy: InteractionPolicy) -> Result<(), Ad
 
 pub(crate) fn ensure_headed_click_policy(policy: InteractionPolicy) -> Result<(), AdapterError> {
     if !policy.allow_cursor_move || !policy.allow_focus_steal {
-        return Err(AdapterError::policy_denied_for_policy(
+        return Err(AdapterError::pointer_policy_denied(
             "Physical pointer input is disabled by the current interaction policy",
             policy,
         ));

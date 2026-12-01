@@ -5,7 +5,7 @@ use crate::engine::legacy::{
 use crate::wait::deadline::VirtualClock;
 use crate::{
     AdapterError, Deadline, Engine, EngineAction, EngineLocator, ErrorCode, PointerButton,
-    RefusalCode, Target,
+    RefusalCode, Target, WINDOW_INVENTORY_TIMEOUT_KIND,
 };
 use serde_json::json;
 
@@ -42,7 +42,7 @@ fn windows_retries_an_adapter_attempt_that_spent_its_own_budget() {
 }
 
 #[test]
-fn windows_retries_a_coregraphics_timeout_without_retry_details() {
+fn windows_retries_a_tagged_inventory_timeout_regardless_of_its_message() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -57,7 +57,8 @@ fn windows_retries_a_coregraphics_timeout_without_retry_details() {
         .reads
         .inventory_errors
         .push_back((
-            AdapterError::timeout("CoreGraphics window inventory timed out"),
+            AdapterError::timeout("Window inventory elapsed")
+                .with_details(json!({ "kind": WINDOW_INVENTORY_TIMEOUT_KIND })),
             true,
         ));
 

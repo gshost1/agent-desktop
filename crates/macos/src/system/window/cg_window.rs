@@ -1,4 +1,6 @@
-use agent_desktop_core::{AdapterError, ErrorCode, Rect, WindowInfo};
+use agent_desktop_core::{
+    AdapterError, ErrorCode, Rect, WINDOW_INVENTORY_TIMEOUT_KIND, WindowInfo,
+};
 use core_foundation::{base::CFType, dictionary::CFDictionary, string::CFString};
 use std::time::Instant;
 
@@ -237,11 +239,15 @@ fn capture_process_instances_with(
 
 pub(in crate::system) fn ensure_before_deadline(deadline: Instant) -> Result<(), AdapterError> {
     if Instant::now() >= deadline {
-        return Err(AdapterError::timeout(
-            "CoreGraphics window inventory timed out",
-        ));
+        return Err(inventory_timeout("CoreGraphics window inventory timed out"));
     }
     Ok(())
+}
+
+fn inventory_timeout(message: &str) -> AdapterError {
+    AdapterError::timeout(message).with_details(serde_json::json!({
+        "kind": WINDOW_INVENTORY_TIMEOUT_KIND,
+    }))
 }
 
 pub(in crate::system) fn inventory_error(message: &str) -> AdapterError {
@@ -264,7 +270,7 @@ fn expired_deadline_error(
     last_failure: Option<&AdapterError>,
 ) -> AdapterError {
     if attempts == 0 {
-        return AdapterError::timeout(
+        return inventory_timeout(
             "CoreGraphics window inventory deadline elapsed before any capture attempt",
         );
     }

@@ -1,17 +1,30 @@
 use super::{delivery_for, live_app::LiveApp, locate, window_inventory};
+use crate::engine::identity::node_table::NodeTable;
 use crate::{
     AdapterError, CommandContext, Deadline, Delivery, EngineError, ErrorCode, InteractionLease,
-    KeyCombo, PlatformAdapter, ProcessIdentity,
+    KeyCombo, NodeId, PlatformAdapter, ProcessIdentity,
 };
+
+pub(super) fn focused_window(
+    adapter: &dyn PlatformAdapter,
+    live: &LiveApp,
+    table: &mut NodeTable,
+    deadline: Deadline,
+) -> Result<Option<NodeId>, EngineError> {
+    window_inventory::list(adapter, &live.info, deadline)?
+        .into_iter()
+        .find(|window| window.state.is_focused)
+        .map(|window| window_inventory::assign_window(table, live.id.pid, &window.id))
+        .transpose()
+}
 
 pub(super) fn deliver(
     adapter: &dyn PlatformAdapter,
     live: &LiveApp,
     window: Option<&str>,
     combo: &KeyCombo,
-    deadline: Deadline,
+    lease: &InteractionLease,
 ) -> Result<Delivery, EngineError> {
-    let lease = prepare(adapter, live, deadline)?;
     let policy = CommandContext::default().physical_input_policy();
     if let Some(window) = window {
         let info = window_inventory::list(adapter, &live.info, lease.deadline())?
@@ -21,7 +34,7 @@ pub(super) fn deliver(
         if !info.state.is_focused {
             return delivery_for::result(
                 &live.info.name,
-                adapter.press_key_for_window(&info, combo, policy, &lease),
+                adapter.press_key_for_window(&info, combo, policy, lease),
             );
         }
     }
@@ -33,11 +46,11 @@ pub(super) fn deliver(
         .unsent()
     })?;
     let process = ProcessIdentity::new(live.info.pid, instance);
-    let result = adapter.press_key_for_app(process, combo, policy, &lease);
+    let result = adapter.press_key_for_app(process, combo, policy, lease);
     delivery_for::result(&live.info.name, result)
 }
 
-fn prepare(
+pub(super) fn prepare(
     adapter: &dyn PlatformAdapter,
     live: &LiveApp,
     deadline: Deadline,

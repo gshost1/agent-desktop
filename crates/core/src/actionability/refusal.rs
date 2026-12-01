@@ -9,6 +9,7 @@ use super::{
     check::ActionabilityCheck, evidence::ActionabilityEvidence, report::ActionabilityReport,
     status::ActionabilityStatus,
 };
+use crate::response::adapter_error::POINTER_POLICY_DENIED_KIND;
 use crate::{Action, AdapterError, ErrorCode, actions::action_request::ActionRequest};
 
 /// How long a ref action on the default budget keeps polling a target whose
@@ -48,6 +49,17 @@ pub(super) fn finish(
     let sole = report.sole_blocking_check();
     let disabled = sole.is_some_and(is_disabled);
     let mut details = report_details(evidence, &report);
+    if code == ErrorCode::PolicyDenied
+        && matches!(
+            request.action,
+            Action::Click | Action::RightClick | Action::DoubleClick | Action::TripleClick
+        )
+        && report
+            .terminal_check()
+            .is_some_and(|check| check.check == "supported_action")
+    {
+        details["kind"] = json!(POINTER_POLICY_DENIED_KIND);
+    }
     let elapsed = deadline.elapsed();
     let message = if disabled && disabled_is_final(request, elapsed) {
         mark_final_disabled(&mut details, elapsed);

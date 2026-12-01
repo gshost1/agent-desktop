@@ -12,6 +12,7 @@ use crate::{
 use std::time::Duration;
 
 const BUSY_READ_CAP: Duration = Duration::from_secs(3);
+const RETURN_RESERVE: Duration = Duration::from_millis(250);
 const BUSY_REASON: &str = "app_unresponsive: ";
 
 pub(super) struct WindowSnapshots<'a> {
@@ -29,8 +30,9 @@ pub(super) fn read<'a>(
 ) -> Result<WindowSnapshots<'a>, EngineError> {
     let allow_fallback = matches!(selection, WindowRead::Observation(_));
     let skip_inaccessible = matches!(selection, WindowRead::OnScreen);
-    let capture_deadline = if allow_fallback {
-        deadline.capped(BUSY_READ_CAP.min(deadline.remaining() / 2))
+    let initial_deadline = if allow_fallback {
+        let remaining = deadline.remaining();
+        deadline.capped(remaining - RETURN_RESERVE.min(remaining / 4))
     } else {
         deadline
     };
@@ -58,25 +60,29 @@ pub(super) fn read<'a>(
             .find(|info| &info.id == window_id)
             .ok_or_else(window_inventory::missing_window)?;
         let mut last_busy = None;
-        let snapshot = read_retry::until(capture_deadline, |attempt| {
-            let _scope = enter_scope(Some(attempt));
-            build_for_owners(
-                adapter,
-                &options,
-                vec![SnapshotOwner::Window(owner.clone())],
-                attempt,
-            )
-            .map_err(|error| {
-                let error = error.into_adapter_error();
-                if allow_fallback
-                    && read_retry::retryable(&error)
-                    && error.code != ErrorCode::AppNotFound
-                {
-                    last_busy = Some(error.message.clone());
+        let mut busy_deadline = None;
+        let snapshot = read_retry::until_with_retry_budget(
+            initial_deadline,
+            |attempt| {
+                let _scope = enter_scope(Some(attempt));
+                build_for_owners(
+                    adapter,
+                    &options,
+                    vec![SnapshotOwner::Window(owner.clone())],
+                    attempt,
+                )
+                .map_err(|error| error.into_adapter_error())
+            },
+            |budget, error| {
+                if !allow_fallback || error.code == ErrorCode::AppNotFound {
+                    return budget;
                 }
-                error
-            })
-        });
+                last_busy = Some(error.message.clone());
+                *busy_deadline.get_or_insert_with(|| {
+                    budget.capped(BUSY_READ_CAP.min(deadline.remaining() / 2))
+                })
+            },
+        );
         match snapshot {
             Ok(snapshot) => captured.push((summary, window_id.as_str(), snapshot)),
             Err(error)
@@ -93,7 +99,7 @@ pub(super) fn read<'a>(
             }
             Err(error) => {
                 if deadline.is_expired()
-                    || !capture_deadline.is_expired()
+                    || busy_deadline.is_none_or(|budget| !budget.is_expired())
                     || error.code == ErrorCode::AppNotFound
                 {
                     return Err(error.into());

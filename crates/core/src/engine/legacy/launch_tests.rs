@@ -81,8 +81,9 @@ fn launch_recovers_a_running_app_when_attaching_cannot_read_its_windows() {
     let adapter = FakeAdapter::new();
     adapter.windows.lock().unwrap().clear();
     adapter.seams.lock().unwrap().effects.system.launch_result = Some(Err(AdapterError::timeout(
-        "CoreGraphics window inventory timed out",
+        "Window inventory elapsed during attach",
     )
+    .with_details(serde_json::json!({ "kind": crate::WINDOW_INVENTORY_TIMEOUT_KIND }))
     .unsent()));
     let engine = LegacyEngine::new(adapter);
     let deadline = Deadline::after(5_000).unwrap();

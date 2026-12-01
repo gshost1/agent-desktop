@@ -81,10 +81,7 @@ pub(super) fn bind(
     let bindings = windows
         .iter()
         .map(|info| {
-            let id = table.try_assign(&NodeKey::Path {
-                pid,
-                path: format!("window:{}", info.id),
-            })?;
+            let id = assign_window(table, pid, &info.id)?;
             let (kind, count) = surfaces
                 .get(&info.id)
                 .copied()
@@ -111,6 +108,17 @@ pub(super) fn bind(
         bindings,
         item_counts,
     })
+}
+
+pub(super) fn assign_window(
+    table: &mut NodeTable,
+    pid: i32,
+    window_id: &str,
+) -> Result<NodeId, EngineError> {
+    Ok(table.try_assign(&NodeKey::Path {
+        pid,
+        path: format!("window:{window_id}"),
+    })?)
 }
 
 pub(super) fn select(

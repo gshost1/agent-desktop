@@ -1,4 +1,4 @@
-use super::deliver;
+use super::{deliver, prepare};
 use crate::engine::legacy::{
     fake_adapter::{FakeAdapter, app as app_info},
     legacy_engine::LegacyEngine,
@@ -83,23 +83,58 @@ fn app_only_press_ignores_the_cli_selected_windows_focus() {
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::standard().unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
-    let window = engine
-        .windows(&app, &deadline)
-        .unwrap()
-        .into_iter()
-        .find(|window| !window.focused)
-        .unwrap();
+    let windows = engine.windows(&app, &deadline).unwrap();
+    let focused = windows[0].id;
+    let selected = windows[1].id;
+    {
+        let mut current = engine.adapter.windows.lock().unwrap();
+        let dispatch = current.clone();
+        let mut before = dispatch.clone();
+        before[0].state.is_focused = false;
+        before[1].state.is_focused = true;
+        current[0].state.is_focused = false;
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .system
+            .window_lists = [before, dispatch].into();
+    }
 
-    let outcome = press(&engine, &app, window.id, false, &deadline).unwrap();
+    let outcome = press(&engine, &app, selected, false, &deadline).unwrap();
 
-    assert_eq!(outcome.target, window.id);
+    assert_eq!(outcome.target, focused);
     assert!(matches!(outcome.delivery, Delivery::Verified { .. }));
+    let reads = engine.adapter.reads.lock().unwrap();
+    assert_eq!(reads[0], "w-2");
+    assert!(!reads[1..].is_empty());
+    assert!(reads[1..].iter().all(|window| window == "w-1"));
     let seams = engine.adapter.seams.lock().unwrap();
     let system = &seams.effects.system;
     assert_eq!(system.app_keys.len(), 1);
     assert_eq!(system.app_keys[0].0.pid, app_info().pid);
     assert_eq!(system.app_keys[0].1.key, "tab");
     assert!(system.window_keys.is_empty());
+}
+
+#[test]
+fn app_only_press_settles_on_the_selected_window_when_none_is_focused() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    engine.adapter.windows.lock().unwrap()[0].state.is_focused = false;
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let selected = engine.windows(&app, &deadline).unwrap()[1].id;
+
+    let outcome = press(&engine, &app, selected, false, &deadline).unwrap();
+
+    assert_eq!(outcome.target, selected);
+    let reads = engine.adapter.reads.lock().unwrap();
+    assert!(reads.len() >= 2);
+    assert!(reads.iter().all(|window| window == "w-2"));
 }
 
 #[test]
@@ -113,7 +148,8 @@ fn no_window_target_routes_directly_to_the_app() {
     let combo = crate::engine::legacy::action_for::key_combo(&engine.adapter, "tab").unwrap();
     let delivery = engine
         .with_state(&app, deadline, |live, _, _| {
-            deliver(&engine.adapter, live, None, &combo, deadline)
+            let lease = prepare(&engine.adapter, live, deadline)?;
+            deliver(&engine.adapter, live, None, &combo, &lease)
         })
         .unwrap();
     assert!(matches!(delivery, Delivery::Verified { .. }));

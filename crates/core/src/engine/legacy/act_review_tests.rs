@@ -280,7 +280,9 @@ fn window_key_accepts_the_window_id_and_a_non_ref_text_node() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
-    let window_id = engine.windows(&app, &deadline).unwrap()[1].id;
+    let windows = engine.windows(&app, &deadline).unwrap();
+    let focused = windows[0].id;
+    let window_id = windows[1].id;
     let pressed = |id, in_target| {
         engine
             .act(
@@ -294,13 +296,13 @@ fn window_key_accepts_the_window_id_and_a_non_ref_text_node() {
             )
             .unwrap()
     };
-    assert_eq!(pressed(window_id, false).target, window_id);
+    assert_eq!(pressed(window_id, false).target, focused);
     assert_eq!(pressed(window_id, true).target, window_id);
     let id = engine.search(&app, "Other", None, &deadline).unwrap()[0]
         .id
         .unwrap();
     assert_ne!(id, window_id);
-    assert_eq!(pressed(id, false).target, id);
+    assert_eq!(pressed(id, false).target, focused);
     let refused = engine
         .act(
             &app,
