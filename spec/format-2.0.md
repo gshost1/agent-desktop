@@ -8,7 +8,7 @@ appendix. The appendix plays the role tabref's Part B plays for the web: it fill
 what the desktop adds and lists the desktop's own codes. Where this file and Part A disagree, Part A wins and this
 file is the defect.
 
-Core pin: `gshost1/tabref spec/format-0.3.md @ cbb191ba` (feat/mirror-0.3, PR #209 merged, DRAFT 21). Later core
+Core pin: `gshost1/tabref spec/format-0.3.md @ 549ae9e6` (feat/mirror-0.3, PR #212 merged, DRAFT 22). Later core
 changes arrive as separate tabref PRs and are re-pinned here. References below as §A<n> are to that file; `[C§n]`
 points to `spec/engine-contract-2.0.md`.
 
