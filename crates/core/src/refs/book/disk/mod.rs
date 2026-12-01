@@ -140,7 +140,7 @@ impl SessionState for DiskSessionState {
                 max: MAX_NOTE_CHARS,
             });
         }
-        if self.data.notes.len() == MAX_NOTES {
+        while self.data.notes.len() >= MAX_NOTES {
             self.data.notes.pop_front();
         }
         self.data.notes.push_back(text.to_string());
