@@ -158,7 +158,7 @@ deskref 2.0 smoke document. Nothing types into it and it is never saved.
 TXT
 open -a TextEdit "$OUT/work/deskref smoke.txt" >> "$LOG" 2>&1
 await_process TextEdit
-step ok wait --window "deskref smoke.txt" --app TextEdit --timeout 15000
+step ok wait --window "deskref smoke" --app TextEdit --timeout 15000
 step ok open TextEdit
 step ok snap --app TextEdit
 step ok read --app TextEdit
@@ -228,6 +228,8 @@ if [ "${SKIP_FIXTURE_APP:-0}" != "1" ] && command -v swiftc > /dev/null; then
     echo "fixture app did not build; see $LOG" | tee -a "$LOG"
     missing "fixture app (build failed)"
   fi
+elif [ "${SKIP_FIXTURE_APP:-0}" != "1" ]; then
+  missing "fixture app (swiftc not found)"
 fi
 
 step stale_ref click e99999 --app TextEdit
