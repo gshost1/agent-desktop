@@ -1,5 +1,4 @@
 //! LegacyEngine: the Engine contract on top of PlatformAdapter, snapshots and the ref-action pipeline.
-#![allow(dead_code)]
 
 pub(crate) mod act;
 pub(crate) mod action_for;
