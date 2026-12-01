@@ -45,9 +45,10 @@ if "$binary" skills get desktop >/dev/null 2>&1; then
     add skills_bytes "$((desktop_bytes + platform_bytes))"
 fi
 
-mcp_json="$(python3 -I "$root/scripts/measure_mcp.py" "$binary")"
-add mcp_tools "$(printf '%s' "$mcp_json" | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["mcp_tools"])')"
-add mcp_tools_list_bytes "$(printf '%s' "$mcp_json" | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["mcp_tools_list_bytes"])')"
+if mcp_json="$(python3 -I "$root/scripts/measure_mcp.py" "$binary" 2>/dev/null)"; then
+    add mcp_tools "$(printf '%s' "$mcp_json" | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["mcp_tools"])')"
+    add mcp_tools_list_bytes "$(printf '%s' "$mcp_json" | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["mcp_tools_list_bytes"])')"
+fi
 
 add commands "$("$binary" --help | sed -n '/^Commands:/,/^Options:/p' | grep -E '^  [a-z]' | awk '{print $1}' | grep -cvxE 'help|mcp' || true)"
 

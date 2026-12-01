@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::contract::app_id::AppId;
 use crate::contract::engine_action::EngineAction;
+use crate::contract::engine_locator::EngineLocator;
 use crate::contract::node_id::NodeId;
 use crate::contract::target::Target;
 use crate::contract::wait_condition::WaitCondition;
@@ -26,6 +27,10 @@ pub enum EngineCall {
     ChangesSince {
         app: AppId,
         version: u64,
+    },
+    Locate {
+        app: AppId,
+        locator: EngineLocator,
     },
     Act {
         app: AppId,
@@ -69,6 +74,7 @@ impl EngineCall {
             Self::Model { .. } => "model",
             Self::Observe { .. } => "observe",
             Self::ChangesSince { .. } => "changes_since",
+            Self::Locate { .. } => "locate",
             Self::Act { .. } => "act",
             Self::Search { .. } => "search",
             Self::Read { .. } => "read",

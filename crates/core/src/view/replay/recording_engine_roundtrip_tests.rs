@@ -78,6 +78,15 @@ impl Engine for EchoEngine {
         Ok(ChangesSince::Gone)
     }
 
+    fn locate(
+        &self,
+        _app: &AppId,
+        _locator: &EngineLocator,
+        _deadline: &Deadline,
+    ) -> Result<Vec<NodeId>, EngineError> {
+        Ok(vec![NodeId(5), NodeId(6)])
+    }
+
     fn act(
         &self,
         _app: &AppId,
@@ -176,6 +185,19 @@ fn named_target() -> Target {
     }
 }
 
+fn named_locator() -> EngineLocator {
+    EngineLocator::Match {
+        name: Some("Edit".into()),
+        role: None,
+        text: None,
+        within: None,
+        nth: None,
+        after: Some(crate::Anchor::Text {
+            text: "Order 4411".into(),
+        }),
+    }
+}
+
 fn wait_condition() -> WaitCondition {
     WaitCondition::Window {
         title: Some("Save".into()),
@@ -196,6 +218,7 @@ fn every_engine_method_replays_what_was_recorded_with_its_arguments() {
             recorder.observe(&app(), Some(NodeId(3)), Some(4), &d)
         ),
         format!("{:?}", recorder.changes_since(&app(), 4, &d)),
+        format!("{:?}", recorder.locate(&app(), &named_locator(), &d)),
         format!("{:?}", recorder.act(&app(), &menu_target(), &click(), &d)),
         format!("{:?}", recorder.act(&app(), &named_target(), &click(), &d)),
         format!("{:?}", recorder.search(&app(), "Total", Some("cell"), &d)),
@@ -214,6 +237,7 @@ fn every_engine_method_replays_what_was_recorded_with_its_arguments() {
         format!("{:?}", replay.model(&app(), Some(NodeId(3)), &d)),
         format!("{:?}", replay.observe(&app(), Some(NodeId(3)), Some(4), &d)),
         format!("{:?}", replay.changes_since(&app(), 4, &d)),
+        format!("{:?}", replay.locate(&app(), &named_locator(), &d)),
         format!("{:?}", replay.act(&app(), &menu_target(), &click(), &d)),
         format!("{:?}", replay.act(&app(), &named_target(), &click(), &d)),
         format!("{:?}", replay.search(&app(), "Total", Some("cell"), &d)),

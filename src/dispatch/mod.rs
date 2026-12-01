@@ -1,182 +1,36 @@
-mod app_window;
-mod clipboard;
-mod cursor_overlay;
-mod disposition;
-mod interaction;
-mod keyboard_mouse;
-mod notifications;
-mod observation;
-mod overlay_skipped;
-mod parse;
-mod scope_end;
+mod engine;
 mod session;
-pub(crate) mod system;
-mod trace;
-
-#[cfg(test)]
-pub(crate) mod test_support;
-
-#[cfg(test)]
-mod cursor_overlay_lifecycle_tests;
-
-#[cfg(test)]
-mod disposition_tests;
 
 use agent_desktop_core::{
-    AppError, CursorOverlayControl, PermissionReport, PlatformAdapter, commands,
-    context::CommandContext,
+    DEFAULT_OPERATION_TIMEOUT_MS, Deadline, Reply, VerbError,
+    commands::verbs::{context::VerbContext, verb::Verb},
 };
-use serde_json::Value;
 
-use crate::cli::Commands;
-use crate::command_policy::CommandEffect;
-
-pub(crate) use disposition::pre_dispatch_error;
-
-pub(crate) fn dispatch(
-    mut cmd: Commands,
-    adapter: &dyn PlatformAdapter,
-    permission_report: &PermissionReport,
-    context: &CommandContext,
-) -> Result<Value, AppError> {
-    let effect = cmd.effect();
-    let stdin = crate::cli_args::stdin::input(&mut cmd).is_some();
-    let result = dispatch_command(cmd, effect, adapter, permission_report, context)
-        .map_err(|error| disposition::settle_unknown_delivery(error, effect));
-    crate::cli_args::stdin::redact_result(result, stdin)
+pub(crate) fn execute(
+    verb: Verb,
+    app: Option<&str>,
+    session_id: Option<&str>,
+    timeout: Option<u64>,
+) -> Result<Reply, VerbError> {
+    let deadline = Deadline::after(timeout.unwrap_or(DEFAULT_OPERATION_TIMEOUT_MS))
+        .map_err(|error| VerbError::usage(error.message))?;
+    let engine = engine::select()?;
+    let mut session = session::open(session_id);
+    let mut context = VerbContext {
+        engine: engine.as_ref(),
+        session: session.as_mut(),
+        deadline: &deadline,
+        app,
+    };
+    execute_verb(verb, &mut context)
 }
 
-fn dispatch_command(
-    cmd: Commands,
-    effect: CommandEffect,
-    adapter: &dyn PlatformAdapter,
-    permission_report: &PermissionReport,
-    context: &CommandContext,
-) -> Result<Value, AppError> {
-    tracing::debug!("dispatch: {}", cmd.name());
-    let overlay_session = if effect != CommandEffect::ReadOnly
-        && context.is_headed()
-        && context.cursor_overlay().is_enabled()
-    {
-        context.session_id().map(str::to_owned)
-    } else {
-        None
-    };
-    let mut batch_effects = None;
-    let scope = if cmd.runs_in_an_ended_session() {
-        context.session_end_scope()?
-    } else if effect != CommandEffect::ReadOnly {
-        context.mutating_command_scope(cmd.name())?
-    } else {
-        context.command_scope(cmd.name())?
-    };
-    if let Some(session_id) = overlay_session.as_ref() {
-        let _ = adapter.update_cursor_overlay(&CursorOverlayControl::hide(session_id.clone()));
-    }
-    let result = match cmd {
-        Commands::Snapshot(args) => observation::snapshot(args, adapter, context),
-        Commands::Find(args) => observation::find(args, adapter, context),
-        Commands::Screenshot(args) => observation::screenshot(args, adapter),
-        Commands::Get(args) => observation::get(args, adapter, context),
-        Commands::Is(args) => observation::is(args, adapter, context),
-        Commands::Click(args) => {
-            commands::click::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::DoubleClick(args) => {
-            commands::double_click::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::TripleClick(args) => {
-            commands::triple_click::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::RightClick(args) => {
-            commands::right_click::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::Type(args) => interaction::type_text(args, adapter, context),
-        Commands::SetValue(args) => interaction::set_value(args, adapter, context),
-        Commands::Clear(args) => {
-            commands::clear::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::Focus(args) => {
-            commands::focus::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::Select(args) => interaction::select(args, adapter, context),
-        Commands::Toggle(args) => {
-            commands::toggle::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::Check(args) => {
-            commands::check::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::Uncheck(args) => {
-            commands::uncheck::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::Expand(args) => {
-            commands::expand::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::Collapse(args) => {
-            commands::collapse::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::Scroll(args) => interaction::scroll(args, adapter, context),
-        Commands::ScrollTo(args) => {
-            commands::scroll_to::execute(interaction::ref_args(args), adapter, context)
-        }
-        Commands::Press(args) => keyboard_mouse::press(args, adapter, context),
-        Commands::KeyDown(args) => keyboard_mouse::key_down(args, adapter),
-        Commands::KeyUp(args) => keyboard_mouse::key_up(args, adapter),
-        Commands::Hover(args) => keyboard_mouse::hover(args, adapter, context),
-        Commands::Drag(args) => keyboard_mouse::drag(args, adapter, context),
-        Commands::MouseMove(args) => keyboard_mouse::mouse_move(args, adapter, context),
-        Commands::MouseClick(args) => keyboard_mouse::mouse_click(args, adapter, context),
-        Commands::MouseDown(args) => keyboard_mouse::mouse_down(args, adapter, context),
-        Commands::MouseUp(args) => keyboard_mouse::mouse_up(args, adapter, context),
-        Commands::MouseWheel(args) => keyboard_mouse::mouse_wheel(args, adapter, context),
-        Commands::Launch(args) => app_window::launch(args, adapter),
-        Commands::CloseApp(args) => app_window::close_app(args, adapter),
-        Commands::ListWindows(args) => app_window::list_windows(args, adapter),
-        Commands::ListDisplays => commands::list_displays::execute(adapter),
-        Commands::ListApps(args) => app_window::list_apps(args, adapter),
-        Commands::FocusWindow(args) => app_window::focus_window(args, adapter),
-        Commands::ResizeWindow(args) => app_window::resize_window(args, adapter),
-        Commands::MoveWindow(args) => app_window::move_window(args, adapter),
-        Commands::Minimize(args) => app_window::minimize(args, adapter),
-        Commands::Maximize(args) => app_window::maximize(args, adapter),
-        Commands::Restore(args) => app_window::restore(args, adapter),
-        Commands::ListSurfaces(args) => app_window::list_surfaces(args, adapter),
-        Commands::OpenSystemSurface(args) => {
-            app_window::open_system_surface(args, adapter, context)
-        }
-        Commands::OpenUrl(args) => app_window::open_url(args, adapter),
-        Commands::ListNotifications(args) => notifications::list(args, adapter, context),
-        Commands::DismissNotification(args) => notifications::dismiss(args, adapter, context),
-        Commands::DismissAllNotifications(args) => {
-            notifications::dismiss_all(args, adapter, context)
-        }
-        Commands::NotificationAction(args) => notifications::action(args, adapter, context),
-        Commands::ClipboardGet(args) => clipboard::get(args, adapter, context),
-        Commands::ClipboardSet(args) => clipboard::set(args, adapter),
-        Commands::ClipboardClear => commands::clipboard_clear::execute(adapter),
-        Commands::Wait(args) => system::wait(args, adapter, context),
-        Commands::Status => {
-            commands::status::execute_with_report_with_context(adapter, permission_report, context)
-        }
-        Commands::Permissions(args) => system::permissions(args, adapter, permission_report),
-        Commands::Version => commands::version::execute(),
-        Commands::Batch(args) => {
-            let effects = batch_effects.insert(Vec::new());
-            crate::batch::execute_recording_effects(
-                args,
-                adapter,
-                permission_report,
-                context,
-                effects,
-            )
-        }
-        Commands::Skills(args) => system::skills(args),
-        Commands::Session(args) => session::dispatch(args, adapter, context),
-        Commands::CursorOverlay(args) => cursor_overlay::dispatch(args, adapter, context),
-        Commands::Trace(args) => trace::dispatch(args, context),
-    };
-    if let Some(session_id) = overlay_session {
-        let _ = adapter.update_cursor_overlay(&CursorOverlayControl::show(session_id));
-    }
-    scope_end::complete(scope, result, batch_effects.as_deref())
+fn execute_verb(verb: Verb, context: &mut VerbContext<'_>) -> Result<Reply, VerbError> {
+    let result = verb.execute(context);
+    context.commit()?;
+    result
 }
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;

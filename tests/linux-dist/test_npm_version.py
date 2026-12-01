@@ -29,7 +29,7 @@ class InstalledVersionTests(unittest.TestCase):
                     path.write_text(body)
                     path.chmod(0o700)
 
-                version = json.dumps({"ok": True, "data": {"os": "linux", "target": "x86_64"}})
+                version = "deskref 1.6.0"
                 executable("uname", "#!/bin/sh\necho x86_64\n")
                 executable("node", f'''#!{sys.executable}
 import sys
@@ -67,5 +67,5 @@ os.execv({sys.executable!r}, [{sys.executable!r}, *sys.argv[1:]])
                            AGENT_DESKTOP_PRIVATE_SESSION=str(root), FAIL_VERSION=failed)
                 result = subprocess.run(["bash", str(scripts / "run-npm-install.sh"), str(archive)],
                                         env=env, capture_output=True, text=True, timeout=15)
-                self.assertEqual(result.returncode, 73 if failed == "none" else 17,
+                self.assertEqual(result.returncode, 0 if failed == "none" else 17,
                                  result.stdout + result.stderr)
