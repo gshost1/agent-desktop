@@ -1,0 +1,530 @@
+{
+  "command": [
+    "deskref",
+    "snap"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    },
+    "refs": [
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1000
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1001
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1002
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1003
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1004
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1005
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1006
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1007
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1008
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1009
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1010
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1011
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1012
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1013
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1014
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1015
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1016
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1017
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1018
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1019
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1020
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1021
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1022
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1023
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1024
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1025
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1026
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1027
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1028
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1029
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1030
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1031
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1032
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1033
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1034
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1035
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1036
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1037
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1038
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1039
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1040
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1041
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1042
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1043
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1044
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1045
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1046
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1047
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1048
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1049
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1050
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1051
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1052
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1053
+      },
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 1054
+      }
+    ]
+  },
+  "recording": {
+    "contract_version": 18,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "Fixture",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "block",
+                      "id": 2,
+                      "kind": "list",
+                      "items": [
+                        {
+                          "type": "control",
+                          "id": 3,
+                          "role": "button",
+                          "name": "First",
+                          "stable": {
+                            "key": "node 3"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        },
+                        {
+                          "type": "control",
+                          "id": 4,
+                          "role": "button",
+                          "name": "Last",
+                          "stable": {
+                            "key": "node 4"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        }
+                      ],
+                      "rows_below": 40
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "changes": null
+        }
+      }
+    ]
+  }
+}

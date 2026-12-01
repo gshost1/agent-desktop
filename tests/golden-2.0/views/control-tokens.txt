@@ -1,0 +1,6 @@
+app "Editor" window "Fixture"
+[e5 button Save]
+[e6 textbox Email = "ada@example.com" (required)]
+[e7 select Size = "M" options: S | M | L]
+[e8 checkbox Terms (checked)] [e9 button Economics (collapsed)] [e10 button] [e11 link Next]
+-- 4 lines, 202 chars, all shown

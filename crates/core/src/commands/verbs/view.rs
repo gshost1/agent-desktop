@@ -1,33 +1,30 @@
-use crate::{AppId, ChangesSince, Observation, Reply, ReplyRefs, ViewReply};
+use serde_json::json;
 
-use super::{context::VerbContext, snap_options::SnapOptions};
+use crate::{
+    AppId, Observation, Reply, ViewReply,
+    view::render::{options::Options, picture},
+};
+
+use super::context::VerbContext;
 
 pub(crate) fn reply(
     ctx: &mut VerbContext<'_>,
     app: &AppId,
     observation: Observation,
-    selection: SnapOptions,
-    root: Option<crate::NodeId>,
+    options: Options,
 ) -> Reply {
-    let mut refs = ReplyRefs::default();
-    for window in &observation.model.windows {
-        refs.block(ctx.session, app, &window.body);
-    }
-    if let Some(menu) = &observation.model.menubar {
-        refs.block(ctx.session, app, menu);
-    }
-    if let Some(ChangesSince::Changes(changes)) = &observation.changes {
-        refs.changes(ctx.session, app, changes);
-    }
+    let notes = ctx.session.notes();
+    let (text, refs) = picture::render(&observation.model, ctx.session, &notes, options);
+    let selection = (options.from.is_some() || options.to.is_some() || options.rows.is_some() || options.root.is_some()).then(|| {
+        json!({"from": options.from, "to": options.to, "rows": options.rows, "root": options.root})
+    });
     ctx.session.set_current_app(app);
     ctx.session.set_cursor(app, observation.model.version);
     Reply::View(Box::new(ViewReply {
         observation,
         refs,
-        notes: ctx.session.notes(),
-        from: selection.from,
-        to: selection.to,
-        rows: selection.rows,
-        root,
+        notes,
+        text,
+        selection,
     }))
 }

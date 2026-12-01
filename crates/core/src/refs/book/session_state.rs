@@ -15,6 +15,8 @@ use crate::contract::app_id::AppId;
 /// display and never change which number a node has. Cursors are keyed by `pid` and `started_ms`, so an app
 /// relaunched under a reused pid starts without a cursor.
 pub trait SessionState {
+    /// The number `number` would give the next new node, without giving it out.
+    fn next_number(&self) -> RefNumber;
     /// The ref for this node, giving it the next number if it has none. Call it when the node is printed. A store
     /// whose counter is exhausted returns `RefNumber(0)` and refuses the next `commit`.
     fn number(&mut self, owner: &RefOwner) -> RefNumber;

@@ -322,11 +322,12 @@ menu, an alert and an Electron app.
 
 ## D11. Pinned here, not built yet
 
-The binary on `feat/deskref-2` does not yet do these; each lands with the view renderer or the resident process:
-text output (the binary prints JSON in both modes until the renderer), `do STEP` as arguments, the §D7 texts of
-`target_kind` and the menu-path refusals, the role check before `select`, `check` and `uncheck` send (today a wrong
-kind ends in the engine's refusal, such as `action_not_supported`, not `target_kind`), `scroll down|up eN`,
-`snap --all`, `deskref --stop-resident` and `DESKREF_RESIDENT`, the resident process itself, and a failed `do`'s `--json` details as §A11 pins them
+The binary on `feat/deskref-2` does not yet do these; each lands with the action-reply renderer or the resident
+process: text for action replies (receipts, settle lines, deltas and the §A9 cap) and for errors (the §D7 texts,
+`target_kind` and the menu-path refusals included; views, `find`, `read` and the app list already print as text),
+`do STEP` as arguments, the role check before `select`, `check` and `uncheck` send (today a wrong kind ends in the
+engine's refusal, such as `action_not_supported`, not `target_kind`), `scroll down|up eN`, `deskref --stop-resident`
+and `DESKREF_RESIDENT`, the resident process itself, and a failed `do`'s `--json` details as §A11 pins them
 (`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
 
 ## D12. Settled points

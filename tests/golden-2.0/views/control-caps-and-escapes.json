@@ -1,0 +1,106 @@
+{
+  "command": [
+    "deskref",
+    "snap"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 18,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "Fixture",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "control",
+                      "id": 2,
+                      "role": "select",
+                      "name": "[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+                      "stable": {
+                        "key": "node 2"
+                      },
+                      "state": {
+                        "visible": true,
+                        "states": [
+                          "invalid",
+                          "required",
+                          "readonly",
+                          "disabled",
+                          "collapsed",
+                          "expanded",
+                          "mixed",
+                          "checked",
+                          "selected",
+                          "focused",
+                          "ignored"
+                        ],
+                        "options": [
+                          "A|B",
+                          "[C]",
+                          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                          "Choice 4",
+                          "Choice 5",
+                          "Choice 6",
+                          "Choice 7",
+                          "Choice 8",
+                          "Choice 9",
+                          "Choice 10",
+                          "Choice 11",
+                          "Choice 12",
+                          "Choice 13",
+                          "Choice 14",
+                          "Choice 15",
+                          "Choice 16",
+                          "Choice 17",
+                          "Choice 18",
+                          "Choice 19",
+                          "Choice 20",
+                          "Choice 21",
+                          "Choice 22"
+                        ]
+                      },
+                      "value": "one\r\n[2]\\ \"three\""
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "changes": null
+        }
+      }
+    ]
+  }
+}
