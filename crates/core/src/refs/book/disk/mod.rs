@@ -42,7 +42,11 @@ impl DiskSessionState {
         session: Option<&str>,
         deadline: Deadline,
     ) -> Result<Self, SessionError> {
-        let root = crate::refs::book::deskref_root::deskref_root()?;
+        let root = crate::refs::book::deskref_root::deskref_root().ok_or_else(|| {
+            SessionError::Storage {
+                message: "no home directory; set DESKREF_HOME to a session storage root".into(),
+            }
+        })?;
         let configured = std::env::var_os("DESKREF_SESSION");
         Self::open(
             &root,
