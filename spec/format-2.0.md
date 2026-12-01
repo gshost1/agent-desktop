@@ -114,8 +114,9 @@ sheet "Save":
   inside a native app); a plain group prints no line (§A4).
 - **Outline rows** print with their depth as indentation: `- [e50 row Documents (expanded)]`,
   `  - [e51 row Projects (collapsed)]`.
-- **Off-screen** controls do not print in the body. A scroll area with more content prints the §A5 marker
-  `… 40 more rows below: deskref scroll [e12 list Files] down`.
+- **Off-screen** controls do not print in the body. A scroll area with more content prints the §A5 marker where
+  it is cut: `… 40 more rows below: deskref scroll down in "Files"` (the block's label; the main area needs no
+  `in`).
 - **Engine truncation** (`AppModel.truncated`) prints, before the footer,
   `… not read: <N> nodes (app too large); deskref snap --root <T> reads one part`.
 - **Print budget:** set from the R1 fixtures so that p50 ≤ 1,200 and p90 ≤ 4,000 Ouro tokens and every fixture
@@ -206,3 +207,6 @@ app and the fixture app.
 2. Option and editability refusals (Part C point 5): deskref needs tool-neutral `option_unavailable`,
    `option_ambiguous` and `not_editable` in core.
 3. `(verified: …)` in receipts (Part C point 3): left out, `--json` only, unless agent-data-gen asks for it.
+4. Scrolling a block: blocks carry no ref (§A2 refs go to controls), so `scroll down in "<label>"` needs the
+   `in "<text>"` qualifier of §A14 to accept a block label as a scroll scope. Both tools have scrollable regions;
+   proposed for core.
