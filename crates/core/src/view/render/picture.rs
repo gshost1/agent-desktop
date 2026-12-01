@@ -23,10 +23,13 @@ mod review_tests;
 
 pub(crate) fn validate_root(model: &AppModel, options: Options) -> Result<(), VerbError> {
     if let Some(root) = options.root
-        && header::window(model, options)
-            .filter(|(_, window)| window.on_screen)
-            .and_then(|(_, window)| Index::window(window).controls.get(&root).copied())
-            .is_none_or(|control| !control.state.visible)
+        && Index::view(
+            model,
+            header::window(model, options).map(|(_, window)| window),
+        )
+        .controls
+        .get(&root)
+        .is_none_or(|control| !control.state.visible)
     {
         return Err(VerbError::refusal(
             RefusalCode::StaleRef,
@@ -62,11 +65,11 @@ pub(crate) fn render(
     if let Some((_, window)) = window {
         plan.title = &window.title;
         if let Some(root) = options.root {
-            let index = Index::window(window);
+            let index = Index::view(model, Some(window));
             if let Some(control) = index
                 .controls
                 .get(&root)
-                .filter(|control| window.on_screen && control.state.visible)
+                .filter(|control| control.state.visible)
             {
                 plan.push(Line::text("").with_control(control));
                 if let Some(block) = index.held.get(&root) {
@@ -154,7 +157,12 @@ impl Printed<'_> {
                 continue;
             }
             if clipped {
-                self.cuts.push(Cut::new(1, "line", command()));
+                let command = if line.cuts.iter().any(|cut| cut.kind == "paragraph") {
+                    "deskref read"
+                } else {
+                    "deskref snap --all"
+                };
+                self.cuts.push(Cut::new(1, "line", command));
             }
             let _ = writeln!(out, "{text}");
             self.ordered.extend(pending.iter().map(|(id, _)| *id));

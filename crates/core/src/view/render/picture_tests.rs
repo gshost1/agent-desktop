@@ -188,11 +188,12 @@ fn packing_checks_page_text_width_and_printed_line_width() {
     );
     let lines: Vec<_> = output.lines().collect();
     assert_eq!(lines[1], "toolbar:");
-    assert_eq!(lines[2], format!("  {forty} · {} · ok", "\\[".repeat(30)));
-    assert_eq!(lines[3], "  wrap · [e1 textbox Find]");
-    assert_eq!(lines[4], format!("  {forty_one}"));
-    assert_eq!(lines[5], format!("  [e2 button {}]", "\\]".repeat(28)));
-    assert_eq!(lines[6], "  [e3 button Last]");
+    assert_eq!(lines[2], format!("  {forty}"));
+    assert_eq!(lines[3], format!("  {}", "\\[".repeat(30)));
+    assert_eq!(lines[4], "  ok · wrap · [e1 textbox Find]");
+    assert_eq!(lines[5], format!("  {forty_one}"));
+    assert_eq!(lines[6], format!("  [e2 button {}]", "\\]".repeat(28)));
+    assert_eq!(lines[7], "  [e3 button Last]");
 }
 
 #[test]

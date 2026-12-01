@@ -2,7 +2,7 @@ use crate::{Block, BlockKind, Item, NodeId, WindowKind};
 
 use super::{
     cut::Cut,
-    items::{is_form_control, is_form_item, without_repeated_labels},
+    items::without_repeated_labels,
     line::Line,
     literal,
     numbers::Numbers,
@@ -87,51 +87,58 @@ impl<'data> Body<'data, '_> {
         let visible: Vec<_> = without_repeated_labels(items, self.title)
             .filter(|item| !menu || !matches!(item, Item::Text(_)))
             .collect();
-        let mut items = visible
-            .chunk_by(|left, right| is_form_item(left) && is_form_item(right))
-            .flat_map(|run| {
-                let has_form_control = run.iter().any(|item| is_form_control(item));
-                run.iter().map(move |&item| (item, has_form_control))
-            })
-            .peekable();
-        while let Some((item, in_form)) = items.next() {
-            if let Item::Control(control) = item {
-                line.control(self, control);
-                if let Some(held) = items.peek().and_then(|(item, _)| held_by(item, control.id)) {
-                    items.next();
+        let mut index = 0;
+        let mut run_end = 0;
+        let mut in_form = false;
+        let mut prose_end = 0;
+        let mut prose_cap = 0;
+        while let Some(&item) = visible.get(index) {
+            if index >= run_end {
+                if in_form {
                     line.flush(self);
-                    self.held(held, depth + 2);
                 }
-                continue;
+                let (len, mixed) = line.form_run(&visible[index..], &self.numbers);
+                run_end = index + len.max(1);
+                in_form = mixed;
+                if in_form {
+                    line.flush(self);
+                }
             }
             match item {
+                Item::Control(control) => {
+                    line.control(self, control);
+                    if let Some(held) = visible
+                        .get(index + 1)
+                        .and_then(|item| held_by(item, control.id))
+                    {
+                        index += 1;
+                        line.flush(self);
+                        self.held(held, depth + 2);
+                    }
+                }
+                Item::Text(text) if in_form => line.text(self, &text.text),
                 Item::Text(text) => {
-                    let mut prose = vec![(text, in_form)];
-                    while let Some(&(Item::Text(text), in_form)) = items.peek() {
-                        prose.push((text, in_form));
-                        items.next();
+                    if index >= prose_end {
+                        let texts = visible[index..].iter().map_while(|item| match item {
+                            Item::Text(text) => Some(text.text.as_str()),
+                            _ => None,
+                        });
+                        prose_end = index + texts.clone().count();
+                        let paragraphs = texts
+                            .flat_map(str::lines)
+                            .filter(|value| literal::width(value) > ITEM_WIDTH)
+                            .count();
+                        prose_cap = self.options.prose_limit(paragraphs);
                     }
-                    let paragraphs = prose
-                        .iter()
-                        .flat_map(|(text, _)| text.text.lines())
-                        .filter(|value| literal::width(value) > ITEM_WIDTH)
-                        .count();
-                    let cap = self.options.prose_limit(paragraphs);
-                    for (text, in_form) in prose {
-                        if in_form {
-                            line.text(self, &text.text);
-                        } else {
-                            line.flush(self);
-                            self.text(&text.text, depth, cap);
-                        }
-                    }
+                    line.flush(self);
+                    self.text(&text.text, depth, prose_cap);
                 }
                 Item::Block(block) => {
                     line.flush(self);
                     self.block(block, depth);
                 }
-                Item::Control(_) => {}
             }
+            index += 1;
         }
         line.flush(self);
     }

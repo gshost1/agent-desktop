@@ -1,31 +1,17 @@
-use crate::{Item, RoleWord, TextItem};
+use crate::{Control, Item, RoleWord, TextItem};
 
-use super::{body::held_by, literal, pack::ITEM_WIDTH};
+use super::body::held_by;
 
-pub(super) fn is_form_item(item: &Item) -> bool {
-    match item {
-        Item::Control(control) => control.role == RoleWord::Button || is_form_control(item),
-        Item::Text(text) => {
-            literal::width(&text.text) <= ITEM_WIDTH && !text.text.contains(['\r', '\n'])
-        }
-        Item::Block(_) => false,
-    }
-}
-
-pub(super) fn is_form_control(item: &Item) -> bool {
+pub(super) fn is_form_control(control: &Control) -> bool {
     matches!(
-        item,
-        Item::Control(control)
-            if matches!(
-                control.role,
-                RoleWord::Textbox
-                    | RoleWord::Select
-                    | RoleWord::Checkbox
-                    | RoleWord::Radio
-                    | RoleWord::Switch
-                    | RoleWord::Slider
-                    | RoleWord::Stepper
-            )
+        control.role,
+        RoleWord::Textbox
+            | RoleWord::Select
+            | RoleWord::Checkbox
+            | RoleWord::Radio
+            | RoleWord::Switch
+            | RoleWord::Slider
+            | RoleWord::Stepper
     )
 }
 

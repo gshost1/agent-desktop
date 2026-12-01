@@ -12,6 +12,7 @@ use super::{
 impl<'data> Body<'data, '_> {
     pub(super) fn rows(&mut self, block: &'data Block, depth: usize, heading: bool) {
         let table = block.kind == BlockKind::Table;
+        let outline = block.kind == BlockKind::Outline;
         let word = if table { "row" } else { "item" };
         let label = block
             .label
@@ -22,7 +23,9 @@ impl<'data> Body<'data, '_> {
             .items
             .iter()
             .enumerate()
-            .filter(|(_, item)| is_row(item, self.title))
+            .filter(|(_, item)| {
+                (!outline || direct_outline(item).is_none()) && is_row(item, self.title)
+            })
             .collect();
         let total = rows.len();
         let title = match (&label, table) {
@@ -49,21 +52,26 @@ impl<'data> Body<'data, '_> {
         if heading {
             self.push(Line::text(header));
         }
-        let (start, end) =
-            self.options
-                .rows
-                .map_or((0, self.options.row_limit), |(first, last)| {
-                    (
-                        first.saturating_sub(1) as usize,
-                        last.map_or(usize::MAX, |last| last as usize),
-                    )
-                });
+        let (start, end) = self.options.rows.filter(|_| heading).map_or(
+            (0, self.options.row_limit),
+            |(first, last)| {
+                (
+                    first.saturating_sub(1) as usize,
+                    last.map_or(usize::MAX, |last| last as usize),
+                )
+            },
+        );
         let start = start.min(total);
         let end = end.min(total).max(start);
         let row_depth = if table { depth + 2 } else { depth };
         let line_start = self.lines.len();
         if start > 0 {
             self.row_cut(row_depth, word, start, total, None);
+        } else if outline {
+            let first = rows.first().map_or(block.items.len(), |(index, _)| *index);
+            for nested in block.items[..first].iter().filter_map(direct_outline) {
+                self.nested_rows(nested, row_depth + 2);
+            }
         }
         for (position, &(index, item)) in rows.iter().enumerate().take(end).skip(start) {
             let prefix = if table {
@@ -87,6 +95,17 @@ impl<'data> Body<'data, '_> {
                     row_depth,
                     &prefix,
                 ),
+            }
+            if outline {
+                let next = rows
+                    .get(position + 1)
+                    .map_or(block.items.len(), |(index, _)| *index);
+                for nested in block.items[index + 1..next]
+                    .iter()
+                    .filter_map(direct_outline)
+                {
+                    self.nested_rows(nested, row_depth + 2);
+                }
             }
         }
         if end < total {
@@ -250,6 +269,13 @@ fn is_collection(block: &Block) -> bool {
         block.kind,
         BlockKind::Table | BlockKind::List | BlockKind::Outline
     )
+}
+
+fn direct_outline(item: &Item) -> Option<&Block> {
+    match item {
+        Item::Block(block) if block.kind == BlockKind::Outline => Some(block),
+        _ => None,
+    }
 }
 
 fn is_column(block: &Block) -> bool {

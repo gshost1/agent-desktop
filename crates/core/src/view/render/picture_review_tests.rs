@@ -1,4 +1,4 @@
-use crate::{AppModel, Block, BlockKind, Item, MemorySessionState, NodeId, WindowKind};
+use crate::{AppModel, Block, BlockKind, Item, MemorySessionState, NodeId, RoleWord, WindowKind};
 
 use super::{
     Options, render,
@@ -255,4 +255,122 @@ fn window_title_echoes_are_suppressed_only_under_their_own_header() {
             "\ndialog \"Prompt\": Fixture\nPrompt\n1 item:\n- Item\n[e1 button Fixture]\n"
         )
     );
+}
+
+#[test]
+fn review_wide_form_control_does_not_qualify_adjacent_items_for_a_run() {
+    let output = output(
+        &model(vec![
+            text(2, "Mode"),
+            control(3, "Edit".into()),
+            textbox(4, "a".repeat(28)),
+            text(5, "After"),
+        ]),
+        Options::default(),
+    );
+    assert!(output.contains("\nMode\n[e1 button Edit]\n"), "{output}");
+}
+
+#[test]
+fn review_form_text_does_not_pack_with_a_preceding_link() {
+    let mut help = control(2, "Help".into());
+    if let Item::Control(control) = &mut help {
+        control.role = RoleWord::Link;
+    }
+    let output = output(
+        &model(vec![help, text(3, "Email:"), textbox(4, "X".into())]),
+        Options::default(),
+    );
+    assert!(
+        output.contains("\n[e1 link Help]\nEmail: · [e2 textbox X]\n"),
+        "{output}"
+    );
+}
+
+#[test]
+fn review_form_text_measures_escaped_brackets() {
+    let output = output(
+        &model(vec![
+            text(2, &format!("[{}]", "a".repeat(37))),
+            textbox(3, "X".into()),
+        ]),
+        Options::default(),
+    );
+    assert!(
+        output.contains(&format!("\n\\[{}\\]\n[e1 textbox X]\n", "a".repeat(37))),
+        "{output}"
+    );
+}
+
+#[test]
+fn review_window_root_can_find_a_visible_control_in_its_sheet() {
+    let mut model = with_modal(model(vec![]), vec![control(21, "Save".into())]);
+    model.windows[1].kind = WindowKind::Sheet;
+    let mut other = model.windows[0].clone();
+    other.id = NodeId(30);
+    other.body.id = other.id;
+    other.body.items = vec![control(31, "Other".into())];
+    model.windows.push(other);
+    let options = Options {
+        window: Some(NodeId(1)),
+        root: Some(NodeId(21)),
+        ..Options::default()
+    };
+    super::validate_root(&model, options).unwrap();
+    assert!(output(&model, options).contains("\n[e1 button Save]\n"));
+    let error = super::validate_root(
+        &model,
+        Options {
+            root: Some(NodeId(31)),
+            ..options
+        },
+    )
+    .unwrap_err();
+    assert_eq!(error.code, "stale_ref");
+}
+
+#[test]
+fn review_clipped_line_in_a_line_window_offers_an_unlimited_view() {
+    let output = output(
+        &model(vec![text(2, "First"), text(3, &"a".repeat(35))]),
+        Options {
+            from: Some(2),
+            to: Some(2),
+            chars: Some(20),
+            ..Options::default()
+        },
+    );
+    assert!(
+        output.ends_with("cut: 1 line; more: deskref snap --all\n"),
+        "{output}"
+    );
+}
+
+#[test]
+fn review_direct_nested_outline_belongs_to_the_preceding_row() {
+    let model = model(vec![block(
+        10,
+        BlockKind::Outline,
+        vec![
+            text(2, "A"),
+            block(11, BlockKind::Outline, vec![text(3, "a1")]),
+            text(4, "B"),
+        ],
+    )]);
+    let selected = output(
+        &model,
+        Options {
+            rows: Some((2, Some(2))),
+            ..Options::default()
+        },
+    );
+    assert!(
+        selected.contains(
+            "\n2 items:\n… 1 item before these (2 in all): deskref snap --rows 1-\n- B\n"
+        ),
+        "{selected}"
+    );
+    assert!(!selected.contains("a1"), "{selected}");
+    let all = output(&model, Options::default());
+    assert!(all.contains("\n2 items:\n- A\n  - a1\n- B\n"), "{all}");
 }

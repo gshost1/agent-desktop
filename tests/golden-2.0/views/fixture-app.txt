@@ -4,14 +4,24 @@ fixture-title · Clicks & Mouse · Text Input · State Controls · [e1 button pr
 [e4 button double-target] [e5 textbox silent-text-input] [e6 slider value-slider = "0"] · idle · 0
 [e7 textbox secure-input = ""] [e8 button triple-target]
 [e9 stepper value-stepper = "0" (readonly)]
-empty · idle · 0 · [e10 button context-target] · idle
+empty
+idle
+0
+[e10 button context-target]
+idle
 [e11 textbox multiline-input = "line one⏎line two"]
 [e12 item = "0" (disabled)]
 [e13 disclosure disclosure-section = "false"]
-[e14 button hover-target] [e15 link example-link] · idle · [e16 button twin-control] [e17 button twin-control]
-idle · Choices · Collections · Async & Dynamic
+[e14 button hover-target] [e15 link example-link]
+idle
+[e16 button twin-control] [e17 button twin-control]
+idle
+Choices
+Collections
+Async & Dynamic
 [e18 select Option Picker = "Alpha" (readonly)]
-Alpha · Radio Group
+Alpha
+Radio Group
 Radio Group:
   [e19 radio One = "1" (selected) (checked)]
   [e20 radio Two = "0"] [e21 radio Three = "0"]
@@ -124,4 +134,4 @@ plain
 0
 [e41 item = "0"] [e42 button] [e43 button] [e44 button] [e45 button] [e46 item = "0"] [e47 button]
 [e48 button] [e49 button Close] [e50 button Full Screen] [e51 button Minimize]
--- 125 lines, 2.9k chars, all shown
+-- 135 lines, 2.8k chars, all shown
