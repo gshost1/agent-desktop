@@ -1,8 +1,8 @@
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::engine::legacy::{
     fake_adapter::{FakeAdapter, tree},
     legacy_engine::LegacyEngine,
 };
-use crate::refs::refs_test_support::HomeGuard;
 use crate::wait::deadline::VirtualClock;
 use crate::{AppId, Deadline, Engine, NodeId, RefusalCode, Target, WaitCondition};
 
@@ -15,7 +15,7 @@ fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
 
 #[test]
 fn unknown_id_is_refused_for_gone_focus_and_state_before_observation() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let unknown = Target::Id { id: NodeId(1) };
@@ -39,7 +39,7 @@ fn unknown_id_is_refused_for_gone_focus_and_state_before_observation() {
 
 #[test]
 fn a_known_id_that_disappears_still_satisfies_gone() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let id = engine.search(&app, "Other", None, &deadline).unwrap()[0]
@@ -65,7 +65,7 @@ fn a_known_id_that_disappears_still_satisfies_gone() {
 
 #[test]
 fn a_gone_wait_succeeds_after_history_and_the_node_table_evict_the_id() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let id = engine.search(&app, "Ready", None, &deadline).unwrap()[0]
@@ -114,7 +114,7 @@ fn a_gone_wait_succeeds_after_history_and_the_node_table_evict_the_id() {
 
 #[test]
 fn text_wait_reads_an_unfocused_on_screen_window_again() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     engine.model(&app, None, &deadline).unwrap();

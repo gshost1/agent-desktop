@@ -1,11 +1,11 @@
 use super::super::{app_state::LegacyAppState, fake_adapter::FakeAdapter, model_walk};
 use super::*;
-use crate::refs::refs_test_support::HomeGuard;
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::{Engine, EngineAction, NodeId, PointerButton, Target};
 
 #[test]
 fn engine_holds_the_app_lock_for_the_entire_state_operation() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::standard().unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
@@ -44,7 +44,7 @@ fn inventory_uses_the_adapter_timestamp_and_refuses_a_missing_process() {
 
 #[test]
 fn reusing_a_pid_creates_separate_state_and_refuses_the_old_app_and_node_ids() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::standard().unwrap();
     let old_app = engine.apps(&deadline).unwrap().remove(0);

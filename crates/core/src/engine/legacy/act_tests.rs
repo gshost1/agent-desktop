@@ -1,7 +1,7 @@
 use super::LegacyEngine;
 use crate::adapter::minimal_accessibility_node;
 use crate::engine::legacy::fake_adapter::FakeAdapter;
-use crate::refs::refs_test_support::HomeGuard;
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::wait::deadline::VirtualClock;
 use crate::{
     Action, ActionResult, ActionStep, AdapterError, AppId, BlockKind, Change, Deadline, Delivery,
@@ -70,7 +70,7 @@ fn refused(kind: &str) -> AdapterError {
 
 #[test]
 fn menu_press_addresses_the_app_and_reloads_the_newly_focused_window() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let model = engine.model(&app, None, &deadline).unwrap();
@@ -107,7 +107,7 @@ fn menu_press_addresses_the_app_and_reloads_the_newly_focused_window() {
 
 #[test]
 fn menu_press_uses_the_menubar_id_when_available() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let mut menubar = minimal_accessibility_node("menubar", "Menu bar");
@@ -158,7 +158,7 @@ fn menu_press_uses_the_menubar_id_when_available() {
 
 #[test]
 fn menu_path_refusals_preserve_codes_without_dispatching_a_press() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let target = Target::Locate {
         locator: menu_path(),
@@ -182,7 +182,7 @@ fn menu_path_refusals_preserve_codes_without_dispatching_a_press() {
 
 #[test]
 fn menu_path_requires_a_single_left_click_and_cannot_be_located() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let target = Target::Locate {
         locator: menu_path(),
@@ -210,7 +210,7 @@ fn menu_path_requires_a_single_left_click_and_cannot_be_located() {
 
 #[test]
 fn text_selection_passes_the_strict_ref_and_only_reads_back_verified_text() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let id = editor(&engine, &app, &deadline);
@@ -260,7 +260,7 @@ fn text_selection_passes_the_strict_ref_and_only_reads_back_verified_text() {
 
 #[test]
 fn text_selection_refuses_missing_and_ambiguous_matches_without_dispatch() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let target = Target::Id {
         id: editor(&engine, &app, &deadline),
@@ -284,7 +284,7 @@ fn text_selection_refuses_missing_and_ambiguous_matches_without_dispatch() {
 
 #[test]
 fn text_selection_does_not_dispatch_if_strict_ref_resolution_fails() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let target = Target::Id {
         id: editor(&engine, &app, &deadline),

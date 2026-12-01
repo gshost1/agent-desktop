@@ -1,9 +1,10 @@
 use super::*;
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::engine::legacy::{
     fake_adapter::{FakeAdapter, tree},
     locate,
 };
-use crate::refs::refs_test_support::{HomeGuard, TempDir};
+use crate::refs::refs_test_support::TempDir;
 use crate::{
     ActionResult, ActionStep, AdapterError, Change, DeliverySemantics, EngineLocator,
     PointerButton, RefusalCode, WindowKind,
@@ -49,7 +50,7 @@ fn click() -> EngineAction {
 
 #[test]
 fn unchanged_reads_keep_ids_and_version_and_observe_returns_the_text_delta() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let first = engine.model(&app, None, &deadline).unwrap();
     let second = engine.model(&app, None, &deadline).unwrap();
@@ -88,7 +89,7 @@ fn unchanged_reads_keep_ids_and_version_and_observe_returns_the_text_delta() {
 
 #[test]
 fn reading_another_window_preserves_the_first_body_and_refreshes_window_metadata() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let first = engine.model(&app, None, &deadline).unwrap();
     engine.adapter.windows.lock().unwrap()[0].title = "Renamed".into();
@@ -112,7 +113,7 @@ fn reading_another_window_preserves_the_first_body_and_refreshes_window_metadata
 
 #[test]
 fn a_new_token_rebinds_refs_and_descriptions_to_the_old_id() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let first = engine.model(&app, None, &deadline).unwrap();
     let id = run_id(&first);
@@ -150,7 +151,7 @@ fn a_new_token_rebinds_refs_and_descriptions_to_the_old_id() {
 
 #[test]
 fn an_unknown_id_is_refused_before_dispatch() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let error = engine
         .act(&app, &Target::Id { id: NodeId(1) }, &click(), &deadline)
@@ -162,7 +163,7 @@ fn an_unknown_id_is_refused_before_dispatch() {
 
 #[test]
 fn action_dispositions_survive_the_ref_action_pipeline() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = crate::wait::deadline::VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let before = engine.model(&app, None, &deadline).unwrap();
@@ -237,7 +238,7 @@ fn action_dispositions_survive_the_ref_action_pipeline() {
 
 #[test]
 fn search_reads_on_screen_unfocused_windows_without_a_prior_model_read() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let hits = engine.search(&app, "Other", None, &deadline).unwrap();
     assert_eq!(hits.len(), 1);
@@ -247,7 +248,7 @@ fn search_reads_on_screen_unfocused_windows_without_a_prior_model_read() {
 
 #[test]
 fn adapter_refusal_kinds_reach_the_action_outcome() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let model = engine.model(&app, None, &deadline).unwrap();
     let target = Target::Id { id: run_id(&model) };
@@ -284,6 +285,7 @@ fn state_survives_a_new_engine_under_configured_home() {
         assert_eq!(second.model(&same_app, None, &deadline).unwrap(), recovered);
         return;
     }
+    let _serial = LegacyHome::new();
     let home = TempDir::new();
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
@@ -313,7 +315,7 @@ fn state_survives_a_new_engine_under_configured_home() {
 #[test]
 fn wait_returns_met_or_a_normal_timeout() {
     let _clock = crate::wait::deadline::VirtualClock::freeze();
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let reached = engine
         .wait(
