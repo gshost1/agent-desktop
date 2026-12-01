@@ -179,6 +179,7 @@ def attempt(a, run_id, rdir):
     finally:
         front = watch.stop()
         wall = time.time() - t0
+        resident = stop_resident(program, env, cwd)
         crashed = [f"{app} during the run" for app in rn.crashed_apps()]
         cleanup_failed = []
         try:
@@ -204,7 +205,7 @@ def attempt(a, run_id, rdir):
            "task": a.task, "round": a.round, "model": a.model, "success": ok, "verify": why, "wall_s": round(wall, 3),
            "calls": result["calls"], "stop": result["stop"], "prompt_tokens": result["prompt_tokens"],
            "completion_tokens": result["completion_tokens"], "truncated_views": result["truncated_views"],
-           "view_tokens_max": max(result["view_tokens"], default=None),
+           "view_tokens_max": max(result["view_tokens"], default=None), "resident_stop": resident,
            "violations": forbidden[:5], "cap_s": th.NATIVE_CAP_S, "timed_out": result["stop"] == "cap",
            "views": str(rdir / "views"), "cleanup_failed": cleanup_failed, "host": a.host, "slot": a.slot,
            "experiment": a.experiment, "valid": not crashed and not result["stop"].startswith("model_error"), **front}
@@ -218,6 +219,15 @@ def attempt(a, run_id, rdir):
     print(f"{run_id} {a.arm:8} {a.task} ok={ok!s:5} wall={wall:6.1f}s calls={result['calls']} "
           f"stop={result['stop']} truncated={result['truncated_views']} | {why}", flush=True)
     return row
+
+
+def stop_resident(program, env, cwd):
+    """deskref 2.0 keeps a resident process per state root; stop this run's so its AXObservers do not outlive the
+    run (`deskref --stop-resident`, which waits for the exit). 1.6 has none. Returns what the tool printed."""
+    if program != "deskref":
+        return None
+    rc, output, _ = run_tool([program, "--stop-resident"], env, cwd, timeout=10)
+    return f"exit {rc}: {output.strip()[:160]}"
 
 
 def record_infra_fault(a, task, run_id, rdir, fault):

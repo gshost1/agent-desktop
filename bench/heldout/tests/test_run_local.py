@@ -166,6 +166,16 @@ class RunToolTests(unittest.TestCase):
             self.assertIn("done", output)
 
 
+class StopResidentTests(unittest.TestCase):
+    def test_only_deskref_gets_stopped_and_the_call_is_recorded(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as tmp:
+            fake_tool(tmp, "deskref")
+            env = dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}")
+            self.assertIsNone(run_local.stop_resident("agent-desktop", env, tmp))
+            self.assertEqual(run_local.stop_resident("deskref", env, tmp),
+                             "exit 0: VIEW from deskref args: --stop-resident")
+
+
 class DemoTaskTests(unittest.TestCase):
     def test_the_demo_macctl_takes_the_timeout_desktop_passes(self):
         import inspect
