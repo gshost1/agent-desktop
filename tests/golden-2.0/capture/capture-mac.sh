@@ -9,8 +9,8 @@
 #          SKIP_FIXTURE_APP=1          skip building tests/fixture-app (needs swiftc)
 # Output:  OUT_DIR (default ~/deskref2-r1-<timestamp>) and OUT_DIR.tar.gz
 #
-# The run takes focus for 5-10 minutes: it launches apps, opens a menu, a Save sheet and an
-# alert, and closes them again with Escape. Do not use the Mac while it runs. It quits only
+# The run takes focus for 5-10 minutes: it launches apps, opens a menu, a Save sheet (on a new,
+# empty TextEdit document) and a Finder alert, and closes them again with Escape. Do not use the Mac while it runs. It quits only
 # apps it launched itself, never saves a document and never clicks a button in a dialog.
 set -uo pipefail
 
@@ -103,7 +103,7 @@ first_ref() {
 
 open_menu() {
   local app="$1" title="$2" ref
-  ref="$("$AD" find --app "$app" --role menubaritem --name "$title" 2>> "$LOG" | first_ref)"
+  ref="$("$AD" find --app "$app" --role menuitem --name "$title" 2>> "$LOG" | first_ref)"
   [ -n "$ref" ] || { log "no menubar item $title in $app"; return 1; }
   "$AD" click "$ref" >> "$LOG" 2>&1
   wait_surface "$app" menu
@@ -138,11 +138,14 @@ if open_menu TextEdit Format; then
   close_overlay TextEdit
 fi
 
-"$AD" press cmd+shift+s --app TextEdit --headed >> "$LOG" 2>&1
+"$AD" press cmd+n --app TextEdit --headed >> "$LOG" 2>&1
+wait_window TextEdit
+"$AD" press cmd+s --app TextEdit --headed >> "$LOG" 2>&1
 wait_surface TextEdit sheet
 capture textedit-save-sheet TextEdit --surface sheet
 capture textedit-save-sheet-window TextEdit
 close_overlay TextEdit
+"$AD" press cmd+w --app TextEdit --headed >> "$LOG" 2>&1
 
 start_app Calculator
 capture calculator Calculator
@@ -167,16 +170,15 @@ if open_menu Safari File; then
   close_overlay Safari
 fi
 
-osascript -e 'display alert "deskref fixture alert" message "A fixture for the 2.0 view format. The capture closes it with Escape." buttons {"Cancel", "OK"} default button "OK"' >> "$LOG" 2>&1 &
+osascript -e 'tell application "Finder" to display alert "deskref fixture alert" message "A fixture for the 2.0 view format. The capture closes it with Escape." buttons {"Cancel", "OK"} default button "OK"' >> "$LOG" 2>&1 &
 alert_pid=$!
-sleep 3
-alert_app="$("$AD" list-apps 2>/dev/null | grep -oE '"name":"(osascript|Script Editor|System Events)"' | head -1 | sed -E 's/"name":"(.*)"/\1/')"
-if [ -n "$alert_app" ]; then
-  capture alert-osascript "$alert_app" --surface alert
-  capture alert-osascript-window "$alert_app"
+if wait_surface Finder alert; then
+  capture alert-finder Finder --surface alert
+  capture alert-finder-window Finder
 else
-  log "alert app not found in list-apps"
+  log "no alert surface on Finder"
 fi
+close_overlay Finder
 kill "$alert_pid" 2>/dev/null
 
 for app in "Visual Studio Code" "Cursor" "Obsidian"; do
@@ -204,7 +206,10 @@ fi
 if [ "${SKIP_FIXTURE_APP:-0}" != "1" ] && command -v swiftc > /dev/null; then
   log "build fixture app"
   if bash "$repo/tests/fixture-app/build.sh" "$OUT/work" >> "$LOG" 2>&1; then
-    open "$OUT/work/AgentDeskFixture.app" >> "$LOG" 2>&1
+    lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+    "$lsregister" -f "$OUT/work/AgentDeskFixture.app" >> "$LOG" 2>&1
+    "$AD" launch com.agentdesktop.fixture --activate --timeout 30000 >> "$LOG" 2>&1 \
+      || open "$OUT/work/AgentDeskFixture.app" >> "$LOG" 2>&1
     launched+=("AgentDeskFixture")
     wait_window AgentDeskFixture
     capture fixture-app AgentDeskFixture
