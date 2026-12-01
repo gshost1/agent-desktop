@@ -172,7 +172,7 @@ mod imp {
             }
 
             Action::Scroll(direction, amount) => {
-                let (mechanism, verified) = crate::actions::scroll::ax_scroll(
+                let report = crate::actions::scroll::scroll_report::scroll_and_report(
                     el,
                     direction,
                     *amount,
@@ -181,9 +181,11 @@ mod imp {
                 )?;
                 steps.push(
                     ActionStep::succeeded("Scroll")
-                        .with_mechanism(mechanism)
-                        .with_verified(verified),
+                        .with_mechanism(report.mechanism)
+                        .with_verified(report.verified),
                 );
+                return Ok(ActionResult::from_execution(action, steps)
+                    .with_scroll_position(report.moved, report.at_end));
             }
 
             Action::Check => {

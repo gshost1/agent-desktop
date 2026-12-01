@@ -53,6 +53,22 @@ pub(super) fn capture_settled(
     signals
 }
 
+/// [`capture_settled`] with the light sampling of [`capture_for_search`]: the
+/// position read taken around every scroll to report movement and the end.
+pub(super) fn capture_position(
+    area: &AXElement,
+    direction: &Direction,
+    deadline: Deadline,
+) -> ScrollSignals {
+    let mut signals = capture_for_search(area, direction, deadline);
+    if signals.bar.is_none() {
+        signals.at_end = area_at_end(None, direction, || {
+            Some(content_fits(area, direction, deadline))
+        });
+    }
+    signals
+}
+
 fn capture_sampling(
     area: &AXElement,
     direction: &Direction,

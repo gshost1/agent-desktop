@@ -86,6 +86,25 @@ impl ActionResult {
             == Some(PENDING_COMMIT)
     }
 
+    /// Records what a scroll's area showed before and after it: whether it moved, and whether it now sits at
+    /// its end on the scrolled axis. `None` means the reads could not tell.
+    pub fn with_scroll_position(mut self, moved: Option<bool>, at_end: Option<bool>) -> Self {
+        let details = self.details.get_or_insert_with(|| serde_json::json!({}));
+        if let Some(details) = details.as_object_mut() {
+            details.insert(
+                SCROLL_POSITION.into(),
+                serde_json::json!({ "moved": moved, "at_end": at_end }),
+            );
+        }
+        self
+    }
+
+    /// The `(moved, at_end)` pair recorded by [`ActionResult::with_scroll_position`].
+    pub fn scroll_position(&self) -> Option<(Option<bool>, Option<bool>)> {
+        let position = self.details.as_ref()?.get(SCROLL_POSITION)?;
+        Some((position["moved"].as_bool(), position["at_end"].as_bool()))
+    }
+
     pub fn satisfied_without_delivery(action: impl Into<String>) -> Self {
         Self {
             action: action.into(),
@@ -157,6 +176,7 @@ fn delivery_summary(steps: &[ActionStep]) -> (bool, bool) {
 }
 
 const PENDING_COMMIT: &str = "pending";
+const SCROLL_POSITION: &str = "scroll_position";
 const UNOBSERVED_COMMIT: &str = "unobserved";
 
 const fn default_action_disposition() -> DeliverySemantics {

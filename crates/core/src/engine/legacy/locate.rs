@@ -6,9 +6,7 @@ use super::{
     model_walk::{self, ModelNode},
     name_match::{normalize, rank, scope_rank},
 };
-use crate::{
-    AppModel, BlockKind, EngineError, EngineLocator, NodeId, RefusalCode, RoleWord, Target,
-};
+use crate::{AppModel, EngineError, EngineLocator, NodeId, RefusalCode, RoleWord, Target};
 use std::collections::BTreeMap;
 
 pub(super) fn resolve(
@@ -202,11 +200,7 @@ fn block(model: &AppModel, label: &str) -> Result<NodeId, EngineError> {
     model_walk::visit(model, |_, _, node| {
         if let ModelNode::Block(block) = node
             && block.label.as_deref() == Some(label)
-            && match &block.kind {
-                BlockKind::List => true,
-                BlockKind::Other(role) => matches!(role.as_str(), "region" | "scrollarea"),
-                _ => false,
-            }
+            && super::scroll_target::is_scrollable_block(&block.kind)
         {
             ids.push(block.id);
         }
