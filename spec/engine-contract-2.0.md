@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v8 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v9 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -81,13 +81,17 @@ WindowKind  = Window | Sheet | Dialog | Alert | Popover | Menu
 Block       { id: NodeId, kind: BlockKind, label: Option<String>, items: Vec<Item> }
 Item        = Text(TextItem) | Control(Control) | Block(Block)
 TextItem    { id: NodeId, text: String }
-Control     { id: NodeId, stable: StableKey, role, name, value: Option<String>, state: ControlState }
+Control     { id: NodeId, stable: StableKey, role: RoleWord, name, value: Option<String>, state: ControlState }
+RoleWord    = button | link | textbox | checkbox | switch | radio | select | slider | stepper | tab | row | cell
+            | menuitem | disclosure | item
 ControlState { states: Vec<String>, options: Option<Vec<String>>, actions: Vec<String>, visible: bool }
 ```
 
 - The engine elides structure that carries no meaning: an unnamed container with no text, no actions
   and one child is replaced by its child. Named groups, lists, tables, toolbars, tabs and landmarks stay
   as blocks. This keeps both the model and the change records small.
+- The engine maps platform roles to `RoleWord` (table in `spec/format-2.0.md`); no platform role name crosses
+  the seam.
 - `options` is `None` when reading them would mean opening a menu or popup.
 - `menubar` holds the top-level menu titles only; a menu's items appear when it opens (`MenuOpened`).
 - Web areas inside native apps (Electron, embedded web views) are part of the model under the engine's node
@@ -143,9 +147,11 @@ Action  = Click { count: u8, button } | Fill { text } | Type { text } | Select {
         | Scroll(ScrollTo) | SelectText { text, before: Option<String>, after: Option<String> }
         | Drag { to: Target }
 ActionOutcome { target: NodeId, delivery: Delivery, settle: Settle, changes: ChangeSet,
-                readback: Option<String> }
-Delivery = Verified { signal } | Delivered | NotDelivered { code } | Uncertain { code }
-EngineError { code: RefusalCode, message, details: Option<Json> }   (serde, crosses the socket)
+                readback: Option<Readback> }
+Readback = Value { value } | Scroll { moved: bool, at_end: bool } | Focus { id: NodeId }
+Delivery = Verified { signal } | Delivered | NotDelivered { signal } | Uncertain { code, message }
+EngineError { code: RefusalCode, message, candidates: Vec<NodeId>, details: Option<Json> }
+            (serde, crosses the socket; `candidates` lists the matches of an `ambiguous_target`)
 Settle   = Quiet { ms } | Capped { ms }
 ```
 
@@ -165,7 +171,10 @@ Settle   = Quiet { ms } | Capped { ms }
 ## 6. Queries
 
 - `model(app, window: Option<NodeId>) -> AppModel` (fresh per §4's freshness rule).
-- `search(app, text, role) -> Vec<Hit { id: Option<NodeId>, text, visible: bool }>`.
+- `observe(app, window, since: Option<u64>) -> Observation { model, changes: Option<ChangesSince> }`: the
+  model and the changes since `since`, both at the same version, so the surface never races between two calls.
+- `search(app, text, role) -> Vec<Hit { id: Option<NodeId>, text, visible: bool, path: Vec<NodeId>,
+  expander: Option<NodeId> }>`: `path` is the hit's block ancestors, `expander` the control that reveals it.
 - `read(app, scope: Option<NodeId>) -> String`: the text content of a window, block or element.
 - `screenshot(app, Option<NodeId>) -> Png`.
 - `apps()`, `windows(app)`, `launch(name)`, `quit(app)`, `focus(window)`.
