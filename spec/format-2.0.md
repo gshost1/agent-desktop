@@ -35,7 +35,10 @@ Sessions (for §A2): a deskref session is one session id under one state root (�
 `DESKREF_SESSION`, else `default`. The core's "caller" is the session: cursors, the current app and notes are kept
 per session. A session starts with the first command that uses its id and lasts until its folder
 `<root>/sessions/<id>/` is removed; resident-process restarts and idle exits do not end it. A harness starts each
-task with a fresh id or a fresh `DESKREF_HOME`, so the task's refs start at `e1`.
+task with a fresh id or a fresh `DESKREF_HOME`, so the task's refs start at `e1`. Two agents that drive deskref at the same
+time without their own ids share `default`: each one's deltas are computed against the other's last look, and they
+share refs, the current app and notes. Each agent passes its own `--session` (or `DESKREF_SESSION`); the usage text
+says so in one line.
 
 Addressable (§A2): every control the engine reports is addressable on the desktop (contract §2), so every control
 prints with a ref.
