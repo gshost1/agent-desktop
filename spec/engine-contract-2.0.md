@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v11.1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v12 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -169,8 +169,14 @@ Settle   = Quiet { ms } | Capped { ms }
   app gone) is `Err(EngineError)`. `NotDelivered` means the effect was already present, so nothing was sent
   (today's `not_delivered` rule). An error after input was sent is `Ok` with `Uncertain`.
 - `wait` that runs out of time is `Ok(WaitOutcome { met: false })`; `Err` is only for refusals.
-- `RefusalCode` is a closed enum of today's `ErrorCode` set, spelled snake_case in the contract and in 2.0
-  output (`stale_ref`, `ambiguous_target`), like tabref's. New codes only through the orchestrator.
+- `RefusalCode` is a closed snake_case enum. Locate and element refusals use the shared core table from tabref's
+  format spec (`locate_not_found`, `locate_ambiguous`, `locate_nth_out_of_range`, `locate_scope_not_found`,
+  `element_disabled`, `element_hidden`, `element_readonly`, `element_zero_size`, `element_not_pressable`,
+  `not_editable`, `option_unavailable`, `option_ambiguous`, `deadline_before_send`, `ref_malformed`,
+  `stale_ref`). Desktop-only codes stay in the deskref appendix: `app_not_found`, `window_not_found`,
+  `menu_path_not_found`, `perm_denied`, `app_unresponsive`, plus `action_failed`, `action_not_supported`,
+  `timeout`, `invalid_args`, `policy_denied`, `platform_not_supported`, `internal`. The surface prints
+  `ref_other_app` itself. New codes only through the orchestrator.
 - Contract enums are snake_case on the wire, pointer buttons included.
 
 ## 6. Queries
