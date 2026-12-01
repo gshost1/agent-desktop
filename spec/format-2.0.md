@@ -89,7 +89,7 @@ the whole command, waiting for the session lock included), `--session ID`.
 | `press` | `KEY [T]` | action; `KEY` is `cmd+s`, `shift+tab`, `return`, `escape`, ...; with no T the keys go to the current app's process, frontmost or not, and nothing is brought forward |
 | `scroll` | `down\|up [T \| in "<label>"] [--until TEXT] [--to-end]`, or `T` | action; `down eN` scrolls the container that holds control eN (§A5), `in "<label>"` the block with that label, plain `down` the window's main area; `scroll T` alone brings control T into view |
 | `find` | `TEXT [--role R]` | find (§A12) |
-| `read` | `[T]` | text lines of the window, or of control T and what it holds (the usage text's "block or field"; blocks take no ref, §A2), escaped (§A4), with a footer (§A5) |
+| `read` | `[T]` | text lines of the window, or of control T and the items of its `held` block (the usage text's "block or field"; blocks take no ref, §A2), escaped (§A4), with a footer (§A5) |
 | `wait` | `--text X \| --gone X \| --window X \| --ref T --state S` | `ok wait …` (§A7.1), or `wait_timeout` (§A11); `--text`/`--gone` take text, `--ref` a target |
 | `do` | `STEP` as arguments (one step, e.g. `deskref do scroll e5`), or steps on stdin one per line; steps are verb lines plus `note "TEXT"` / `note --clear` (§A10), `hover T`, `focus T`, `drag T to T2` | each step's reply in order; stops at the first error |
 
@@ -160,7 +160,7 @@ menu "Format":
   | `tab_group` | `tabs "<label>":` / `tabs:` |
   | `web_area` | `web "<label>":` / `web:` |
   | `menu` | a modal block, above |
-  | `held` (contract v18, `owner`) | no line of its own; its items print directly under the owning control's line, indented two more spaces |
+  | `held` (contract v18, `owner`) | no line of its own and its label never prints; the owning control ends its line, and the held items print on their own lines directly under it, indented two more spaces |
   | `other(<word>)` | `<word> "<label>":` / `<word>:` |
 
 - **Unloaded rows** (`Block.rows_below` [C§3]) print §A5's marker: by label, by the last addressable control printed
@@ -300,7 +300,9 @@ The binary on `feat/deskref-2` does not yet do these; each lands with the view r
 text output (the binary prints JSON in both modes until the renderer), `do STEP` as arguments, the §D7 texts of
 `target_kind` and the menu-path refusals, `scroll down|up eN` and
 `scroll down|up in "<label>"` (`Target::Block`), `snap --all`, `deskref --stop-resident` and
-`DESKREF_RESIDENT`, the resident process itself, and `--pointer` / `DESKREF_POINTER` (§D3.0).
+`DESKREF_RESIDENT`, the resident process itself, `--pointer` / `DESKREF_POINTER` (§D3.0), the 8-bullet mask (the
+engine still sends `"••••"`; contract and engine follow the core), and a failed `do`'s `--json` details as §A11 pins
+them (`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
 
 ## D12. Settled points
 
