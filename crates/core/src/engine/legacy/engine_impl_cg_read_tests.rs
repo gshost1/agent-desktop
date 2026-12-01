@@ -176,7 +176,7 @@ fn locate_and_text_wait_use_the_live_ax_snapshot() {
 }
 
 #[test]
-fn a_changed_process_instance_during_the_ax_snapshot_returns_retryable_timeout() {
+fn a_changed_process_instance_during_the_ax_snapshot_returns_app_not_found() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -187,8 +187,7 @@ fn a_changed_process_instance_during_the_ax_snapshot_returns_retryable_timeout()
         *adapter.started_ms.lock().unwrap() = Some(1_700_000_010_000);
     });
     let error = engine.read(&app, None, &deadline).unwrap_err();
-    assert_eq!(error.code, RefusalCode::Timeout);
-    assert_eq!(error.details.unwrap()["retryable"], true);
+    assert_eq!(error.code, RefusalCode::AppNotFound);
 }
 
 #[test]

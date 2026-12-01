@@ -51,15 +51,16 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         let mut latest = None;
         let mut loop_failed = false;
         let mut cg_stalled = false;
-        let selection = || WindowRead::AfterAction {
+        let selection = |final_read| WindowRead::AfterAction {
             target: request.window,
             before: request.before,
+            final_read,
         };
         let settle = loop {
             if let Some(settle) = machine.capped(now().saturating_duration_since(started)) {
                 break settle;
             }
-            match read_window::read(&self.adapter, live, state, selection(), deadline) {
+            match read_window::read(&self.adapter, live, state, selection(false), deadline) {
                 Ok((model, focused)) => {
                     cg_stalled |= degraded_inventory::cg_truncated(&model);
                     let previous = latest.as_ref().unwrap_or(request.before);
@@ -88,7 +89,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         if !clean || cg_stalled {
             let deadline = request.deadline.capped(reserve);
             let final_probe = deadline.capped(deadline.remaining() / 2);
-            match read_window::read(&self.adapter, live, state, selection(), final_probe) {
+            match read_window::read(&self.adapter, live, state, selection(true), final_probe) {
                 Ok((model, _)) => latest = Some(model),
                 Err(error) if !clean => {
                     final_read_failed = true;

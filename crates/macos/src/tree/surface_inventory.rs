@@ -192,16 +192,10 @@ fn surface_kind(
 ) -> Result<Option<&'static str>, AdapterError> {
     let role = read_string(element, "AXRole", deadline)?;
     let subrole = read_string(element, "AXSubrole", deadline)?;
-    Ok(match subrole.as_deref() {
-        Some("AXSheet") => Some("sheet"),
-        Some("AXPopover") => Some("popover"),
-        Some("AXDialog") | Some("AXAlert") => Some("alert"),
-        _ => match role.as_deref() {
-            Some("AXSheet") => Some("sheet"),
-            Some("AXPopover") => Some("popover"),
-            _ => None,
-        },
-    })
+    Ok(crate::tree::roles::ax_surface_kind(
+        role.as_deref(),
+        subrole.as_deref(),
+    ))
 }
 
 fn read_title(element: &AXElement, deadline: Instant) -> Result<Option<String>, AdapterError> {

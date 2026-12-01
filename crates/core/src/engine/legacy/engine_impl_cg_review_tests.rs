@@ -114,6 +114,67 @@ fn ax_list_failure_preserves_app_not_found_after_process_exit() {
 }
 
 #[test]
+fn a_process_that_exits_after_a_successful_ax_list_is_not_found() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    stall_inventory(&engine.adapter);
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .ax
+        .process_exits = true;
+    let error = engine.read(&app, None, &deadline).unwrap_err();
+    assert_eq!(error.code, RefusalCode::AppNotFound);
+    assert!(engine.adapter.reads.lock().unwrap().is_empty());
+}
+
+#[test]
+fn ax_snapshot_app_not_found_is_preserved_when_the_process_exited() {
+    assert_ax_snapshot_app_not_found(true);
+}
+
+#[test]
+fn ax_snapshot_app_not_found_is_retryable_when_the_process_is_alive() {
+    assert_ax_snapshot_app_not_found(false);
+}
+
+fn assert_ax_snapshot_app_not_found(process_exits: bool) {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    stall_inventory(&engine.adapter);
+    {
+        let mut seams = engine.adapter.seams.lock().unwrap();
+        seams
+            .effects
+            .reads
+            .snapshot_errors
+            .push_back(AdapterError::new(
+                ErrorCode::AppNotFound,
+                "snapshot lost its owner",
+            ));
+        if process_exits {
+            seams.effects.on_read = Some(|adapter| *adapter.started_ms.lock().unwrap() = None);
+        }
+    }
+    let error = engine.read(&app, None, &deadline).unwrap_err();
+    if process_exits {
+        assert_eq!(error.code, RefusalCode::AppNotFound);
+    } else {
+        assert_cg_timeout(error);
+    }
+}
+
+#[test]
 fn ax_window_with_a_different_pid_is_refused() {
     assert_invalid_ax_window(|window| window.pid = (window.pid.get() + 1).into());
 }

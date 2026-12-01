@@ -222,21 +222,27 @@ fn a_failed_final_read_after_a_recovered_cg_stall_preserves_the_quiet_model() {
 
 #[test]
 fn a_cg_stall_after_menu_dispatch_binds_a_new_ax_window_within_the_deadline() {
-    assert_stalled_action(400, 300, 366);
+    assert_stalled_action(400, 300, 0, 338);
 }
 
 #[test]
 fn a_stalled_settle_uses_only_the_final_read_reserve_even_with_a_long_deadline() {
-    assert_stalled_action(30_000, 5_000, 5_763);
+    assert_stalled_action(30_000, 5_000, 4, 5_595);
 }
 
-fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_ms: u128) {
+fn assert_stalled_action(budget_ms: u64, settle_ms: u64, ax_failures: usize, elapsed_ms: u128) {
     let _home = LegacyHome::new();
     let clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::after(budget_ms).unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
     engine.model(&app, None, &deadline).unwrap();
+    engine.adapter.trees.lock().unwrap().insert(
+        "w-3".into(),
+        crate::engine::legacy::fake_adapter::tree("New document body", "axtok1:new"),
+    );
+    engine.adapter.seams.lock().unwrap().effects.reads.ax.errors =
+        vec![AdapterError::timeout("AX is busy while settling"); ax_failures].into();
     engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
         let mut seams = fake.seams.lock().unwrap();
         let reads = &mut seams.effects.reads;
@@ -294,18 +300,32 @@ fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_ms: u128) {
             .iter()
             .any(|change| matches!(change, crate::Change::WindowClosed { .. }))
     );
-    assert_eq!(clock.elapsed().as_millis(), elapsed_ms);
+    let elapsed = clock.elapsed().as_millis();
     assert_eq!(engine.adapter.seams.lock().unwrap().menus.len(), 1);
+    assert_eq!(
+        engine
+            .adapter
+            .reads
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|id| id.as_str() == "w-3")
+            .count(),
+        1
+    );
     engine
         .with_state(&app, deadline, |_, state, _| {
             assert_eq!(state.window_id(id), Some("w-3"));
             let model = state.history.latest().unwrap();
             assert_eq!(model.windows.len(), 3);
+            assert!(
+                !crate::engine::legacy::query::search(model, "New document body", None).is_empty()
+            );
             assert_eq!(
                 model
                     .windows
                     .iter()
-                    .filter(|window| window.title == "Main")
+                    .filter(|window| window.title == "Already bound by CG")
                     .count(),
                 1
             );
@@ -320,6 +340,7 @@ fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_ms: u128) {
             Ok(())
         })
         .unwrap();
+    assert_eq!(elapsed, elapsed_ms);
 
     sleep(deadline.remaining());
     let changes = engine

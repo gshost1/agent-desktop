@@ -11,8 +11,10 @@ use crate::{
     Anchor, AppModel, Deadline, EngineError, EngineLocator, NodeId, PlatformAdapter, RefusalCode,
 };
 use std::collections::HashSet;
+use std::time::Duration;
 
 const MAX_STALE_READS: u32 = 3;
+const FINAL_AX_READ_RESERVE: Duration = Duration::from_millis(150);
 
 pub(super) fn refresh_locator(
     adapter: &dyn PlatformAdapter,
@@ -95,12 +97,11 @@ pub(super) fn read(
         selection,
         deadline,
     };
-    let result =
-        window_inventory::list_for_model(adapter, &app.info, before_verification(deadline))
-            .and_then(|infos| {
-                window_inventory::bind(adapter, &mut state.table, &app.info, infos, deadline)
-            })
-            .and_then(|inventory| reader.capture(state, inventory));
+    let result = window_inventory::list_for_model(adapter, &app.info, reader.inventory_deadline())
+        .and_then(|infos| {
+            window_inventory::bind(adapter, &mut state.table, &app.info, infos, deadline)
+        })
+        .and_then(|inventory| reader.capture(state, inventory));
     match result {
         Err(error) if read_retry::cg_stalled(&error) => reader.read_accessibility(state, error),
         result => result,
@@ -115,6 +116,22 @@ struct WindowReader<'a> {
 }
 
 impl WindowReader<'_> {
+    fn inventory_deadline(&self) -> Deadline {
+        let deadline = before_verification(self.deadline);
+        if !matches!(
+            self.selection,
+            WindowRead::AfterAction {
+                final_read: true,
+                ..
+            }
+        ) {
+            return deadline;
+        }
+        let remaining = deadline.remaining();
+        let ax_reserve = FINAL_AX_READ_RESERVE.min(remaining / 2);
+        deadline.capped(remaining - ax_reserve)
+    }
+
     fn read_accessibility(
         &self,
         state: &mut LegacyAppState,
@@ -130,6 +147,7 @@ impl WindowReader<'_> {
         let windows = self
             .adapter
             .list_accessibility_windows(&self.app.info, before_verification(self.deadline));
+        self.verify_for_accessibility(&cg_error)?;
         let windows = windows.ok().filter(|windows| {
             window_inventory::valid_accessibility_windows(windows, &self.app.info)
         });
@@ -137,39 +155,43 @@ impl WindowReader<'_> {
         let Some(windows) = windows.filter(|windows| {
             !windows.is_empty() || !matches!(self.selection, WindowRead::AfterAction { .. })
         }) else {
-            if let Err(error) = self.app.verify(self.adapter, self.deadline) {
-                return if error.code == RefusalCode::AppNotFound {
-                    Err(error)
-                } else {
-                    Err(cg_error)
-                };
-            }
             if observation {
                 return degraded_inventory::retain_known(self.adapter, self.app, state);
             }
             return Err(cg_error);
         };
-        self.app
-            .verify(self.adapter, self.deadline)
-            .map_err(|_| cg_error.clone())?;
         let inventory =
             window_inventory::bind_accessibility(&mut state.table, &self.app.info, windows)?;
         let result = self.capture(state, inventory);
         match result {
-            Err(_) if observation => {
-                self.app.verify(self.adapter, self.deadline)?;
-                degraded_inventory::retain_known(self.adapter, self.app, state)
-            }
             Err(error)
-                if matches!(
-                    error.code,
-                    RefusalCode::WindowNotFound | RefusalCode::AppNotFound
-                ) =>
+                if observation
+                    || matches!(
+                        error.code,
+                        RefusalCode::WindowNotFound | RefusalCode::AppNotFound
+                    ) =>
             {
-                Err(cg_error)
+                self.verify_for_accessibility(&cg_error)?;
+                if observation {
+                    degraded_inventory::retain_known(self.adapter, self.app, state)
+                } else {
+                    Err(cg_error)
+                }
             }
             result => result,
         }
+    }
+
+    fn verify_for_accessibility(&self, cg_error: &EngineError) -> Result<(), EngineError> {
+        self.app
+            .verify(self.adapter, self.deadline)
+            .map_err(|error| {
+                if error.code == RefusalCode::AppNotFound {
+                    error
+                } else {
+                    cg_error.clone()
+                }
+            })
     }
 
     fn capture(
