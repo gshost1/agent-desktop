@@ -134,10 +134,10 @@ toolbar:
 - **Header line 2:** `menubar: ` and the top-level menu titles joined by ` · `, no refs, no Apple menu. An app with no
   menubar prints no line. Menu items are reached with a menu target (§D5); menubar titles never take refs.
 - **Notes line** (§A10) follows the header.
-- **Controls share a line** (desktop rule, beside §A4's form-item runs): consecutive controls of at most 40
-  characters each in one block print on one line up to 110 printed characters, indent included, separated by one
-  space, whatever their role, so toolbars, button rows and menus stay compact. Text items join a line only as §A4's
-  form-item runs allow (a run with a form control); prose keeps its own lines. A text item equal to the name of the
+- **Controls share a line** (§A3): consecutive controls of at most 40 printed characters each in one block print on
+  one line up to 110 printed characters, indent included, separated by one space, whatever their role, so toolbars,
+  button rows and menus stay compact. Text items join a line only in §A4's form-item runs (a run with a form
+  control); prose keeps its own lines. A text item equal to the name of the
   control printed immediately before or after it in the same block does not print (§A4). Below, `e30` (45
   characters) and `e32` print alone, so `e31` does too; the `menu "Format"` line wraps before `e43` at 110. Header lines are not items and never share a line; a
   block line (`toolbar:`, `sheet "Save":`) takes its items only when all of them fit on it (§A4). Above, `toolbar:`
