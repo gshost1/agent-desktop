@@ -11,16 +11,20 @@ use super::control_state::ControlState;
 use super::delivery::Delivery;
 use super::engine::Engine;
 use super::engine_action::EngineAction;
+use super::engine_error::EngineError;
 use super::engine_locator::EngineLocator;
 use super::item::Item;
 use super::node_id::NodeId;
+use super::pointer_button::PointerButton;
+use super::refusal_code::RefusalCode;
 use super::settle::Settle;
 use super::stable_key::StableKey;
 use super::target::Target;
 use super::text_item::TextItem;
+use super::wait_condition::WaitCondition;
 use super::window_kind::WindowKind;
 use super::window_model::WindowModel;
-use crate::{Deadline, ErrorCode, MouseButton};
+use crate::{AdapterError, Deadline, ErrorCode};
 
 fn save_button() -> Control {
     Control {
@@ -103,7 +107,28 @@ fn every_change_record_round_trips_through_json() {
             after: Some(NodeId(6)),
             item: Item::Control(save_button()),
         },
-        Change::Removed { id: NodeId(6) },
+        Change::Removed {
+            id: NodeId(6),
+            item: Item::Text(TextItem {
+                id: NodeId(6),
+                text: "Ready".into(),
+            }),
+        },
+        Change::Replaced {
+            id: NodeId(7),
+            item: Item::Control(save_button()),
+        },
+        Change::BlockMeta {
+            id: NodeId(2),
+            kind: BlockKind::List,
+            label: Some("Files".into()),
+        },
+        Change::WindowMeta {
+            id: NodeId(1),
+            kind: WindowKind::Sheet,
+            on_screen: false,
+        },
+        Change::Truncated { truncated: None },
         Change::Text {
             id: NodeId(6),
             old: "Ready".into(),
@@ -151,6 +176,7 @@ fn every_change_record_round_trips_through_json() {
         from: 3,
         to: 4,
         records,
+        churn: vec![NodeId(6)],
         overflow: false,
     });
     let json = serde_json::to_string(&answer).unwrap();
@@ -172,6 +198,7 @@ fn action_outcome_and_menu_target_round_trip_through_json() {
             from: 3,
             to: 3,
             records: vec![],
+            churn: vec![],
             overflow: false,
         },
         readback: None,
@@ -190,13 +217,11 @@ fn action_outcome_and_menu_target_round_trip_through_json() {
     assert_eq!(serde_json::from_str::<Target>(&json).unwrap(), target);
     let action = EngineAction::Click {
         count: 1,
-        button: MouseButton::Left,
+        button: PointerButton::Left,
     };
-    assert!(
-        serde_json::to_string(&action)
-            .unwrap()
-            .contains("\"click\"")
-    );
+    let json = serde_json::to_string(&action).unwrap();
+    assert_eq!(json, r#"{"type":"click","count":1,"button":"left"}"#);
+    assert_eq!(serde_json::from_str::<EngineAction>(&json).unwrap(), action);
 }
 
 struct StubEngine;
@@ -209,13 +234,54 @@ fn an_engine_that_implements_nothing_refuses_every_call_as_not_supported() {
     let engine = StubEngine;
     assert_eq!(
         engine.apps(&deadline).unwrap_err().code,
-        ErrorCode::PlatformNotSupported
+        RefusalCode::PlatformNotSupported
     );
     let refusal = engine.model(&app(), None, &deadline).unwrap_err();
-    assert_eq!(refusal.code, ErrorCode::PlatformNotSupported);
+    assert_eq!(refusal.code, RefusalCode::PlatformNotSupported);
     let target = Target::Id { id: NodeId(7) };
     let refusal = engine
         .act(&app(), &target, &EngineAction::Focus, &deadline)
         .unwrap_err();
-    assert_eq!(refusal.code, ErrorCode::PlatformNotSupported);
+    assert_eq!(refusal.code, RefusalCode::PlatformNotSupported);
+}
+
+#[test]
+fn an_adapter_refusal_becomes_a_snake_case_engine_error_that_replays() {
+    let refusal = EngineError::from(AdapterError::new(
+        ErrorCode::StaleRef,
+        "the element is gone",
+    ));
+    let json = serde_json::to_string(&refusal).unwrap();
+    assert_eq!(
+        json,
+        r#"{"code":"stale_ref","message":"the element is gone"}"#
+    );
+    assert_eq!(serde_json::from_str::<EngineError>(&json).unwrap(), refusal);
+    assert!(serde_json::from_str::<EngineError>(r#"{"code":"stale_reff","message":"x"}"#).is_err());
+}
+
+#[test]
+fn a_wait_can_name_an_untitled_sheet_by_kind() {
+    let condition = WaitCondition::Window {
+        title: None,
+        kind: Some(WindowKind::Sheet),
+    };
+    let json = serde_json::to_string(&condition).unwrap();
+    assert_eq!(
+        serde_json::from_str::<WaitCondition>(&json).unwrap(),
+        condition
+    );
+}
+
+#[test]
+fn delivery_codes_are_the_closed_refusal_set() {
+    let json = r#"{"type":"uncertain","code":"app_unresponsive"}"#;
+    let delivery: Delivery = serde_json::from_str(json).unwrap();
+    assert_eq!(
+        delivery,
+        Delivery::Uncertain {
+            code: RefusalCode::AppUnresponsive
+        }
+    );
+    assert!(serde_json::from_str::<Delivery>(r#"{"type":"uncertain","code":"oops"}"#).is_err());
 }
