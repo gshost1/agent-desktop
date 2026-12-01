@@ -24,6 +24,7 @@ fn apply_updates_text_block_meta_and_stamps_version() {
             id: NodeId(2),
             kind: BlockKind::Toolbar,
             label: Some("Bar".to_string()),
+            rows_below: None,
         },
         Change::Text {
             id: NodeId(3),

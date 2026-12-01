@@ -95,6 +95,7 @@ impl<'a> ElementDiff<'a> {
                 .filter(|child| !self.retained(item_id(child)))
                 .map(|child| self.prune(child))
                 .collect(),
+            rows_below: block.rows_below,
         }
     }
 
@@ -116,11 +117,12 @@ impl<'a> ElementDiff<'a> {
     }
 
     fn block_meta(&mut self, old: &Block, new: &Block, id: NodeId) {
-        if old.kind != new.kind || old.label != new.label {
+        if old.kind != new.kind || old.label != new.label || old.rows_below != new.rows_below {
             self.records.push(Change::BlockMeta {
                 id,
                 kind: new.kind.clone(),
                 label: new.label.clone(),
+                rows_below: new.rows_below,
             });
         }
     }

@@ -131,6 +131,7 @@ fn menu_opened_before_menu_closed_is_rejected_and_closed_before_opened_is_accept
         kind: BlockKind::Menu,
         label: None,
         items: vec![],
+        rows_below: None,
     };
     let wrong = vec![
         Change::MenuOpened { menu: menu.clone() },

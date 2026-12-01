@@ -9,6 +9,7 @@ fn every_stub_call_is_platform_not_supported() {
         pid: 1,
         bundle_id: None,
         name: "Fixture".into(),
+        started_ms: 0,
     };
     assert_eq!(
         engine.apps(&deadline).unwrap_err().code,

@@ -184,6 +184,7 @@ fn mutate_item(rng: &mut SeededRng, item: &mut Item) {
         Item::Block(block) => {
             block.kind = BLOCK_KINDS[rng.range(BLOCK_KINDS.len())].clone();
             block.label = rng.coin().then(|| format!("lbl-{}", rng.range(10)));
+            block.rows_below = rng.coin().then(|| (rng.range(20) + 1) as u32);
         }
     }
 }

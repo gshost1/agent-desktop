@@ -278,6 +278,7 @@ fn menubar_id_change_emits_menu_closed_then_menu_opened_and_applies() {
         kind: BlockKind::Menu,
         label: None,
         items: vec![control_item(51, RoleWord::Menuitem, "File")],
+        rows_below: None,
     });
 
     let mut new = app_model(2, vec![window_model(1, "Main", vec![])]);
@@ -286,11 +287,56 @@ fn menubar_id_change_emits_menu_closed_then_menu_opened_and_applies() {
         kind: BlockKind::Menu,
         label: None,
         items: vec![control_item(61, RoleWord::Menuitem, "File")],
+        rows_below: None,
     });
 
     let records = diff(&old, &new);
     assert_eq!(records.len(), 2);
     assert!(matches!(&records[0], Change::MenuClosed { id } if *id == NodeId(50)));
     assert!(matches!(&records[1], Change::MenuOpened { menu } if menu.id == NodeId(60)));
+    assert_eq!(apply(&old, &records, 2).expect("apply"), new);
+}
+
+#[test]
+fn rows_below_only_change_emits_block_meta_and_applies() {
+    let old = app_model(
+        1,
+        vec![window_model(
+            1,
+            "Main",
+            vec![Item::Block(crate::Block {
+                id: NodeId(10),
+                kind: BlockKind::List,
+                label: Some("Items".to_string()),
+                items: vec![text_item(11, "Row 1")],
+                rows_below: Some(40),
+            })],
+        )],
+    );
+    let new = app_model(
+        2,
+        vec![window_model(
+            1,
+            "Main",
+            vec![Item::Block(crate::Block {
+                id: NodeId(10),
+                kind: BlockKind::List,
+                label: Some("Items".to_string()),
+                items: vec![text_item(11, "Row 1")],
+                rows_below: Some(15),
+            })],
+        )],
+    );
+
+    let records = diff(&old, &new);
+    assert_eq!(
+        records,
+        vec![Change::BlockMeta {
+            id: NodeId(10),
+            kind: BlockKind::List,
+            label: Some("Items".to_string()),
+            rows_below: Some(15),
+        }]
+    );
     assert_eq!(apply(&old, &records, 2).expect("apply"), new);
 }

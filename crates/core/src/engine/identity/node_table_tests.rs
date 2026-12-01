@@ -16,6 +16,7 @@ fn history_holding(id: NodeId) -> ModelHistory {
             pid: 7,
             bundle_id: None,
             name: "app".to_string(),
+            started_ms: 0,
         },
         version: 1,
         windows: vec![WindowModel {
@@ -31,6 +32,7 @@ fn history_holding(id: NodeId) -> ModelHistory {
                     id,
                     text: "held".to_string(),
                 })],
+                rows_below: None,
             },
         }],
         menubar: None,

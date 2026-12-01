@@ -219,6 +219,7 @@ fn builds_stable_keys_and_marks_duplicates_ambiguous() {
                 pid: 7,
                 bundle_id: None,
                 name: "Builder".to_string(),
+                started_ms: 0,
             },
             version: 2,
             windows: vec![WindowSource {

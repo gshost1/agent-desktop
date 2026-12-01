@@ -61,6 +61,7 @@ pub(crate) fn app_id(pid: i32) -> AppId {
         pid,
         bundle_id: Some("com.example.test".to_string()),
         name: "TestApp".to_string(),
+        started_ms: 0,
     }
 }
 
@@ -97,6 +98,7 @@ pub(crate) fn block_item(id: u64, kind: BlockKind, label: Option<&str>, items: V
         kind,
         label: label.map(str::to_string),
         items,
+        rows_below: None,
     })
 }
 
@@ -111,6 +113,7 @@ pub(crate) fn window_model(id: u64, title: &str, items: Vec<Item>) -> WindowMode
             kind: BlockKind::Group,
             label: None,
             items,
+            rows_below: None,
         },
     }
 }
