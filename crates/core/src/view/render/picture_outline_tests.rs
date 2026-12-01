@@ -92,3 +92,38 @@ fn a_long_collection_nested_in_a_row_keeps_its_cap_and_points_at_snap_all() {
     );
     assert!(!view.contains("--rows 13-"), "{view}");
 }
+
+#[test]
+fn a_list_in_a_nested_group_follows_its_own_previous_row_once() {
+    let mut children: Vec<Item> = (1..=13).map(|i| text(100 + i, &format!("c{i}"))).collect();
+    children.push(block(30, BlockKind::List, vec![text(31, "x")], None));
+    let nested = block(11, BlockKind::Outline, children, None);
+    let model = model(vec![block(
+        10,
+        BlockKind::Outline,
+        vec![text(2, "P"), nested],
+        None,
+    )]);
+    let first = output(&model, Options::default());
+    assert!(!first.contains("- x"), "{first}");
+    let last = output(&model, rows(13, None));
+    assert!(last.contains("  - c13\n    1 item:\n    - x\n"), "{last}");
+    assert_eq!(last.matches("- x").count(), 1, "{last}");
+}
+
+#[test]
+fn an_empty_unloaded_group_follows_the_last_row_before_it() {
+    let children = (1..=13).map(|i| text(100 + i, &format!("c{i}"))).collect();
+    let loaded = block(11, BlockKind::Outline, children, None);
+    let empty = block(12, BlockKind::Outline, Vec::new(), Some(5));
+    let model = model(vec![block(
+        10,
+        BlockKind::Outline,
+        vec![text(2, "P"), loaded, empty],
+        None,
+    )]);
+    let first = output(&model, Options::default());
+    assert!(!first.contains("5 more items below"), "{first}");
+    let last = output(&model, rows(13, None));
+    assert_eq!(last.matches("5 more items below").count(), 1, "{last}");
+}

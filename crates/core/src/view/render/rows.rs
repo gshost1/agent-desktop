@@ -12,7 +12,7 @@ use super::{
 
 enum OutlineLine<'a> {
     Row(&'a [Item], usize, Option<usize>),
-    Unloaded(&'a Block, usize, usize, Option<usize>),
+    Unloaded(&'a Block, usize, usize),
     Collection(&'a Block, usize, Option<usize>),
 }
 
@@ -145,7 +145,9 @@ impl<'data> Body<'data, '_> {
                 } else {
                     parent
                 };
-                let anchor = owner.or(previous);
+                let anchor = lines
+                    .iter()
+                    .rposition(|line| matches!(line, OutlineLine::Row(..)));
                 for item in row {
                     if let Some(nested) = direct_outline(item) {
                         self.outline_group(nested, depth + 2, owner, lines);
@@ -170,7 +172,7 @@ impl<'data> Body<'data, '_> {
         let from = lines.len();
         self.outline_lines(&block.items, depth, parent, lines);
         if block.rows_below.is_some_and(|count| count > 0) {
-            lines.push(OutlineLine::Unloaded(block, depth, from, parent));
+            lines.push(OutlineLine::Unloaded(block, depth, from));
         }
     }
 
@@ -184,6 +186,7 @@ impl<'data> Body<'data, '_> {
         {
             selected[index] = window.contains(&row);
         }
+        let in_window = selected.clone();
         for (index, line) in lines.iter().enumerate().rev() {
             if let OutlineLine::Row(_, _, Some(parent)) = line
                 && selected[index]
@@ -202,8 +205,8 @@ impl<'data> Body<'data, '_> {
                 OutlineLine::Row(items, depth, _) if selected[index] => {
                     self.render_row(items, depth, "- ", true)
                 }
-                OutlineLine::Unloaded(block, depth, from, parent)
-                    if group_shown(&lines_kind, &selected, from..index, parent, &window) =>
+                OutlineLine::Unloaded(block, depth, from)
+                    if group_shown(&lines_kind, &in_window, from..index, &window) =>
                 {
                     let label = block.label.as_deref().map(literal::plain_label);
                     self.unloaded(
@@ -214,8 +217,8 @@ impl<'data> Body<'data, '_> {
                         label.as_deref().filter(|label| !label.is_empty()),
                     );
                 }
-                OutlineLine::Collection(block, depth, parent)
-                    if parent.map_or(window.start == 0, |p| selected[p]) =>
+                OutlineLine::Collection(block, depth, anchor)
+                    if anchor.map_or(window.start == 0, |row| in_window[row]) =>
                 {
                     let outer = self.enter_nested();
                     self.block(block, depth);
@@ -359,17 +362,19 @@ impl<'data> Body<'data, '_> {
     }
 }
 
-/// A group's "more items below" line belongs after its last loaded row, so it prints only when that row prints; a group
-/// with no loaded rows shows it under its parent, or at the top of the first window when it has none.
+/// A group's "more items below" line belongs after its last loaded row, so it prints only in the window that shows
+/// that row; a group with no loaded rows follows the last row before it, or the first window when there is none.
+/// `in_window` marks rows the window selected, not parents printed only as context.
 fn group_shown(
     rows: &[bool],
-    selected: &[bool],
+    in_window: &[bool],
     group: std::ops::Range<usize>,
-    parent: Option<usize>,
     window: &std::ops::Range<usize>,
 ) -> bool {
-    match group.clone().rev().find(|&index| rows[index]) {
-        Some(last) => selected[last],
-        None => parent.map_or(window.start == 0, |parent| selected[parent]),
+    let last = group.clone().rev().find(|&index| rows[index]);
+    let before = || (0..group.start).rev().find(|&index| rows[index]);
+    match last.or_else(before) {
+        Some(row) => in_window[row],
+        None => window.start == 0,
     }
 }
