@@ -4,6 +4,7 @@ use super::{
     window_read::WindowRead,
 };
 use crate::snapshot::{SnapshotResult, build_for_owners};
+use crate::wait::deadline::enter_scope;
 use crate::{
     Deadline, EngineError, ErrorCode, NodeId, PlatformAdapter, SnapshotOwner, TreeOptions,
     Truncation, WindowSummary,
@@ -58,6 +59,7 @@ pub(super) fn read<'a>(
             .ok_or_else(window_inventory::missing_window)?;
         let mut last_busy = None;
         let snapshot = read_retry::until(capture_deadline, |attempt| {
+            let _scope = enter_scope(Some(attempt));
             build_for_owners(
                 adapter,
                 &options,

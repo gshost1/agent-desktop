@@ -80,20 +80,19 @@ fn an_always_busy_surface_falls_back_within_three_seconds_or_half_the_budget() {
         let engine = LegacyEngine::new(FakeAdapter::new());
         let deadline = Deadline::after(budget_ms).unwrap();
         let app = engine.apps(&deadline).unwrap().remove(0);
-        engine
-            .adapter
-            .seams
-            .lock()
-            .unwrap()
-            .effects
-            .reads
-            .snapshot_errors =
-            vec![
-                AdapterError::new(ErrorCode::AppUnresponsive, "AX surface still busy")
-                    .with_details(json!({ "retryable": true }));
-                110
-            ]
-            .into();
+        {
+            let mut seams = engine.adapter.seams.lock().unwrap();
+            seams.effects.on_read = Some(|_| {
+                assert!(Deadline::standard().unwrap().remaining_ms() <= 3_000);
+            });
+            seams.effects.reads.snapshot_errors =
+                vec![
+                    AdapterError::new(ErrorCode::AppUnresponsive, "AX surface still busy")
+                        .with_details(json!({ "retryable": true }));
+                    110
+                ]
+                .into();
+        }
 
         let model = engine.model(&app, None, &deadline).unwrap();
         let truncation = model.truncated.unwrap();

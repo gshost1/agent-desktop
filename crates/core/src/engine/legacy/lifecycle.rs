@@ -2,14 +2,14 @@ use super::{
     delivery_for,
     legacy_engine::{LegacyEngine, refusal},
     live_app::{LiveApp, not_running, started_ms},
-    window_inventory,
+    read_retry, window_inventory,
 };
 use crate::snapshot::build_for_owners;
 use crate::system::{
     app_lookup::{resolve_app, revalidate_app_for_mutation},
     launch_options::LaunchOptions,
 };
-use crate::wait::deadline::sleep;
+use crate::wait::deadline::{enter_scope, sleep};
 use crate::{
     ActionResult, AppId, AppInfo, Deadline, Delivery, DeliverySemantics, EngineError, ErrorCode,
     NodeId, PlatformAdapter, RefusalCode, SnapshotOwner, TreeOptions,
@@ -41,10 +41,15 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 deadline,
             )?,
             Err(error)
-                if matches!(
-                    error.disposition,
-                    DeliverySemantics::DeliveredUnverified | DeliverySemantics::DeliveredVerified
-                ) && matches!(error.code, ErrorCode::Timeout | ErrorCode::AppUnresponsive) =>
+                if read_retry::coregraphics_inventory_timeout(&error)
+                    || (matches!(
+                        error.disposition,
+                        DeliverySemantics::DeliveredUnverified
+                            | DeliverySemantics::DeliveredVerified
+                    ) && matches!(
+                        error.code,
+                        ErrorCode::Timeout | ErrorCode::AppUnresponsive
+                    )) =>
             {
                 if deadline.is_expired() {
                     return Err(error.into());
@@ -81,7 +86,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         };
         let live = self
             .adapter
-            .list_apps(deadline)
+            .list_apps(before_return_reserve(deadline))
             .ok()
             .and_then(|apps| apps.into_iter().find(|live| live.pid == fallback.pid));
         if let (Some(expected), Some(actual)) = (
@@ -109,11 +114,13 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         .find(|window| window.state.is_focused)
                         .or_else(|| windows.first());
                     if let Some(window) = target {
+                        let attempt = window_deadline.capped(FIRST_WINDOW_ATTEMPT);
+                        let _scope = enter_scope(Some(attempt));
                         if build_for_owners(
                             &self.adapter,
                             &TreeOptions::default(),
                             vec![SnapshotOwner::Window(window.clone())],
-                            window_deadline.capped(FIRST_WINDOW_ATTEMPT),
+                            attempt,
                         )
                         .is_ok()
                         {

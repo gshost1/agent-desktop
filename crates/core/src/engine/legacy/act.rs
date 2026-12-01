@@ -74,6 +74,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 let id = locate::resolve(&before, &state.descriptions, target)?;
                 let window = model_walk::window_of(&before, id);
                 let adapter_window = window
+                    .filter(|_| *in_target)
                     .map(|id| state.window_id(id).ok_or_else(locate::stale))
                     .transpose()?;
                 let combo = action_for::key_combo(&self.adapter, key)?;

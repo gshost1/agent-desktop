@@ -35,6 +35,9 @@ fn cold_launch_reserves_time_and_waits_for_a_readable_window() {
     {
         let mut seams = adapter.seams.lock().unwrap();
         seams.effects.system.launch_result = Some(Ok(started_launch()));
+        seams.effects.on_read = Some(|_| {
+            assert!(Deadline::standard().unwrap().remaining_ms() <= 1_000);
+        });
         seams.effects.system.window_lists.push_back(Vec::new());
         seams
             .effects
@@ -69,6 +72,37 @@ fn launch_recovers_a_started_process_after_window_inventory_times_out() {
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1"]);
     let seams = engine.adapter.seams.lock().unwrap();
     assert_eq!(seams.effects.system.launch_budgets, [(11_250, 11_250)]);
+}
+
+#[test]
+fn launch_recovers_a_running_app_when_attaching_cannot_read_its_windows() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let adapter = FakeAdapter::new();
+    adapter.windows.lock().unwrap().clear();
+    adapter.seams.lock().unwrap().effects.system.launch_result = Some(Err(AdapterError::timeout(
+        "CoreGraphics window inventory timed out",
+    )
+    .unsent()));
+    let engine = LegacyEngine::new(adapter);
+    let deadline = Deadline::after(5_000).unwrap();
+
+    let app = engine.launch(&app_info().name, &deadline).unwrap();
+
+    assert_eq!(app.pid, i32::try_from(app_info().pid).unwrap());
+    assert!(!deadline.is_expired());
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .system
+            .launch_budgets
+            .len(),
+        1
+    );
 }
 
 #[test]

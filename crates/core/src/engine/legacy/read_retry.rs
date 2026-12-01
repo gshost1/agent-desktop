@@ -24,18 +24,22 @@ pub(super) fn until<T>(
 
 pub(super) fn retryable(error: &AdapterError) -> bool {
     error.is_explicitly_retryable()
-        || (error.code == ErrorCode::Timeout
-            && matches!(
-                error.message.as_str(),
-                "CoreGraphics window inventory timed out"
-                    | "CoreGraphics window inventory deadline elapsed before any capture attempt"
-            ))
+        || coregraphics_inventory_timeout(error)
         || matches!(
             error
                 .details
                 .as_ref()
                 .and_then(|details| details["kind"].as_str()),
             Some("surface_array_incomplete" | "global_window_inventory_unstable")
+        )
+}
+
+pub(super) fn coregraphics_inventory_timeout(error: &AdapterError) -> bool {
+    error.code == ErrorCode::Timeout
+        && matches!(
+            error.message.as_str(),
+            "CoreGraphics window inventory timed out"
+                | "CoreGraphics window inventory deadline elapsed before any capture attempt"
         )
 }
 

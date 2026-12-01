@@ -30,19 +30,17 @@ fn press(
 }
 
 #[test]
-fn window_presses_route_by_fresh_focus_for_either_in_target_value() {
+fn explicit_window_presses_route_by_fresh_focus() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::standard().unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
     let windows = engine.windows(&app, &deadline).unwrap();
-    for in_target in [false, true] {
-        for window in &windows {
-            let outcome = press(&engine, &app, window.id, in_target, &deadline).unwrap();
-            assert_eq!(outcome.target, window.id);
-            assert!(matches!(outcome.delivery, Delivery::Verified { .. }));
-        }
+    for window in &windows {
+        let outcome = press(&engine, &app, window.id, true, &deadline).unwrap();
+        assert_eq!(outcome.target, window.id);
+        assert!(matches!(outcome.delivery, Delivery::Verified { .. }));
     }
 
     let initial = engine.adapter.windows.lock().unwrap().clone();
@@ -61,7 +59,7 @@ fn window_presses_route_by_fresh_focus_for_either_in_target_value() {
 
     let seams = engine.adapter.seams.lock().unwrap();
     let system = &seams.effects.system;
-    assert_eq!(system.app_keys.len(), 2);
+    assert_eq!(system.app_keys.len(), 1);
     assert!(
         system
             .app_keys
@@ -74,8 +72,34 @@ fn window_presses_route_by_fresh_focus_for_either_in_target_value() {
             .iter()
             .map(|(window, combo)| (window.id.as_str(), combo.key.as_str()))
             .collect::<Vec<_>>(),
-        [("w-2", "tab"), ("w-2", "tab"), ("w-1", "tab")],
+        [("w-2", "tab"), ("w-1", "tab")],
     );
+}
+
+#[test]
+fn app_only_press_ignores_the_cli_selected_windows_focus() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let window = engine
+        .windows(&app, &deadline)
+        .unwrap()
+        .into_iter()
+        .find(|window| !window.focused)
+        .unwrap();
+
+    let outcome = press(&engine, &app, window.id, false, &deadline).unwrap();
+
+    assert_eq!(outcome.target, window.id);
+    assert!(matches!(outcome.delivery, Delivery::Verified { .. }));
+    let seams = engine.adapter.seams.lock().unwrap();
+    let system = &seams.effects.system;
+    assert_eq!(system.app_keys.len(), 1);
+    assert_eq!(system.app_keys[0].0.pid, app_info().pid);
+    assert_eq!(system.app_keys[0].1.key, "tab");
+    assert!(system.window_keys.is_empty());
 }
 
 #[test]
@@ -196,7 +220,7 @@ fn press_does_not_relabel_plain_timeouts_or_errors_after_sending() {
                 .effects
                 .system
                 .key_error = Some(error);
-            press(&engine, &app, window.id, false, &deadline)
+            press(&engine, &app, window.id, true, &deadline)
         };
         let message = "App was busy";
         let error = press_with_error(AdapterError::timeout(message).unsent()).unwrap_err();
