@@ -37,19 +37,8 @@ impl Applier {
     }
 
     fn take_live(&mut self, id: NodeId) -> Option<Item> {
-        let pending: Vec<bool> = Vec::new();
-        drop(pending);
         let removals = self.removal_filter();
         take_model_item(&mut self.model, id, &|item| !removals(item))
-    }
-
-    fn removal_filter(&self) -> impl Fn(&Item) -> bool + use<> {
-        let removals: Vec<_> = self.removal_keys();
-        move |item: &Item| {
-            removals
-                .iter()
-                .any(|(id, variant)| *id == item_id(item) && *variant == discriminant(item))
-        }
     }
 
     fn insert(&mut self, parent: NodeId, after: Option<NodeId>, item: Item) -> Result<(), String> {

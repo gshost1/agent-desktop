@@ -25,11 +25,14 @@ impl Applier {
         }
     }
 
-    /// True when a `Removed` record of this batch names this item, so a lookup should prefer its replacement.
-    pub(crate) fn awaits_removal(&self, item: &Item) -> bool {
-        self.removals
-            .iter()
-            .any(|(id, variant)| *id == item_id(item) && *variant == discriminant(item))
+    /// Matches an item that a later `Removed` record of this batch names, so a lookup prefers the item that replaced it.
+    pub(crate) fn removal_filter(&self) -> impl Fn(&Item) -> bool + use<> {
+        let removals = self.removals.clone();
+        move |item: &Item| {
+            removals
+                .iter()
+                .any(|(id, variant)| *id == item_id(item) && *variant == discriminant(item))
+        }
     }
 
     pub(crate) fn apply_record(&mut self, record: &Change) -> Result<(), String> {

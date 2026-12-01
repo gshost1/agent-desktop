@@ -1,7 +1,7 @@
 use super::block_kind_for::{block_kind_for, is_elidable};
 use super::item_walk::item_id;
 use super::node_text::{control_name, is_shown, option_names, own_label, own_text};
-use super::role_word::role_word;
+use super::role_word::{role_word, role_word_text};
 use crate::tree::roles::is_interactive_role;
 use crate::tree::state::{FOCUSED, has_state};
 use crate::{
@@ -190,9 +190,9 @@ impl<'a> Projector<'a> {
         if let Some(reference) = &node.ref_id {
             self.refs.push((id, reference.clone()));
         }
-        let role = role_word(&node.role).to_string();
+        let role = role_word(&node.role);
         let name = control_name(node);
-        let key = format!("{}|{}|{}:{}", self.scope, labels.join(">"), role, name);
+        let key = format!("{}|{}|{}:{}", self.scope, labels.join(">"), role_word_text(role), name);
         let mut states = node.presentation.states.clone();
         states.sort();
         states.dedup();
