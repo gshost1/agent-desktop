@@ -35,5 +35,6 @@ step_json ok open Finder
 oracle_ax com.apple.finder windowTitle "\"$finder_title\""
 effect scroll scroll down --app Finder
 oracle_ax com.apple.finder scrollOffsets '@any-positive' "$finder_title"
+finder_offsets="$(cat "$step_out")"
 effect scroll scroll up --app Finder
-oracle_ax com.apple.finder scrollOffsets "$finder_offsets" "$finder_title"
+oracle_ax com.apple.finder scrollOffsets "@any-lower:${finder_offsets:-[]}" "$finder_title"

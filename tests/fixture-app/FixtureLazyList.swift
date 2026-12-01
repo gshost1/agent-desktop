@@ -26,7 +26,7 @@ struct LazyListCard: View {
             .coordinateSpace(name: "fixture-lazy")
             .onAppear { FixtureState.shared.record(["lazyScroll": 0]) }
             .onPreferenceChange(ScrollOffsetKey.self) {
-                FixtureState.shared.record(["lazyScroll": Int(-$0)])
+                FixtureState.shared.recordScroll("lazyScroll", -$0)
             }
             .frame(width: 200, height: 160)
             .accessibilityLabel("lazy-list")

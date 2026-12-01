@@ -26,6 +26,8 @@ DESKREF_E2E_OUT="$(cd "$DESKREF_E2E_OUT" && pwd -P)"
 export DESKREF_E2E_OUT
 export PYTHONDONTWRITEBYTECODE=1
 unset DESKREF_POINTER DESKREF_RESIDENT
+# shellcheck source=tests/e2e/lib.sh
+source "$here/lib.sh" --report-only
 out="$DESKREF_E2E_OUT"
 log="$out/run.log"
 results="$out/results.tsv"
@@ -65,18 +67,21 @@ probe_engine() (
     set_scope probe
     # shellcheck source=tests/e2e/lib.sh
     source "$here/lib.sh"
-    if launch_fixture 2> "$work/setup.err"; then
+    if launch_fixture --check-responsiveness > "$work/setup.out" 2> "$work/setup.err"; then
+        cat "$work/setup.out"
         probe text_view snap --app "$fixture"
         probe text_replies check toggle-box --app "$fixture"
     else
-        local reason
+        local setup_status=$? reason
         read -r reason < "$work/setup.err"
         cat "$work/setup.err"
         printf '%s\n' "$reason" > "$work/setup-failure"
         printf '%s\n' probe_setup > "$work/text_view"
         printf '%s\n' probe_setup > "$work/text_replies"
         new_step
-        finish_step 'probe setup' ok failed 1 "$reason"
+        cp "$work/setup.out" "$step_out"
+        cp "$work/setup.err" "$step_err"
+        finish_step 'probe setup' ok failed "$setup_status" "$reason" 'launch_fixture --check-responsiveness'
     fi
     probe scroll_in scroll down in X --app 'No Such Probe App 7f3a'
 )
@@ -167,9 +172,13 @@ run_suite() {
                 continue
             fi
         fi
-        if ! probe_engine > "$base/probes.log" 2>&1; then
+        local probe_run_status=0
+        probe_engine > "$base/probes.log" 2>&1 || probe_run_status=$?
+        if [ "$probe_run_status" -ne 0 ]; then
             if [ ! -s "$base/probes/setup-failure" ]; then
-                printf '%s\tprobes\t-\tprobe setup/cleanup\tok\tfailed\t2\tFAIL\tsee run.log\n' "$engine" >> "$results"
+                if ! awk -F '\t' -v e="$engine" '$1 == e && $2 == "probes" && $8 == "FAIL" {found=1} END {exit !found}' "$results"; then
+                    scenario=probes fallback_failure probe_engine "$probe_run_status" "$base/probes.log"
+                fi
             fi
         fi
         local probe_setup_reason=""
@@ -202,11 +211,12 @@ run_suite() {
                     source "$here/lib.sh"
                     check "scenario not implemented at this checkpoint: $scenario" false
                 fi
-            )
+            ) > "$work/scenario.log" 2>&1
             local scenario_status=$?
-            if [ "$scenario_status" -ne 0 ]; then
-                printf '%s\t%s\t-\tscenario setup/cleanup\tok\tfailed\t%s\tFAIL\tsee scenario log and oracle files\n' \
-                    "$engine" "$scenario" "$scenario_status" >> "$results"
+            cat "$work/scenario.log"
+            if [ "$scenario_status" -ne 0 ] &&
+                ! awk -F '\t' -v e="$engine" -v s="$scenario" '$1 == e && $2 == s && $8 == "FAIL" {found=1} END {exit !found}' "$results"; then
+                fallback_failure "source scenarios/$scenario.sh" "$scenario_status" "$work/scenario.log"
             fi
         done
         printf '%s: %s\n' "$engine" "$(summary "$engine")"

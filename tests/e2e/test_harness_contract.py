@@ -1,5 +1,8 @@
+import csv
 import re
 import shlex
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -94,6 +97,30 @@ class HarnessContract(unittest.TestCase):
         self.assertIn('[ "$live" = "$executable" ] || continue', cleanup)
         self.assertIn('kill -TERM "$pid"', cleanup)
         self.assertNotRegex(library, r"\b(?:killall|pkill)\b")
+
+    def test_library_supplies_failure_details_even_when_caller_omits_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            result = subprocess.run(
+                ["bash", "-c", """
+engine=legacy scenario=background work="$1" step_dir="$1" results="$1/results.tsv" step_number=0
+source "$2/lib.sh"
+new_step
+echo 'oracle did not see the window' > "$step_err"
+finish_step 'fixture setup' ok failed 17
+cleanup_check 'close bench window' bash -c 'echo "AX close failed" >&2; exit 23' || :
+fallback_failure 'source scenarios/background.sh' 2 "$step_err"
+""", "bash", directory, str(HERE)],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertEqual(result.stdout.count("FAIL legacy/background"), 3)
+            with (work / "results.tsv").open() as file:
+                rows = list(csv.reader(file, delimiter="\t"))
+            for row, output in zip(rows, ("oracle did not see the window", "AX close failed", "AX close failed"), strict=True):
+                self.assertEqual(len(row), 9)
+                self.assertEqual(row[7], "FAIL")
+                self.assertIn(f"command={row[3]}; exit={row[6]};", row[8])
+                self.assertIn(f"output={output}", row[8])
 
 
 if __name__ == "__main__":

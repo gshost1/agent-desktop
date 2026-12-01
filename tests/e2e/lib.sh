@@ -1,6 +1,25 @@
 #!/usr/bin/env bash
 
 fixture=AgentDeskFixture
+
+failure_detail() {
+    local command="$1" status="$2" explanation="$3" stdout="$4" stderr="$5" output
+    output="$(for file in "$stderr" "$stdout"; do
+        [ -f "$file" ] && awk 'NF && ++n <= 3 {print substr($0, 1, 500)}' "$file"
+        [ "$stderr" != "$stdout" ] || break
+    done | awk 'NF {printf "%s%s", sep, $0; sep=" | "}')"
+    printf 'command=%s; exit=%s; %s; output=%s' "$command" "$status" "$explanation" "${output:-<none>}"
+}
+
+fallback_failure() {
+    local command="$1" status="$2" diagnostic
+    diagnostic="$(failure_detail "$command" "$status" 'unexpected exit outside a recorded step' "$3" "$3")"
+    printf '%s\t%s\t-\t%s\tok\tfailed\t%s\tFAIL\t%s\n' "$engine" "$scenario" "$command" "$status" "${diagnostic//$'\t'/ }" >> "$results"
+    printf 'FAIL %s/%s %s\n' "$engine" "$scenario" "$diagnostic"
+}
+
+if [ "${1:-}" = --report-only ]; then return 0; fi
+
 pids="$work/pids.tsv"
 bench_windows="$work/bench-windows.tsv"
 : > "$pids"
@@ -23,13 +42,17 @@ finish_step() {
     case "$actual" in
         'PENDING text_view'|'PENDING text_replies'|'PENDING scroll_in'|'PENDING probe_setup') result="$actual" ;;
     esac
-    if [ -n "$detail" ] && [ "$result" = PASS ]; then
+    if [ "$result" = PASS ] && { [ -n "$detail" ] || [ "$expected" != "$actual" ]; }; then
         result=FAIL
     fi
+    if [ "$result" = FAIL ]; then
+        detail="$(failure_detail "${6:-$label}" "$status" "${detail:-expected $expected; got $actual}" "$step_out" "$step_err")"
+    fi
+    detail="${detail//$'\n'/ | }"
     [ -z "$detail" ] || printf 'E2E: %s\n' "$detail" >> "$step_err"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
         "$engine" "$scenario" "$step_number" "${label//$'\t'/ }" "${expected//$'\t'/ }" \
-        "${actual//$'\t'/ }" "$status" "$result" "$detail" >> "$results"
+        "${actual//$'\t'/ }" "$status" "$result" "${detail//$'\t'/ }" >> "$results"
     printf '%s %s/%s %02d %s (%s)\n' "$result" "$engine" "$scenario" "$step_number" "$label" "${detail:-$actual}"
 }
 
@@ -92,7 +115,7 @@ probe() {
     fi
     printf '%s\n' "$availability" > "$work/$feature"
     if [ "$availability" = inconclusive ]; then
-        finish_step "probe $feature" conclusive "$actual" "$status" "inconclusive $feature probe; see this step's .out and .err"
+        finish_step "probe $feature" conclusive "$actual" "$status" "inconclusive $feature probe" "deskref $*"
     else
         printf '%s\t%s\t%s\t%s\tconclusive\t%s\t%s\tPROBE\t%s\n' \
             "$engine" "$scenario" "$step_number" "$*" "$availability" "$status" "$feature" >> "$results"
@@ -117,8 +140,10 @@ cli_step() {
     if [ "$mode" = json ]; then set -- --json "$@"; fi
     if [ "${STEP_STDIN:-0}" = 1 ]; then
         local input="${step_out%.out}.in"
-        if ! cp /dev/stdin "$input"; then
-            finish_step "$label" "$expected" 'stdin not captured' 2 'could not preserve do input'
+        if cp /dev/stdin "$input" 2> "$step_err"; then
+            :
+        else
+            finish_step "$label" "$expected" 'stdin not captured' "$?" 'could not preserve do input' 'cp /dev/stdin'
             return
         fi
         DESKREF_E2E_ELAPSED="$step_elapsed" bash "$here/guard-command.sh" "$@" < "$input" > "$step_out" 2> "$step_err"
@@ -148,7 +173,7 @@ cli_step() {
                 detail="missing text receipt: ok $STEP_RECEIPT"
         fi
     fi
-    finish_step "$label" "$expected" "${actual:-no reply}" "$status" "$detail"
+    finish_step "$label" "$expected" "${actual:-no reply}" "$status" "$detail" "deskref ${STEP_LABEL:-$*}"
 }
 
 step() { cli_step text "$@"; }
@@ -276,7 +301,7 @@ check() {
     if [ "$status" -eq 0 ]; then
         finish_step "$label" ok ok "$status"
     else
-        finish_step "$label" ok failed "$status" "$label failed; see this step's .out and .err"
+        finish_step "$label" ok failed "$status" "check failed: $label" "$*"
     fi
 }
 
@@ -313,7 +338,9 @@ fixture_value() {
     "$e2e_python" "$here/oracle/fixture_state.py" fixture "$DESKREF_E2E_STATE" "$1" > "${2:-/dev/stdout}"
 }
 oracle_ax() {
-    check "AX $1 $2 = $3" "$e2e_python" "$here/oracle/fixture_state.py" ax "$ax_bin" "$@"
+    local label="AX $1 $2 = $3"
+    case "$3" in @any-lower:*) label="AX $1 $2: at least one offset lower than ${3#@any-lower:}" ;; esac
+    check "$label" "$e2e_python" "$here/oracle/fixture_state.py" ax "$ax_bin" "$@"
 }
 ax_value() {
     if [ -n "${fixture_pending:-}" ]; then printf 'null\n'; return; fi
@@ -325,13 +352,15 @@ ax_command() {
 }
 
 launch_fixture() {
-    local pid running_status=0
-    ax_command running com.agentdesktop.fixture || running_status=$?
+    local pid running_status=0 start=$SECONDS
+    ax_command running com.agentdesktop.fixture > "$work/fixture-running.out" 2> "$work/fixture-running.err" || running_status=$?
     if [ "$running_status" -eq 0 ]; then
         echo "fixture launch: waited 0s (limit ${DESKREF_E2E_AX_TIMEOUT}s); refusing to drive a pre-existing AgentDeskFixture process" >&2
         return 1
     elif [ "$running_status" -ne 1 ]; then
-        return 1
+        echo "fixture launch: waited $((SECONDS - start))s (limit ${DESKREF_E2E_AX_TIMEOUT}s); ax-oracle running failed (exit $running_status)" >&2
+        cat "$work/fixture-running.out" "$work/fixture-running.err" >&2
+        return "$running_status"
     fi
     if [ ! -x "$fixture_bin" ]; then
         echo "fixture launch: waited 0s (limit ${DESKREF_E2E_AX_TIMEOUT}s); not executable: $fixture_bin" >&2
@@ -341,8 +370,11 @@ launch_fixture() {
     pid=$!
     printf '%s\t%s\n' "$pid" "$fixture_bin" >> "$pids"
     "$e2e_python" "$here/oracle/fixture_state.py" ax-pid "$ax_bin" com.agentdesktop.fixture "$pid" &&
-        ax_value com.agentdesktop.fixture windowTitle '"AgentDesk Fixture"' &&
-        "$e2e_python" "$here/oracle/fixture_state.py" fixture "$DESKREF_E2E_STATE" ready true
+        ax_value com.agentdesktop.fixture windowTitle '"AgentDesk Fixture"' 'AgentDesk Fixture' || return "$?"
+    if [ "${1:-}" = --check-responsiveness ]; then
+        "$e2e_python" "$here/oracle/fixture_state.py" ax-responsive "$ax_bin" com.agentdesktop.fixture 'AgentDesk Fixture' || return "$?"
+    fi
+    "$e2e_python" "$here/oracle/fixture_state.py" fixture "$DESKREF_E2E_STATE" ready true
 }
 
 fixture_ready() {
@@ -354,20 +386,29 @@ cleanup() {
     local status=$? app title pid executable live
     while IFS=$'\t' read -r app title; do
         [ -n "$title" ] || continue
-        ax_command close "$app" "$title" || status=1
+        cleanup_check "ax-oracle close $app $title" ax_command close "$app" "$title" || status=1
     done < "$bench_windows"
     while IFS=$'\t' read -r pid executable; do
         case "$pid" in ""|*[!0-9]*) continue ;; esac
         live="$(ps -p "$pid" -o comm= 2>/dev/null)"
         [ "$live" = "$executable" ] || continue
         printf 'cleanup: terminating owned pid %s (%s)\n' "$pid" "$executable"
-        kill -TERM "$pid" 2>/dev/null || status=1
-        if ! "$e2e_python" "$here/oracle/fixture_state.py" stopped - "$pid" >/dev/null; then
-            echo "cleanup: owned pid $pid did not exit"
-            status=1
-        fi
+        cleanup_check "kill -TERM $pid" kill -TERM "$pid" || status=1
+        cleanup_check "oracle stopped $pid" "$e2e_python" "$here/oracle/fixture_state.py" stopped - "$pid" || status=1
     done < "$pids"
     exit "$status"
+}
+
+cleanup_check() {
+    local label="$1" status=0
+    shift
+    "$@" > "$work/cleanup.out" 2> "$work/cleanup.err" || status=$?
+    [ "$status" -ne 0 ] || return 0
+    new_step
+    cp "$work/cleanup.out" "$step_out"
+    cp "$work/cleanup.err" "$step_err"
+    finish_step "$label" ok failed "$status" 'cleanup command failed'
+    return "$status"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -388,9 +429,9 @@ textedit_bench() {
     ax_command running com.apple.TextEdit || running_status=$?
     [ "$running_status" -le 1 ] || return 1
     printf 'com.apple.TextEdit\t%s\n' "$bench_title" >> "$bench_windows"
-    open -b com.apple.TextEdit "$work/$bench_title" || return 1
-    if [ "$running_status" -eq 1 ]; then record_app_pid com.apple.TextEdit || return 1; fi
-    ax_value com.apple.TextEdit windowTitle "\"$bench_title\""
+    open -b com.apple.TextEdit "$work/$bench_title" || return "$?"
+    if [ "$running_status" -eq 1 ]; then record_app_pid com.apple.TextEdit || return "$?"; fi
+    ax_value com.apple.TextEdit windowTitle "\"$bench_title\"" "$bench_title"
 }
 
 calculator_safe() {
@@ -415,9 +456,8 @@ finder_bench() {
     done
     printf 'com.apple.finder\t%s\n' "$finder_title" >> "$bench_windows"
     open -b com.apple.finder "$work/$finder_title" || return 1
-    ax_value com.apple.finder windowTitle "\"$finder_title\"" || return 1
-    finder_offsets="$(ax_value com.apple.finder scrollOffsets @nonempty "$finder_title")"
-    [ -n "$finder_offsets" ] && [ "$finder_offsets" != '[]' ]
+    ax_value com.apple.finder windowTitle "\"$finder_title\"" "$finder_title" &&
+        ax_value com.apple.finder scrollOffsets @nonempty "$finder_title"
 }
 
 record_resident() {

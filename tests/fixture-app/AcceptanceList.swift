@@ -49,7 +49,7 @@ struct AcceptanceList: NSViewRepresentable {
 
         @objc func moved(_ notification: Notification) {
             guard let clip = notification.object as? NSClipView else { return }
-            FixtureState.shared.record([key: max(0, Int(clip.bounds.origin.y))])
+            FixtureState.shared.recordScroll(key, clip.bounds.origin.y)
         }
     }
 }

@@ -28,6 +28,11 @@ def matches(actual, expected):
         return isinstance(actual, list) and bool(actual)
     if isinstance(expected, str) and expected.startswith("@changed:"):
         return actual != json.loads(expected.removeprefix("@changed:"))
+    if isinstance(expected, str) and expected.startswith("@any-lower:"):
+        before = json.loads(expected.removeprefix("@any-lower:"))
+        return isinstance(actual, list) and len(actual) == len(before) and any(
+            new < old for new, old in zip(actual, before)
+        )
     return type(actual) is type(expected) and actual == expected
 
 
@@ -58,6 +63,8 @@ def main(args):
         return 0
     mode, source, *args = args
     start = time.monotonic()
+    if mode == "ax-responsive":
+        limit = min(2, limit)
     deadline = start + limit
     last_stdout = last_stderr = ""
 
@@ -88,6 +95,24 @@ def main(args):
         sys.stderr.write(result.stderr)
         return result.returncode
 
+    if mode == "ax-responsive":
+        app, title = args
+        try:
+            result = ax(["snapshot", app, title])
+            result.check_returncode()
+            if json.loads(result.stdout).get("windowTitle") != title:
+                raise ValueError(f"snapshot did not return window {title!r}")
+            elapsed = time.monotonic() - start
+            if elapsed > limit:
+                raise ValueError("snapshot exceeded responsiveness limit")
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            print(f"AX snapshot responsiveness: waited {time.monotonic() - start:.2f}s "
+                  f"(limit {limit:g}s); {error}", file=sys.stderr)
+            print_last_output(last_stdout, last_stderr)
+            return 1
+        print(f"AX snapshot responsiveness: {elapsed:.2f}s (limit {limit:g}s)")
+        return 0
+
     if mode == "fixture":
         key, *args = args
         phase = "state file"
@@ -98,7 +123,7 @@ def main(args):
     elif mode == "ax":
         app, key, *args = args
         window = args[1:] if args else []
-        command = ["front"] if app == "front" else ["snapshot", app, *window]
+        command = ["front"] if app == "front" else ["snapshot", app, window[0] if window else "", key]
         phase = "window appearance" if key in ("windowTitle", "windowCount") else "AX read"
 
         def observe():

@@ -18,6 +18,16 @@ func descendants(_ root: AXUIElement, depth: Int = 0) -> [AXUIElement] {
     return [root] + children.prefix(80).flatMap { descendants($0, depth: depth + 1) }
 }
 
+func verticalScrollOffsets(_ root: AXUIElement, depth: Int = 0) -> [Double] {
+    guard depth < 12 else { return [] }
+    let role = attr(root, "AXRole") as? String
+    let offset = node(root, "AXVerticalScrollBar").flatMap { attr($0, "AXValue") as? NSNumber }
+    let here = offset.map { [$0.doubleValue] } ?? []
+    guard role != "AXTable", role != "AXOutline", role != "AXList", role != "AXRow" else { return here }
+    let children = attr(root, "AXChildren") as? [AXUIElement] ?? []
+    return here + children.prefix(80).flatMap { verticalScrollOffsets($0, depth: depth + 1) }
+}
+
 func apps(_ bundle: String) -> [NSRunningApplication] {
     NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
 }
@@ -67,7 +77,7 @@ guard windowStatus == .success || windowStatus == .noValue else {
     fail("AXWindows read failed for \(bundle): \(windowStatus.rawValue)")
 }
 let windows = windowValue as? [AXUIElement] ?? []
-let title = args.count > 2 ? args[2] : nil
+let title = args.count > 2 && !args[2].isEmpty ? args[2] : nil
 let target = title.flatMap { title in windows.first { attr($0, "AXTitle") as? String == title } }
 if command == "close" {
     guard title != nil else { fail("close requires an exact bench window title") }
@@ -79,8 +89,13 @@ if command == "close" {
     exit(0)
 }
 guard command == "snapshot" else { fail("unknown AX oracle command: \(command)") }
-let focusedWindow = node(root, "AXFocusedWindow") ?? node(root, "AXMainWindow") ?? windows.first
-let window = title == nil ? focusedWindow : target
+let window = title == nil ? (node(root, "AXFocusedWindow") ?? node(root, "AXMainWindow") ?? windows.first) : target
+let field = args.count > 3 ? args[3] : nil
+if field == "windowCount" || field == "windowTitle" {
+    printJSON(["windowCount": windows.count,
+               "windowTitle": window.flatMap { attr($0, "AXTitle") as? String } as Any? ?? NSNull()])
+    exit(0)
+}
 let focused = node(root, "AXFocusedUIElement")
 let missing = NSNull()
 var result: [String: Any] = [
@@ -91,7 +106,9 @@ var result: [String: Any] = [
     "frontmost": front,
     "pointer": [Double(point.x), Double(point.y)]
 ]
-if let window {
+if let window, bundle == "com.apple.finder", field == "scrollOffsets" {
+    result["scrollOffsets"] = verticalScrollOffsets(window)
+} else if let window {
     let nodes = descendants(window)
     result["sheetOpen"] = nodes.contains { attr($0, "AXRole") as? String == "AXSheet" }
     result["menuOpen"] = nodes.contains { attr($0, "AXRole") as? String == "AXMenu" }
@@ -111,11 +128,7 @@ if let window {
         result["displayCandidates"] = displays
     }
     if bundle == "com.apple.finder" {
-        result["scrollOffsets"] = nodes.compactMap { element -> Double? in
-            guard let bar = node(element, "AXVerticalScrollBar"),
-                  let value = attr(bar, "AXValue") as? NSNumber else { return nil }
-            return value.doubleValue
-        }
+        result["scrollOffsets"] = verticalScrollOffsets(window)
     }
 }
 printJSON(result)

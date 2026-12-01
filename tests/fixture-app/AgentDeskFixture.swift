@@ -62,7 +62,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 8) {
                 if FixtureState.path != nil {
                     GeometryReader { geometry in
-                        Color.clear.preference(key: ScrollOffsetKey.self,
+                        Color.clear.preference(key: MainScrollOffsetKey.self,
                                                value: geometry.frame(in: .named("fixture-main")).minY)
                     }.frame(height: 0)
                 }
@@ -79,8 +79,8 @@ struct ContentView: View {
             .padding(10)
         }
         .coordinateSpace(name: "fixture-main")
-        .onPreferenceChange(ScrollOffsetKey.self) {
-            FixtureState.shared.record(["mainScroll": max(0, Int(-$0))])
+        .onPreferenceChange(MainScrollOffsetKey.self) {
+            FixtureState.shared.recordScroll("mainScroll", -$0)
         }
         .frame(minWidth: 980, minHeight: 720)
         .sheet(isPresented: $showSheet) { sheetContent }

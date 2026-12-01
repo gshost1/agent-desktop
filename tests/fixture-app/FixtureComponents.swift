@@ -25,6 +25,11 @@ struct ScrollOffsetKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
+struct MainScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
 // Native AppKit controls embedded alongside the SwiftUI ones. SwiftUI sliders
 // and steppers do not expose a settable AX value, so they cannot validate the
 // numeric set-value path; their AppKit counterparts do, exercising the same

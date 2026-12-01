@@ -78,6 +78,9 @@ case "$1" in
     snapshot)
         if [ "$2" = com.apple.TextEdit ]; then
             printf '{"windowTitle":"%s","text":"Deskref E2E bench document. The suite never writes to or saves it in TextEdit."}\n' "$(cat "$DESKREF_E2E_STATE.bench")"
+        elif [ "${MOCK_PHASE:-}" = 'AX snapshot responsiveness' ] && [ "$#" -eq 3 ]; then
+            echo 'delayed full snapshot' >&2
+            exec sleep 5
         elif [ "${MOCK_PHASE:-}" = 'AX read' ]; then
             echo 'AXWindows read failed' >&2; exit 1
         elif [ "${MOCK_PHASE:-}" = 'window appearance' ]; then
@@ -117,34 +120,45 @@ esac
 
     def test_probe_setup_failure_records_each_phase_and_keeps_independent_steps(self):
         self.mock_prebuilt()
-        for index, phase in enumerate(("fixture launch", "window appearance", "state file", "AX read")):
+        for index, phase in enumerate(("fixture launch", "window appearance", "state file", "AX read", "AX snapshot responsiveness")):
             with self.subTest(phase=phase):
                 self.out = self.root / f"out-{index}"
-                self.env.update(DESKREF_E2E_OUT=str(self.out), DESKREF_E2E_AX_TIMEOUT="0.4", MOCK_PHASE=phase,
+                limit = "2" if phase == "AX snapshot responsiveness" else "0.4"
+                self.env.update(DESKREF_E2E_OUT=str(self.out), DESKREF_E2E_AX_TIMEOUT="3" if limit == "2" else limit, MOCK_PHASE=phase,
                                 SCENARIOS="usage snap errors")
                 result = self.run_suite(skip_build=True)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertEqual(result.stdout, (self.out / "run.log").read_text())
                 self.assertIn(f"{phase}: waited ", result.stdout)
-                self.assertIn("(limit 0.4s)", result.stdout)
+                self.assertIn(f"(limit {limit}s)", result.stdout)
                 with (self.out / "results.tsv").open() as file:
                     rows = list(csv.DictReader(file, delimiter="\t"))
                 failed = [row for row in rows if row["result"] == "FAIL"]
                 self.assertEqual(len(failed), 1, failed)
                 self.assertEqual(failed[0]["command"], "probe setup")
-                self.assertTrue(failed[0]["diagnostic"].startswith(f"{phase}: waited "))
+                self.assertIn("command=launch_fixture --check-responsiveness; exit=1;", failed[0]["diagnostic"])
+                self.assertIn(f"{phase}: waited ", failed[0]["diagnostic"])
                 if phase == "window appearance":
                     self.assertIn('Last oracle stdout (up to 20 lines):\n{"windowTitle":null}', result.stdout)
                 if phase == "AX read":
                     self.assertIn("Last oracle stderr (up to 20 lines):\nAXWindows read failed", result.stdout)
+                if phase == "AX snapshot responsiveness":
+                    self.assertIn("Last oracle stderr (up to 20 lines):\ndelayed full snapshot", result.stdout)
                 self.assertTrue(any(row["result"] == "PROBE" and row["diagnostic"] == "scroll_in" for row in rows))
                 self.assertEqual(sum(row["scenario"] == "usage" and row["result"] == "PASS" for row in rows), 9)
                 self.assertEqual(sum(row["scenario"] == "errors" and row["result"] == "PASS" for row in rows), 5)
                 pending = [row for row in rows if row["result"] == "PENDING probe_setup"]
                 self.assertGreater(sum(row["scenario"] == "snap" for row in pending), 1)
                 self.assertGreater(sum(row["scenario"] == "errors" for row in pending), 1)
-                self.assertTrue(all(row["diagnostic"] == failed[0]["diagnostic"] for row in pending))
+                self.assertTrue(all(row["diagnostic"] in failed[0]["diagnostic"] for row in pending))
                 self.assertTrue(result.stdout.endswith(f"14 passed, 1 failed, {len(pending)} pending (probe_setup)\n"))
+
+    def test_finder_offset_must_decrease_from_the_post_scroll_baseline(self):
+        self.assertTrue(fixture_state.matches([0, 0.2], "@any-lower:[0,0.4]"))
+        self.assertFalse(fixture_state.matches([0, 0.4], "@any-lower:[0,0.4]"))
+        self.assertFalse(fixture_state.matches([0, 0.5], "@any-lower:[0,0.4]"))
+        self.assertFalse(fixture_state.matches([0], "@any-lower:[0,0.4]"))
+        self.assertFalse(fixture_state.matches([], "@any-lower:[]"))
 
     def test_ax_poll_retries_timeout_then_nonzero_exit(self):
         count = self.root / "count"

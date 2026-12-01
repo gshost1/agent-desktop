@@ -26,8 +26,10 @@ struct ScrollCard: View {
             }
             .coordinateSpace(name: "scroll-space")
             .onPreferenceChange(ScrollOffsetKey.self) {
-                scrollOffset = Int(-$0)
-                FixtureState.shared.record(["scroll": scrollOffset])
+                let offset = max(0, Int((-$0).rounded()))
+                guard offset != scrollOffset else { return }
+                scrollOffset = offset
+                FixtureState.shared.recordScroll("scroll", -$0)
             }
             .onAppear { FixtureState.shared.record(["scroll": scrollOffset]) }
             .frame(width: 220, height: 160)
