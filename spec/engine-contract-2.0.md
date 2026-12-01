@@ -100,6 +100,9 @@ ControlState { states: Vec<String>, options: Option<Vec<String>>, actions: Vec<S
   as blocks. This keeps both the model and the change records small.
 - The engine maps platform roles to `RoleWord` (table in `spec/format-2.0.md`); no platform role name crosses
   the seam.
+- Secure fields (AXSecureTextField or the secure subrole): the engine never sends their real value. `value` is
+  `"••••"` when non-empty and `None` when empty, `states` carries `secure`, and a fill or type readback on one is
+  masked the same way. Text and `--json` output therefore mask with no surface rule to get wrong.
 - `options` is `None` when reading them would mean opening a menu or popup.
 - `menubar` holds the top-level menu titles only; a menu's items appear when it opens (`MenuOpened`).
 - Web areas inside native apps (Electron, embedded web views) are part of the model under the engine's node
