@@ -7,6 +7,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+#[path = "guide_window.rs"]
+mod guide_window;
+use guide_window::GuideWindow;
+
 const STEPS_ENV: &str = "AGENT_DESKTOP_PERMISSION_GUIDE";
 const HOST_ENV: &str = "AGENT_DESKTOP_PERMISSION_GUIDE_HOST";
 const LOCK_ENV: &str = "AGENT_DESKTOP_PERMISSION_GUIDE_LOCK";
@@ -81,14 +85,6 @@ fn run_child(steps: &str) -> bool {
         return false;
     }
     unsafe { agent_desktop_permission_guide_run(steps, host.as_ptr(), granted, find_window) == 0 }
-}
-
-#[repr(C)]
-struct GuideWindow {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
 }
 
 extern "C" fn find_window(pid: libc::pid_t, window: &mut GuideWindow) -> bool {

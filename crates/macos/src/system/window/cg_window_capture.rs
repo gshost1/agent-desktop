@@ -1,11 +1,12 @@
 use agent_desktop_core::{AdapterError, AppInfo, Rect, WindowInfo};
 use core_graphics::window::{kCGWindowListExcludeDesktopElements, kCGWindowListOptionOnScreenOnly};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use super::{
-    WindowDictionary, WindowRecord, WindowRecordScope, records_from_dictionaries,
-    window_dictionaries_with_deadline, window_list_options,
-    worker::{CG_CALL_CAP, CacheScope, worker},
+    WindowDictionary, WindowRecord, WindowRecordScope,
+    cache_scope::CacheScope,
+    records_from_dictionaries, window_dictionaries_with_deadline, window_list_options,
+    worker::{CG_CALL_CAP, worker},
 };
 
 pub(in crate::system) fn warm() {
@@ -85,12 +86,14 @@ fn capture<T: Send + 'static>(
     worker()?.capture(
         deadline,
         move || {
+            let sampled = SystemTime::now();
             let dictionaries = window_dictionaries_with_deadline(options, deadline)?;
-            let records = decode(dictionaries.clone());
-            let cached = records_from_dictionaries(dictionaries, WindowRecordScope::All)
-                .ok()
-                .map(cache_records);
-            Ok((records, cached))
+            let result = decode(dictionaries.clone());
+            Ok((result, move || {
+                records_from_dictionaries(dictionaries, WindowRecordScope::All)
+                    .ok()
+                    .map(|records| cache_records(records, sampled))
+            }))
         },
         scope,
     )?
@@ -98,16 +101,27 @@ fn capture<T: Send + 'static>(
 
 pub(in crate::system::window) fn cache_records(
     mut records: Vec<WindowRecord>,
+    sampled: SystemTime,
 ) -> Vec<WindowRecord> {
-    use crate::system::process::process_identity::token_for_pid;
+    use crate::system::process::process_identity::ProcessIdentity;
 
     let mut instances = std::collections::HashMap::new();
     records.retain_mut(|record| {
         record.process_instance = instances
             .entry(record.pid)
-            .or_insert_with(|| token_for_pid(record.pid).ok().flatten())
+            .or_insert_with(|| {
+                ProcessIdentity::capture(record.pid)
+                    .ok()
+                    .flatten()
+                    .filter(|identity| identity.started_by(sampled))
+                    .map(ProcessIdentity::token)
+            })
             .clone();
         record.window_number > 0 && record.process_instance.is_some()
     });
     records
 }
+
+#[cfg(test)]
+#[path = "cg_window_capture_tests.rs"]
+mod tests;

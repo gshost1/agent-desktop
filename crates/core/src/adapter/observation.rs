@@ -1,6 +1,6 @@
 use crate::{
-    AccessibilityNode, AdapterError, AppInfo, Deadline, ErrorCode, Rect, SnapshotSurface,
-    SurfaceInfo, WindowInfo,
+    AccessibilityNode, AdapterError, AppInfo, Deadline, Rect, SnapshotSurface, SurfaceInfo,
+    WindowInfo,
     adapter::live_element::LiveElement,
     adapter::native_handle::NativeHandle,
     locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree},
@@ -10,22 +10,7 @@ use crate::{
     tree::tree_options::TreeOptions,
 };
 
-pub(crate) fn optional_live_read<T>(
-    result: Result<Option<T>, AdapterError>,
-) -> Result<Option<T>, AdapterError> {
-    match result {
-        Ok(value) => Ok(value),
-        Err(err) if is_live_read_unsupported(&err) => Ok(None),
-        Err(err) => Err(err),
-    }
-}
-
-fn is_live_read_unsupported(err: &AdapterError) -> bool {
-    matches!(
-        err.code,
-        ErrorCode::PlatformNotSupported | ErrorCode::ActionNotSupported
-    )
-}
+use super::optional_live_read;
 
 pub trait ObservationOps: Send + Sync {
     fn is_application_surface(&self, _surface: SnapshotSurface) -> bool {
@@ -36,11 +21,17 @@ pub trait ObservationOps: Send + Sync {
         Err(AdapterError::not_supported("focused_app"))
     }
 
+    /// Starts opening what a window-inventory read needs, such as a
+    /// window-server connection, so its setup overlaps the permission
+    /// preflight. A best-effort hint: callers ignore the result and no
+    /// output depends on it.
     fn prepare_window_inventory(&self) -> Result<(), AdapterError> {
         Ok(())
     }
 
-    /// Best-effort hint to open the app's accessibility connection before preflight.
+    /// Starts opening the accessibility connection to one application process
+    /// a command is about to read, so its setup overlaps the permission
+    /// preflight. A best-effort hint like `prepare_window_inventory`.
     fn prepare_application_connection(&self, _pid: crate::ProcessId) -> Result<(), AdapterError> {
         Ok(())
     }
@@ -95,6 +86,7 @@ pub trait ObservationOps: Send + Sync {
     ) -> Result<Vec<WindowInfo>, AdapterError> {
         Err(AdapterError::not_supported("list_accessibility_windows"))
     }
+
     /// Returns recent cached inventory without a native window read.
     fn cached_windows(&self, _app: &AppInfo) -> Result<Vec<WindowInfo>, AdapterError> {
         Err(AdapterError::not_supported("cached_windows"))
@@ -388,7 +380,11 @@ pub trait ObservationOps: Send + Sync {
         Err(AdapterError::not_supported("menu_open"))
     }
 
-    /// Grace period to let an asynchronously opening menu appear before a closed read counts.
+    /// How long a closed-direction menu wait with no sign of an open menu
+    /// holds before a closed read counts: the longest an opener's menu takes
+    /// to appear after the opener returns on this platform. The default is
+    /// [`crate::MENU_OPENER_GRACE`]; an adapter that measured its menus
+    /// appearing sooner returns its own value.
     fn menu_opener_grace(&self) -> std::time::Duration {
         crate::MENU_OPENER_GRACE
     }

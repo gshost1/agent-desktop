@@ -1,5 +1,58 @@
 use super::*;
+use crate::engine::legacy::{fake_adapter::FakeAdapter, legacy_home::LegacyHome};
 use crate::wait::deadline::VirtualClock;
+use crate::{ActionResult, Engine, EngineAction, EngineLocator, PointerButton, Target};
+
+#[test]
+fn a_clean_settle_never_runs_an_extra_inventory_read() {
+    let _home = LegacyHome::new();
+    let clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(30_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    *engine.adapter.next_action.lock().unwrap() = Some(Ok(ActionResult::delivered_unverified(
+        "click",
+    )
+    .with_verified_delivery()));
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|adapter| {
+        adapter.seams.lock().unwrap().effects.reads.inventory_reads = 0;
+    });
+    let outcome = engine
+        .act(
+            &app,
+            &Target::Locate {
+                locator: EngineLocator::Match {
+                    name: Some("Run".into()),
+                    role: None,
+                    text: None,
+                    within: None,
+                    nth: None,
+                    after: None,
+                },
+            },
+            &EngineAction::Click {
+                count: 1,
+                button: PointerButton::Left,
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert_eq!(outcome.settle, Settle::Quiet { ms: 200 });
+    assert_eq!(clock.elapsed(), Duration::from_millis(200));
+    assert!(!outcome.changes.overflow);
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .inventory_reads,
+        3
+    );
+}
 
 #[test]
 fn settling_reserves_a_quarter_of_the_original_budget_after_dispatch() {
@@ -7,7 +60,7 @@ fn settling_reserves_a_quarter_of_the_original_budget_after_dispatch() {
     let deadline = Deadline::after(4_000).unwrap();
     sleep(Duration::from_millis(800));
 
-    let settle = settle_deadline(deadline);
+    let settle = settle_deadline(deadline, final_read_reserve(deadline));
     assert_eq!(settle.remaining_ms(), 2_200);
     sleep(settle.remaining());
     assert_eq!(deadline.remaining_ms(), 1_000);
@@ -19,7 +72,18 @@ fn final_read_reserve_is_at_most_1500_ms() {
     let deadline = Deadline::after(7_000).unwrap();
     sleep(Duration::from_millis(1_000));
 
-    let settle = settle_deadline(deadline);
+    let settle = settle_deadline(deadline, final_read_reserve(deadline));
     sleep(settle.remaining());
     assert_eq!(deadline.remaining_ms(), 1_500);
+}
+
+#[test]
+fn a_deadline_below_200_ms_still_reserves_a_quarter() {
+    let _clock = VirtualClock::freeze();
+    let deadline = Deadline::after(150).unwrap();
+    let reserve = final_read_reserve(deadline);
+    let settle = settle_deadline(deadline, reserve);
+    sleep(settle.remaining());
+    assert_eq!(reserve, Duration::from_micros(37_500));
+    assert_eq!(deadline.remaining(), reserve);
 }

@@ -39,7 +39,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         request: ActionSettle<'_>,
     ) -> (Settle, ChangeSet, Option<AppModel>) {
         let started = now();
-        let deadline = settle_deadline(request.deadline);
+        let reserve = final_read_reserve(request.deadline);
+        let deadline = settle_deadline(request.deadline, reserve);
         let timing = EngineTiming::start("settle", deadline);
         let mut machine = SettleMachine::new(
             self.quiet,
@@ -60,7 +61,6 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             }
             match read_window::read(&self.adapter, live, state, selection(), deadline) {
                 Ok((model, focused)) => {
-                    cg_stalled = false;
                     let previous = latest.as_ref().unwrap_or(request.before);
                     let changed =
                         changed_ids(previous, &model, request.window, focused, request.before);
@@ -82,25 +82,31 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             sleep(deadline.remaining().min(POLL_INTERVAL));
         };
         drop(timing);
-        let final_probe = request.deadline.capped(request.deadline.remaining() / 2);
-        match read_window::read(&self.adapter, live, state, selection(), final_probe) {
-            Ok((model, _)) => latest = Some(model),
-            Err(error) => {
-                failed = true;
-                if cg_stalled || read_retry::cg_stalled(&error) {
-                    let windows =
-                        final_accessibility_windows(&self.adapter, live, request.deadline);
-                    if let Ok(model) = degraded_inventory::bind_after_action(live, state, windows) {
-                        latest = Some(model);
+        let clean = matches!(settle, Settle::Quiet { .. }) && !state.observation_busy;
+        if !clean || cg_stalled {
+            let deadline = request.deadline.capped(reserve);
+            let final_probe = deadline.capped(deadline.remaining() / 2);
+            match read_window::read(&self.adapter, live, state, selection(), final_probe) {
+                Ok((model, _)) => latest = Some(model),
+                Err(error) if !clean => {
+                    failed = true;
+                    if cg_stalled || read_retry::cg_stalled(&error) {
+                        let windows = final_accessibility_windows(&self.adapter, live, deadline);
+                        if let Ok(model) =
+                            degraded_inventory::bind_after_action(live, state, windows)
+                        {
+                            latest = Some(model);
+                        }
                     }
                 }
+                Err(_) => {}
             }
         }
         if let Some(model) = latest
             && state.save(file).is_ok()
         {
             let mut changes = changes(state, request.before, &model);
-            changes.overflow |= failed || state.observation_busy;
+            changes.overflow |= (!clean && failed) || state.observation_busy;
             return (settle, changes, Some(model));
         }
         let version = request.before.version;
@@ -130,12 +136,13 @@ fn final_accessibility_windows(
         .unwrap_or_default()
 }
 
-fn settle_deadline(deadline: Deadline) -> Deadline {
-    let remaining = deadline.remaining();
-    let total = remaining.saturating_add(deadline.elapsed());
-    let reserve = FINAL_READ_RESERVE.min(total / 4);
+fn final_read_reserve(deadline: Deadline) -> Duration {
+    FINAL_READ_RESERVE.min(deadline.remaining().saturating_add(deadline.elapsed()) / 4)
+}
+
+fn settle_deadline(deadline: Deadline, reserve: Duration) -> Deadline {
     deadline
-        .capped(remaining.saturating_sub(reserve))
+        .capped(deadline.remaining().saturating_sub(reserve))
         .capped(HARD_CAP)
 }
 

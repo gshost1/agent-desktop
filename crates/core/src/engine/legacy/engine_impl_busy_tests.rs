@@ -5,8 +5,8 @@ use crate::engine::legacy::{
 };
 use crate::wait::deadline::{VirtualClock, sleep};
 use crate::{
-    AdapterError, ChangesSince, Deadline, Engine, EngineAction, EngineLocator, ErrorCode,
-    PointerButton, Target, WINDOW_INVENTORY_TIMEOUT_KIND,
+    ActionResult, AdapterError, ChangesSince, Deadline, Engine, EngineAction, EngineLocator,
+    ErrorCode, PointerButton, Target, WINDOW_INVENTORY_TIMEOUT_KIND,
 };
 use serde_json::json;
 
@@ -140,21 +140,110 @@ fn a_cg_stall_never_reports_a_previously_known_window_closed() {
     };
     assert!(changes.overflow);
     assert!(changes.records.is_empty());
+    let ChangesSince::Changes(persisted) = engine
+        .changes_since(&app, before.version, &deadline)
+        .unwrap()
+    else {
+        panic!("known version should yield persisted changes");
+    };
+    assert!(persisted.overflow);
+    assert_eq!(persisted.to, observation.model.version);
+    assert!(persisted.to > before.version);
+    assert!(
+        persisted
+            .records
+            .iter()
+            .all(|change| matches!(change, crate::Change::Truncated { .. }))
+    );
+}
+
+#[test]
+fn a_failed_final_read_after_a_recovered_cg_stall_preserves_clean_settle() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(1_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    *engine.adapter.next_action.lock().unwrap() = Some(Ok(ActionResult::delivered_unverified(
+        "click",
+    )
+    .with_verified_delivery()));
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
+        let mut seams = fake.seams.lock().unwrap();
+        let reads = &mut seams.effects.reads;
+        reads.inventory_reads = 0;
+        reads.inventory_errors.push_back((cg_stall(), false));
+        seams.effects.on_read = Some(|fake| {
+            let mut seams = fake.seams.lock().unwrap();
+            let reads = &mut seams.effects.reads;
+            if reads.inventory_reads == 3 && reads.inventory_errors.is_empty() {
+                reads
+                    .inventory_errors
+                    .push_back((AdapterError::internal("failed final read"), false));
+            }
+        });
+    });
+    let outcome = engine
+        .act(
+            &app,
+            &Target::Locate {
+                locator: EngineLocator::Match {
+                    name: Some("Run".into()),
+                    role: None,
+                    text: None,
+                    within: None,
+                    nth: None,
+                    after: None,
+                },
+            },
+            &EngineAction::Click {
+                count: 1,
+                button: PointerButton::Left,
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert_eq!(outcome.settle, crate::Settle::Quiet { ms: 200 });
+    assert!(!outcome.changes.overflow);
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .inventory_reads,
+        4
+    );
 }
 
 #[test]
 fn a_cg_stall_after_menu_dispatch_binds_a_new_ax_window_within_the_deadline() {
+    assert_stalled_action(400, 300, 370);
+}
+
+#[test]
+fn a_stalled_settle_uses_only_the_final_read_reserve_even_with_a_long_deadline() {
+    assert_stalled_action(30_000, 5_000, 5_770);
+}
+
+fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_ms: u128) {
     let _home = LegacyHome::new();
     let clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
-    let deadline = Deadline::after(400).unwrap();
+    let deadline = Deadline::after(budget_ms).unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
     engine.model(&app, None, &deadline).unwrap();
     engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
         let mut seams = fake.seams.lock().unwrap();
         let reads = &mut seams.effects.reads;
-        reads.inventory_errors = vec![(cg_stall(), true); 2].into();
-        reads.accessibility_windows = vec![window("w-3", "New document", false)];
+        reads.inventory_errors = vec![(cg_stall(), true); 10].into();
+        reads.accessibility_windows = vec![
+            window("w-1", "Already bound by CG", true),
+            window("w-3", "New document", false),
+        ];
         reads.accessibility_read_time = std::time::Duration::from_millis(20);
     });
     let outcome = engine
@@ -177,7 +266,7 @@ fn a_cg_stall_after_menu_dispatch_binds_a_new_ax_window_within_the_deadline() {
         outcome.delivery,
         crate::Delivery::Verified { .. } | crate::Delivery::Delivered
     ));
-    assert_eq!(outcome.settle, crate::Settle::Capped { ms: 300 });
+    assert_eq!(outcome.settle, crate::Settle::Capped { ms: settle_ms });
     assert!(outcome.changes.overflow);
     assert!(
         outcome
@@ -204,14 +293,32 @@ fn a_cg_stall_after_menu_dispatch_binds_a_new_ax_window_within_the_deadline() {
             .iter()
             .any(|change| matches!(change, crate::Change::WindowClosed { .. }))
     );
-    assert_eq!(clock.elapsed().as_millis(), 370);
+    assert_eq!(clock.elapsed().as_millis(), elapsed_ms);
     assert_eq!(engine.adapter.seams.lock().unwrap().menus.len(), 1);
-    let binding = engine
+    engine
         .with_state(&app, deadline, |_, state, _| {
-            Ok(state.window_id(id).map(str::to_owned))
+            assert_eq!(state.window_id(id), Some("w-3"));
+            let model = state.history.latest().unwrap();
+            assert_eq!(model.windows.len(), 3);
+            assert_eq!(
+                model
+                    .windows
+                    .iter()
+                    .filter(|window| window.title == "Main")
+                    .count(),
+                1
+            );
+            assert_eq!(
+                state
+                    .windows
+                    .iter()
+                    .filter(|window| window.window_id == "w-1")
+                    .count(),
+                1
+            );
+            Ok(())
         })
         .unwrap();
-    assert_eq!(binding.as_deref(), Some("w-3"));
 
     sleep(deadline.remaining());
     let changes = engine

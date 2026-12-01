@@ -6,8 +6,10 @@ use std::time::Instant;
 
 use crate::system::window::window_presence::WindowPresence;
 
-#[path = "cg_window_ax.rs"]
+#[path = "ax_window_read.rs"]
 pub(crate) mod ax;
+#[path = "cg_window_cache_scope.rs"]
+pub(super) mod cache_scope;
 #[path = "cg_window_capture.rs"]
 pub(crate) mod capture;
 #[path = "cg_window_worker.rs"]

@@ -20,7 +20,7 @@ pub(super) fn retain_known(
     adapter: &dyn PlatformAdapter,
     app: &LiveApp,
     state: &mut LegacyAppState,
-) -> (AppModel, Option<NodeId>) {
+) -> Result<(AppModel, Option<NodeId>), EngineError> {
     let mut model = partial_model(app, state.history.latest());
     let windows = adapter.cached_windows(&app.info).unwrap_or_default();
     for info in windows
@@ -40,8 +40,7 @@ pub(super) fn retain_known(
                 .push(empty_window(&summarize(binding.id, info)));
         }
     }
-    state.observation_busy = true;
-    (model, None)
+    save_partial(state, model).map(|model| (model, None))
 }
 
 pub(super) fn bind_after_action(
@@ -49,8 +48,7 @@ pub(super) fn bind_after_action(
     state: &mut LegacyAppState,
     windows: Vec<WindowInfo>,
 ) -> Result<AppModel, EngineError> {
-    let previous = state.history.latest().cloned();
-    let mut model = partial_model(app, previous.as_ref());
+    let mut model = partial_model(app, state.history.latest());
     for info in windows
         .into_iter()
         .filter(|info| window_inventory::belongs_to(info, &app.info) && !info.id.is_empty())
@@ -66,7 +64,11 @@ pub(super) fn bind_after_action(
             });
         }
     }
-    if previous.as_ref() != Some(&model) {
+    save_partial(state, model)
+}
+
+fn save_partial(state: &mut LegacyAppState, mut model: AppModel) -> Result<AppModel, EngineError> {
+    if state.history.latest() != Some(&model) {
         model.version = model
             .version
             .checked_add(1)

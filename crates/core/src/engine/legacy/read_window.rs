@@ -119,7 +119,7 @@ pub(super) fn read(
     let infos = match infos {
         Err(error) if retain_known && read_retry::cg_stalled(&error) => {
             app.verify(adapter, deadline)?;
-            return Ok(degraded_inventory::retain_known(adapter, app, state));
+            return degraded_inventory::retain_known(adapter, app, state);
         }
         result => result?,
     };
@@ -140,7 +140,7 @@ pub(super) fn read(
     ) {
         Err(error) if retain_known && read_retry::cg_stalled(&error) => {
             app.verify(adapter, deadline)?;
-            return Ok(degraded_inventory::retain_known(adapter, app, state));
+            return degraded_inventory::retain_known(adapter, app, state);
         }
         result => result?,
     };
