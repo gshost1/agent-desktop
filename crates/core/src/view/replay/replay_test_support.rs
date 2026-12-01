@@ -23,6 +23,7 @@ pub(crate) fn app() -> AppId {
         pid: 42,
         bundle_id: Some("com.example".into()),
         name: "Example".into(),
+        started_ms: 1_764_547_200_000,
     }
 }
 
@@ -40,6 +41,7 @@ pub(crate) fn model(version: u64) -> AppModel {
                 kind: BlockKind::Group,
                 label: None,
                 items: vec![],
+                rows_below: None,
             },
         }],
         menubar: None,

@@ -11,6 +11,7 @@ fn app(pid: i32) -> AppId {
         pid,
         bundle_id: None,
         name: format!("App {pid}"),
+        started_ms: 1_764_547_200_000,
     }
 }
 

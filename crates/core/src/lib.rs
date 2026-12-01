@@ -48,6 +48,7 @@ pub use context::command_scope::CommandScope;
 pub use context::{CommandContext, WaitSelector};
 pub use contract::CONTRACT_VERSION;
 pub use contract::action_outcome::ActionOutcome;
+pub use contract::anchor::Anchor;
 pub use contract::app_id::AppId;
 pub use contract::app_model::AppModel;
 pub use contract::block::Block;

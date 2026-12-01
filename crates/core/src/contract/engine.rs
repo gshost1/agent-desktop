@@ -5,6 +5,7 @@ use super::changes_since::ChangesSince;
 use super::delivery::Delivery;
 use super::engine_action::EngineAction;
 use super::engine_error::EngineError;
+use super::engine_locator::EngineLocator;
 use super::node_id::NodeId;
 use super::observation::Observation;
 use super::search_hit::SearchHit;
@@ -69,6 +70,16 @@ pub trait Engine: Send + Sync {
         _deadline: &Deadline,
     ) -> Result<ActionOutcome, EngineError> {
         Err(EngineError::not_supported("act"))
+    }
+
+    /// Every match of a locator under the engine's rules; the surface never resolves names itself.
+    fn locate(
+        &self,
+        _app: &AppId,
+        _locator: &EngineLocator,
+        _deadline: &Deadline,
+    ) -> Result<Vec<NodeId>, EngineError> {
+        Err(EngineError::not_supported("locate"))
     }
 
     fn search(
