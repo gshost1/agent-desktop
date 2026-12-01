@@ -103,7 +103,7 @@ fn reconcile(
                 window: summary.id,
                 root_assigned: false,
             },
-        );
+        )?;
         refs = projection.refs;
         model.truncated = projection.model.truncated;
         observed = projection.model.windows.into_iter().next();

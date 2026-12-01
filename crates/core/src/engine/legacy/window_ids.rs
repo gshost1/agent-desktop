@@ -1,5 +1,5 @@
-use crate::NodeId;
 use crate::engine::{id_assigner::IdAssigner, identity::node_table::NodeTable, node_key::NodeKey};
+use crate::{AdapterError, NodeId};
 
 pub(super) struct WindowIds<'a> {
     pub(super) table: &'a mut NodeTable,
@@ -8,10 +8,10 @@ pub(super) struct WindowIds<'a> {
 }
 
 impl IdAssigner for WindowIds<'_> {
-    fn assign(&mut self, key: &NodeKey) -> NodeId {
+    fn assign(&mut self, key: &NodeKey) -> Result<NodeId, AdapterError> {
         if !self.root_assigned {
             self.root_assigned = true;
-            return self.window;
+            return Ok(self.window);
         }
         match key {
             NodeKey::Path { pid, path } => {

@@ -72,7 +72,7 @@ pub(super) fn bind(
             let id = state.table.assign(&NodeKey::Path {
                 pid,
                 path: format!("window:{}", info.id),
-            });
+            })?;
             summaries.push(WindowSummary {
                 id,
                 kind: surfaces
@@ -83,12 +83,12 @@ pub(super) fn bind(
                 on_screen: info.state.minimized != Some(true) && info.state.visible.unwrap_or(true),
                 focused: info.state.is_focused,
             });
-            WindowBinding {
+            Ok::<_, EngineError>(WindowBinding {
                 id,
                 window_id: info.id.clone(),
-            }
+            })
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     Ok(summaries)
 }
 
