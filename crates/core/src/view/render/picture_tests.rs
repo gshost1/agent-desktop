@@ -73,6 +73,49 @@ pub(super) fn model(items: Vec<Item>) -> AppModel {
 }
 
 #[test]
+fn review_adjacent_controls_share_a_line_across_form_runs() {
+    let mut link = control(2, "Help".into());
+    if let Item::Control(control) = &mut link {
+        control.role = RoleWord::Link;
+    }
+    let model = model(vec![link, textbox(3, "Email".into()), text(4, "required")]);
+    let (output, _) = render(
+        &model,
+        &mut MemorySessionState::new(),
+        &[],
+        Options::default(),
+    );
+    assert!(
+        output.contains("\n[e1 link Help] [e2 textbox Email] · required\n"),
+        "{output}"
+    );
+}
+
+#[test]
+fn review_wrapped_form_text_requires_a_form_control_on_its_line() {
+    let model = model(vec![
+        textbox(2, "a".repeat(25)),
+        text(3, &"b".repeat(40)),
+        text(4, &"c".repeat(40)),
+        control(5, "Next".into()),
+    ]);
+    let (output, _) = render(
+        &model,
+        &mut MemorySessionState::new(),
+        &[],
+        Options::default(),
+    );
+    assert!(
+        output.contains(&format!(
+            " · {}\n{}\n[e2 button Next]\n",
+            "b".repeat(40),
+            "c".repeat(40)
+        )),
+        "{output}"
+    );
+}
+
+#[test]
 fn view_packing_uses_the_real_reference_width_without_numbering_the_cut_control() {
     let mut session = MemorySessionState::new();
     for id in 100..108 {

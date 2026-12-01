@@ -1,6 +1,20 @@
-use crate::{Control, Item, RoleWord, TextItem};
+use crate::{Block, BlockKind, Control, Item, RoleWord, TextItem};
 
 use super::body::held_by;
+
+pub(super) fn is_collection(block: &Block) -> bool {
+    matches!(
+        block.kind,
+        BlockKind::Table | BlockKind::List | BlockKind::Outline
+    )
+}
+
+pub(super) fn direct_outline(item: &Item) -> Option<&Block> {
+    match item {
+        Item::Block(block) if block.kind == BlockKind::Outline => Some(block),
+        _ => None,
+    }
+}
 
 pub(super) fn is_form_control(control: &Control) -> bool {
     matches!(

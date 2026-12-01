@@ -1,8 +1,9 @@
 app "AgentDeskFixture" window "AgentDesk Fixture"
-fixture-title · Clicks & Mouse · Text Input · State Controls · [e1 button primary-button]
-[e2 textbox text-input (focused)] [e3 checkbox toggle-box = "0"] · idle · text-echo · off
-[e4 button double-target] [e5 textbox silent-text-input] [e6 slider value-slider = "0"] · idle · 0
-[e7 textbox secure-input = ""] [e8 button triple-target]
+fixture-title
+Clicks & Mouse · Text Input · State Controls · [e1 button primary-button] [e2 textbox text-input (focused)]
+[e3 checkbox toggle-box = "0"] · idle · text-echo · off · [e4 button double-target]
+[e5 textbox silent-text-input] [e6 slider value-slider = "0"] · idle · 0 · [e7 textbox secure-input = ""]
+[e8 button triple-target]
 [e9 stepper value-stepper = "0" (readonly)]
 empty
 idle
@@ -134,4 +135,4 @@ plain
 0
 [e41 item = "0"] [e42 button] [e43 button] [e44 button] [e45 button] [e46 item = "0"] [e47 button]
 [e48 button] [e49 button Close] [e50 button Full Screen] [e51 button Minimize]
--- 135 lines, 2.8k chars, all shown
+-- 136 lines, 2.8k chars, all shown

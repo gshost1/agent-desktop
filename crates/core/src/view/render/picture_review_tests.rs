@@ -126,7 +126,7 @@ fn nested_outline_rows_add_no_count_header() {
     )]);
     let output = output(&model, Options::default());
     assert_eq!(output.matches("items:").count(), 1);
-    assert!(output.contains("\n2 items:\n- Parent\n  - Child\n    - Grandchild\n- Peer\n"));
+    assert!(output.contains("\n4 items:\n- Parent\n  - Child\n    - Grandchild\n- Peer\n"));
 }
 
 #[test]
@@ -347,6 +347,28 @@ fn review_clipped_line_in_a_line_window_offers_an_unlimited_view() {
 }
 
 #[test]
+fn review_outline_window_reaches_nested_rows_past_the_default_cap() {
+    let children = (1..=15).map(|i| text(20 + i, &i.to_string())).collect();
+    let items = vec![text(2, "A"), block(11, BlockKind::Outline, children)];
+    let model = model(vec![block(10, BlockKind::Outline, items)]);
+    let rows = Some((13, None));
+    let default = Options::default();
+    let selected = output(&model, Options { rows, ..default });
+    let tail = "\n- A\n  - 12\n  - 13\n  - 14\n  - 15\n";
+    assert!(selected.contains(tail), "{selected}");
+    let cut = "  - 11\n… 4 more items (16 in all): deskref snap --rows 13-";
+    assert!(output(&model, default).contains(cut));
+}
+
+#[test]
+fn review_outline_with_only_nested_rows_counts_its_bullets() {
+    let nested = block(11, BlockKind::Outline, vec![text(2, "a"), text(3, "b")]);
+    let model = model(vec![block(10, BlockKind::Outline, vec![nested])]);
+    let view = output(&model, Options::default());
+    assert!(view.contains("\n2 items:\n  - a\n  - b\n"));
+}
+
+#[test]
 fn review_direct_nested_outline_belongs_to_the_preceding_row() {
     let model = model(vec![block(
         10,
@@ -360,17 +382,17 @@ fn review_direct_nested_outline_belongs_to_the_preceding_row() {
     let selected = output(
         &model,
         Options {
-            rows: Some((2, Some(2))),
+            rows: Some((3, Some(3))),
             ..Options::default()
         },
     );
     assert!(
         selected.contains(
-            "\n2 items:\n… 1 item before these (2 in all): deskref snap --rows 1-\n- B\n"
+            "\n3 items:\n… 2 items before these (3 in all): deskref snap --rows 1-\n- B\n"
         ),
         "{selected}"
     );
     assert!(!selected.contains("a1"), "{selected}");
     let all = output(&model, Options::default());
-    assert!(all.contains("\n2 items:\n- A\n  - a1\n- B\n"), "{all}");
+    assert!(all.contains("\n3 items:\n- A\n  - a1\n- B\n"), "{all}");
 }

@@ -98,6 +98,110 @@ fn view_goldens_match_recorded_stdout() {
 }
 
 #[test]
+fn view_golden_lines_respect_control_and_form_text_packing() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/golden-2.0/views");
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|extension| extension != "txt") {
+            continue;
+        }
+        let content = std::fs::read_to_string(&path).unwrap();
+        if !content.starts_with("app ") {
+            continue;
+        }
+        for (index, line) in content.lines().enumerate() {
+            if ["app ", "menubar:", "notes:", "-- "]
+                .iter()
+                .any(|prefix| line.starts_with(prefix))
+            {
+                continue;
+            }
+            let at = format!("{}:{}: {line}", path.display(), index + 1);
+            let body = line.trim_start();
+            let (controls, texts) = packed_items(body.strip_prefix("- ").unwrap_or(body));
+            if line.contains(" · ") {
+                assert!(
+                    controls.iter().any(|(token, role)| {
+                        token.chars().count() <= 40
+                            && matches!(
+                                *role,
+                                "textbox"
+                                    | "select"
+                                    | "checkbox"
+                                    | "radio"
+                                    | "switch"
+                                    | "slider"
+                                    | "stepper"
+                            )
+                    }),
+                    "missing short form control at {at}"
+                );
+            }
+            let table_row = body != line
+                && texts
+                    .iter()
+                    .any(|text| text.split(' ').any(|word| word == "|"));
+            if !table_row && controls.len() + texts.len() > 1 {
+                assert!(line.chars().count() <= 110, "wide packed line at {at}");
+                for item in controls.iter().map(|(token, _)| *token).chain(texts) {
+                    assert!(
+                        item.chars().count() <= 40,
+                        "wide packed item {item:?} at {at}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn packed_items(line: &str) -> (Vec<(&str, &str)>, Vec<&str>) {
+    let mut controls = Vec::new();
+    let mut texts = Vec::new();
+    let mut start = 0;
+    for (open, _) in line.match_indices("[e") {
+        if open < start || line[..open].ends_with('\\') {
+            continue;
+        }
+        let tail = &line[open..];
+        let Some((reference, rest)) = tail[2..].split_once(' ') else {
+            continue;
+        };
+        if reference.is_empty() || !reference.bytes().all(|byte| byte.is_ascii_digit()) {
+            continue;
+        }
+        let Some((close, _)) = tail
+            .match_indices(']')
+            .find(|(i, _)| !tail[..*i].ends_with('\\'))
+        else {
+            continue;
+        };
+        let role = rest.split([' ', ']']).next().unwrap();
+        let mut prose = &line[start..open];
+        if start == 0
+            && let Some((label, body)) = prose.split_once(": ")
+            && !label.contains(" · ")
+            && !body.starts_with("· ")
+        {
+            prose = body;
+        }
+        push_packed_text(prose, &mut texts);
+        start = open + close + 1;
+        controls.push((&line[open..start], role));
+    }
+    push_packed_text(&line[start..], &mut texts);
+    (controls, texts)
+}
+
+fn push_packed_text<'a>(prose: &'a str, texts: &mut Vec<&'a str>) {
+    texts.extend(
+        prose
+            .split(" · ")
+            .map(str::trim)
+            .filter(|text| !text.is_empty()),
+    );
+}
+
+#[test]
 fn json_view_uses_the_same_refs_as_the_text_not_the_cut_rows() {
     let cut = fixtures()
         .into_iter()

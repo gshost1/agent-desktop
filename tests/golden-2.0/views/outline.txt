@@ -1,5 +1,5 @@
 app "Editor" window "Fixture"
-list "Files" 2 items:
+list "Files" 3 items:
 - [e1 row Parent (expanded)]
   - [e2 row Child]
 - [e3 row Peer]

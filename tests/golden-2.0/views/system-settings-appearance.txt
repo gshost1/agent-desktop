@@ -13,9 +13,12 @@ list "Sidebar" 17 items:
 - [e11 row (selected)]
 - [e12 row]
 … 5 more items (17 in all): deskref snap --rows 13-
-[e13 item = "0.0036101083032490976"]
-[e14 button] [e15 button] [e16 textbox Search] [e17 button Light (selected)] [e18 button Dark]
-[e19 button Auto] · Liquid Glass · Apple Park · Welcome to Apple Park · Cupertino, California
+[e13 item = "0.0036101083032490976"] [e14 button] [e15 button] [e16 textbox Search]
+[e17 button Light (selected)] [e18 button Dark] [e19 button Auto]
+Liquid Glass
+Apple Park
+Welcome to Apple Park
+Cupertino, California
 Learn about the design and history …
 The Architecture
 The Architecture
@@ -47,4 +50,4 @@ Click in the scroll bar to
 [e43 item = "0"] [e44 button] [e45 button]
 toolbar: [e46 button Go Back (disabled)] [e47 button Go Forward (disabled)]
 [e48 button Close] [e49 button Zoom] [e50 button Minimize] [e51 item Appearance = "Appearance"]
--- 48 lines, 1.8k chars; cut: 5 items, 4 paragraphs; more: deskref snap --rows 13- | deskref read
+-- 51 lines, 1.7k chars; cut: 5 items, 4 paragraphs; more: deskref snap --rows 13- | deskref read

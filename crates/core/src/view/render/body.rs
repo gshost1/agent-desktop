@@ -94,13 +94,11 @@ impl<'data> Body<'data, '_> {
         let mut prose_cap = 0;
         while let Some(&item) = visible.get(index) {
             if index >= run_end {
-                if in_form {
-                    line.flush(self);
-                }
+                line.end_run(self);
                 let (len, mixed) = line.form_run(&visible[index..], &self.numbers);
                 run_end = index + len.max(1);
                 in_form = mixed;
-                if in_form {
+                if in_form && matches!(item, Item::Text(_)) {
                     line.flush(self);
                 }
             }
@@ -116,8 +114,11 @@ impl<'data> Body<'data, '_> {
                         self.held(held, depth + 2);
                     }
                 }
-                Item::Text(text) if in_form => line.text(self, &text.text),
                 Item::Text(text) => {
+                    if in_form && line.try_text(self, &text.text, &visible[index + 1..run_end]) {
+                        index += 1;
+                        continue;
+                    }
                     if index >= prose_end {
                         let texts = visible[index..].iter().map_while(|item| match item {
                             Item::Text(text) => Some(text.text.as_str()),

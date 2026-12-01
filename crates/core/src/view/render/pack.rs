@@ -17,6 +17,7 @@ pub(super) struct Pack<'a> {
     depth: usize,
     width: usize,
     tail_is_text: Option<bool>,
+    has_form_control: bool,
     line: Line<'a>,
     pending: Vec<(NodeId, RefNumber)>,
 }
@@ -27,6 +28,7 @@ impl<'a> Pack<'a> {
             depth,
             width: depth,
             tail_is_text: None,
+            has_form_control: false,
             line: Line::text(indent(depth)),
             pending: Vec::new(),
         }
@@ -86,15 +88,66 @@ impl<'a> Pack<'a> {
             body.numbers.preview(control.id, &mut self.pending);
         }
         self.add(Part::Control(control), width, false);
+        self.has_form_control |= is_form_control(control);
     }
 
-    pub(super) fn text(&mut self, body: &mut Body<'a, '_>, value: &str) {
+    pub(super) fn try_text(
+        &mut self,
+        body: &mut Body<'a, '_>,
+        value: &str,
+        following: &[&Item],
+    ) -> bool {
         let text = literal::brackets(value);
         if wraps(self.width, self.tail_is_text, literal::width(&text), true) {
             self.flush(body);
         }
         let width = text_width(&text, self.tail_is_text.is_none());
+        if width > ITEM_WIDTH
+            || (!self.has_form_control
+                && !self.reaches_form_control(&body.numbers, width, following))
+        {
+            return false;
+        }
         self.add(Part::PageText(text), width, true);
+        true
+    }
+
+    pub(super) fn end_run(&mut self, body: &mut Body<'a, '_>) {
+        if self.tail_is_text == Some(true) {
+            self.flush(body);
+        }
+        self.has_form_control = false;
+    }
+
+    fn reaches_form_control(
+        &self,
+        numbers: &Numbers<'_>,
+        text_width: usize,
+        following: &[&Item],
+    ) -> bool {
+        let mut width = self.width + separator_width(self.tail_is_text, true) + text_width;
+        let mut tail = Some(true);
+        let mut pending = self.pending.clone();
+        for item in following {
+            let (item_width, is_text, is_form) = match item {
+                Item::Control(control) => (
+                    control_width(control, numbers, &mut pending),
+                    false,
+                    is_form_control(control),
+                ),
+                Item::Text(text) => (literal::width(&literal::brackets(&text.text)), true, false),
+                Item::Block(_) => break,
+            };
+            if item_width > ITEM_WIDTH || wraps(width, tail, item_width, is_text) {
+                break;
+            }
+            if is_form {
+                return true;
+            }
+            width += separator_width(tail, is_text) + item_width;
+            tail = Some(is_text);
+        }
+        false
     }
 
     pub(super) fn flush(&mut self, body: &mut Body<'a, '_>) {
@@ -104,6 +157,7 @@ impl<'a> Pack<'a> {
         }
         self.width = self.depth;
         self.tail_is_text = None;
+        self.has_form_control = false;
         self.pending.clear();
     }
 
