@@ -1,0 +1,3 @@
+### Features
+
+* The global `--pointer` flag, or `DESKREF_POINTER=1`, lets one command move the real pointer (hover, drag, pointer-only clicks and focus fallbacks); without it those fail with `policy_denied` before anything is sent.
