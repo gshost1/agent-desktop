@@ -16,7 +16,9 @@ use super::engine_locator::EngineLocator;
 use super::item::Item;
 use super::node_id::NodeId;
 use super::pointer_button::PointerButton;
+use super::readback::Readback;
 use super::refusal_code::RefusalCode;
+use super::role_word::RoleWord;
 use super::settle::Settle;
 use super::stable_key::StableKey;
 use super::target::Target;
@@ -33,7 +35,7 @@ fn save_button() -> Control {
             key: "com.example|AXWindow|AXButton|Save".into(),
             ambiguous: false,
         },
-        role: "button".into(),
+        role: RoleWord::Button,
         name: "Save".into(),
         value: None,
         state: ControlState {
@@ -201,7 +203,10 @@ fn action_outcome_and_menu_target_round_trip_through_json() {
             churn: vec![],
             overflow: false,
         },
-        readback: None,
+        readback: Some(Readback::Scroll {
+            moved: true,
+            at_end: false,
+        }),
     };
     let json = serde_json::to_string(&outcome).unwrap();
     assert_eq!(
@@ -275,13 +280,25 @@ fn a_wait_can_name_an_untitled_sheet_by_kind() {
 
 #[test]
 fn delivery_codes_are_the_closed_refusal_set() {
-    let json = r#"{"type":"uncertain","code":"app_unresponsive"}"#;
+    let json = r#"{"type":"uncertain","code":"app_unresponsive","message":"no answer"}"#;
     let delivery: Delivery = serde_json::from_str(json).unwrap();
     assert_eq!(
         delivery,
         Delivery::Uncertain {
-            code: RefusalCode::AppUnresponsive
+            code: RefusalCode::AppUnresponsive,
+            message: "no answer".into()
         }
     );
-    assert!(serde_json::from_str::<Delivery>(r#"{"type":"uncertain","code":"oops"}"#).is_err());
+    assert!(
+        serde_json::from_str::<Delivery>(r#"{"type":"uncertain","code":"oops","message":"x"}"#)
+            .is_err()
+    );
+}
+
+#[test]
+fn a_control_role_is_one_of_the_fixed_words() {
+    let json = serde_json::to_value(save_button()).unwrap();
+    assert_eq!(json["role"], "button");
+    let bad = json.to_string().replace("\"button\"", "\"AXButton\"");
+    assert!(serde_json::from_str::<Control>(&bad).is_err());
 }
