@@ -1,8 +1,16 @@
-use crate::{Block, BlockKind, Control, Item, NodeId, WindowKind};
+use crate::{Block, BlockKind, Item, NodeId, WindowKind};
 
-use super::{cut::Cut, line::Line, literal, numbers::Numbers, options::Options, part::Part};
+use super::{
+    cut::Cut,
+    items::without_repeated_labels,
+    line::Line,
+    literal,
+    numbers::Numbers,
+    options::Options,
+    pack::{ITEM_WIDTH, LINE_WIDTH, Pack},
+    part::Part,
+};
 
-const PACK_WIDTH: usize = 110;
 const PROSE_START: usize = 40;
 
 pub(super) struct Body<'data, 'state> {
@@ -20,8 +28,12 @@ impl<'data> Body<'data, '_> {
     }
 
     pub(super) fn modal(&mut self, kind: WindowKind, label: &str, block: &'data Block) {
-        self.push(Line::text(kind_label(window_word(kind), Some(label))));
-        self.items(&block.items, 2, kind == WindowKind::Menu);
+        self.labelled(
+            block,
+            kind_label(window_word(kind), Some(label)),
+            0,
+            kind == WindowKind::Menu,
+        );
     }
 
     pub(super) fn block(&mut self, block: &'data Block, depth: usize) {
@@ -58,40 +70,34 @@ impl<'data> Body<'data, '_> {
         } else {
             kind_label(word, label)
         };
+        self.labelled(block, heading, depth, block.kind == BlockKind::Menu);
+    }
+
+    fn labelled(&mut self, block: &'data Block, heading: String, depth: usize, menu: bool) {
         let header = self.lines.len();
         self.push(Line::text(format!("{}{heading}", indent(depth))));
-        self.items(&block.items, depth + 2, block.kind == BlockKind::Menu);
-        if block.kind != BlockKind::Menu
-            && self.lines.len() == header + 2
-            && !contains_block(&block.items)
-        {
+        self.items(&block.items, depth + 2, menu);
+        if self.lines.len() == header + 2 && !contains_block(&block.items) {
             self.inline(header, depth + 2);
         }
     }
 
     pub(super) fn items(&mut self, items: &'data [Item], depth: usize, menu: bool) {
-        let mut adjacent = Vec::new();
-        let mut items = items.iter().peekable();
+        let mut line = Pack::new(depth);
+        let mut items = without_repeated_labels(items).peekable();
         while let Some(item) = items.next() {
             if let Item::Control(control) = item {
-                if control.state.visible {
-                    adjacent.push(control);
-                }
+                line.control(self, control);
                 if let Some(held) = items.peek().and_then(|item| held_by(item, control.id)) {
                     items.next();
-                    if control.state.visible {
-                        self.pack(&adjacent, depth);
-                        adjacent.clear();
-                        self.held(held, depth + 2);
-                    }
+                    line.flush(self);
+                    self.held(held, depth + 2);
                 }
                 continue;
             }
             if menu && matches!(item, Item::Text(_)) {
                 continue;
             }
-            self.pack(&adjacent, depth);
-            adjacent.clear();
             match item {
                 Item::Text(text) => {
                     let mut prose = vec![text];
@@ -106,14 +112,26 @@ impl<'data> Body<'data, '_> {
                         .count();
                     let cap = self.options.prose_limit(paragraphs);
                     for text in prose {
-                        self.text(&text.text, depth, cap);
+                        let width = literal::width(&text.text);
+                        if width <= ITEM_WIDTH
+                            && (width < PROSE_START || width <= cap)
+                            && !text.text.contains(['\r', '\n'])
+                        {
+                            line.text(self, &text.text);
+                        } else {
+                            line.flush(self);
+                            self.text(&text.text, depth, cap);
+                        }
                     }
                 }
-                Item::Block(block) => self.block(block, depth),
+                Item::Block(block) => {
+                    line.flush(self);
+                    self.block(block, depth);
+                }
                 Item::Control(_) => {}
             }
         }
-        self.pack(&adjacent, depth);
+        line.flush(self);
     }
 
     pub(super) fn held(&mut self, block: &'data Block, depth: usize) {
@@ -138,33 +156,6 @@ impl<'data> Body<'data, '_> {
         }
     }
 
-    fn pack(&mut self, controls: &[&'data Control], depth: usize) {
-        let mut line = Line::text(indent(depth));
-        let mut pending = Vec::new();
-        let mut width = depth;
-        for control in controls {
-            let number = self.numbers.preview(control.id, &mut pending);
-            let len = literal::width(&super::token::control(control, Some(number)));
-            if line.parts.len() > 1 {
-                if width + 1 + len > PACK_WIDTH {
-                    self.push(line);
-                    line = Line::text(indent(depth));
-                    width = depth;
-                    pending.clear();
-                    self.numbers.preview(control.id, &mut pending);
-                } else {
-                    line.parts.push(Part::Text(" ".into()));
-                    width += 1;
-                }
-            }
-            width += len;
-            line.parts.push(Part::Control(control));
-        }
-        if line.parts.len() > 1 {
-            self.push(line);
-        }
-    }
-
     fn inline(&mut self, header: usize, child_depth: usize) {
         let Some(mut child) = self.lines.pop() else {
             return;
@@ -172,7 +163,7 @@ impl<'data> Body<'data, '_> {
         let first = &mut self.lines[header];
         let len = literal::width(&first.render(&self.numbers, &mut Vec::new(), usize::MAX));
         let child_len = literal::width(&child.render(&self.numbers, &mut Vec::new(), usize::MAX));
-        if len + 1 + child_len.saturating_sub(child_depth) <= PACK_WIDTH
+        if len + 1 + child_len.saturating_sub(child_depth) <= LINE_WIDTH
             && let Some(Part::Text(text)) = child.parts.first_mut()
             && let Some(unindented) = text.get(child_depth..)
         {

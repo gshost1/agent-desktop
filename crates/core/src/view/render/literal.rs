@@ -74,8 +74,9 @@ pub(super) fn quote(text: &str) -> String {
     format!("\"{}\"", escape(text, "\\\"[]"))
 }
 
-pub(super) fn option(text: &str) -> String {
-    escape(&cap(&plain_label(text), 40), "|[]")
+pub(super) fn option(text: &str, escaped: bool) -> String {
+    let text = cap(&plain_label(text), 40);
+    if escaped { escape(&text, "|[]") } else { text }
 }
 
 fn escape(text: &str, chars: &str) -> String {

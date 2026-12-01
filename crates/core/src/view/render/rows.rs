@@ -3,6 +3,7 @@ use crate::{Block, BlockKind, Item, NodeId};
 use super::{
     body::{Body, held_by, indent},
     cut::Cut,
+    items::without_repeated_labels,
     line::Line,
     literal,
     part::Part,
@@ -151,7 +152,7 @@ impl<'data> Body<'data, '_> {
         let table = !prefix.starts_with("- ");
         let mut cells = Vec::new();
         let mut nested = Vec::new();
-        for item in items {
+        for item in without_repeated_labels(items) {
             match item {
                 Item::Block(block) if is_collection(block) && !table => nested.push(block),
                 item => flatten(item, &mut cells),
@@ -198,7 +199,7 @@ impl<'data> Body<'data, '_> {
 fn flatten<'a>(item: &'a Item, cells: &mut Vec<&'a Item>) {
     match item {
         Item::Block(block) if !matches!(block.kind, BlockKind::Held { .. }) => {
-            for item in &block.items {
+            for item in without_repeated_labels(&block.items) {
                 flatten(item, cells);
             }
         }

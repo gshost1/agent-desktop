@@ -104,7 +104,7 @@ fn view_clips_a_long_line_at_the_character_budget_without_splitting_an_escape() 
     let mut session = MemorySessionState::new();
     let model = model(vec![
         text(2, "abc[defghijklmnop"),
-        control(3, "Next".into()),
+        control(3, "Next".repeat(10)),
     ]);
     let (output, refs) = render(
         &model,
@@ -119,6 +119,126 @@ fn view_clips_a_long_line_at_the_character_budget_without_splitting_an_escape() 
     assert!(output.contains("… 1 more line: deskref snap --all"));
     assert!(refs.0.is_empty());
     assert_eq!(session.next_number(), RefNumber(1));
+}
+
+#[test]
+fn duplicate_labels_use_adjacent_printable_items_in_the_same_block() {
+    let model = model(vec![
+        control(2, "Previous".into()),
+        text(3, "Previous"),
+        text(4, "Next"),
+        control(5, "Next".into()),
+        text(6, "Across"),
+        Item::Block(Block {
+            id: NodeId(7),
+            kind: BlockKind::Toolbar,
+            label: None,
+            items: vec![control(8, "Across".into())],
+            rows_below: None,
+        }),
+    ]);
+    let (output, refs) = render(
+        &model,
+        &mut MemorySessionState::new(),
+        &[],
+        Options::default(),
+    );
+    assert!(output.contains(
+        "\n[e1 button Previous] [e2 button Next] · Across\ntoolbar: [e3 button Across]\n"
+    ));
+    assert_eq!(refs.0.len(), 3);
+}
+
+#[test]
+fn packing_checks_the_unescaped_item_width_and_the_printed_line_width() {
+    let forty = "a".repeat(40);
+    let brackets = "[".repeat(30);
+    let forty_one = "b".repeat(41);
+    let control_name = "]".repeat(28);
+    let model = model(vec![Item::Block(Block {
+        id: NodeId(9),
+        kind: BlockKind::Toolbar,
+        label: None,
+        items: vec![
+            text(2, &forty),
+            text(3, &brackets),
+            text(4, "ok"),
+            text(5, "wrap"),
+            text(6, &forty_one),
+            control(7, control_name),
+            control(8, "Last".into()),
+        ],
+        rows_below: None,
+    })]);
+    let (output, _) = render(
+        &model,
+        &mut MemorySessionState::new(),
+        &[],
+        Options::default(),
+    );
+    let lines: Vec<_> = output.lines().collect();
+    assert_eq!(lines[1], "toolbar:");
+    assert_eq!(lines[2], format!("  {forty} · {} · ok", "\\[".repeat(30)));
+    assert_eq!(lines[3], "  wrap");
+    assert_eq!(lines[4], format!("  {forty_one}"));
+    assert_eq!(
+        lines[5],
+        format!("  [e1 button {}] [e2 button Last]", "\\]".repeat(28))
+    );
+}
+
+#[test]
+fn held_items_pack_under_the_owner_in_full_and_root_views() {
+    let model = model(vec![
+        control(2, "Owner".into()),
+        Item::Block(Block {
+            id: NodeId(3),
+            kind: BlockKind::Held { owner: NodeId(2) },
+            label: None,
+            items: vec![
+                text(4, "Message"),
+                control(5, "Child".into()),
+                text(6, "Child"),
+                control(7, "Other".into()),
+            ],
+            rows_below: None,
+        }),
+        control(8, "Outside".into()),
+    ]);
+    for root in [None, Some(NodeId(2))] {
+        let (output, refs) = render(
+            &model,
+            &mut MemorySessionState::new(),
+            &[],
+            Options {
+                root,
+                ..Options::default()
+            },
+        );
+        assert!(
+            output
+                .contains("\n[e1 button Owner]\n  Message · [e2 button Child] [e3 button Other]\n")
+        );
+        assert_eq!(refs.0.len(), if root.is_some() { 3 } else { 4 });
+    }
+}
+
+#[test]
+fn alert_text_and_controls_pack_on_the_modal_header_when_they_fit() {
+    let mut model = model(vec![text(2, "Body")]);
+    let mut alert = model.windows[0].clone();
+    alert.id = NodeId(3);
+    alert.title.clear();
+    alert.kind = WindowKind::Alert;
+    alert.body.items = vec![text(4, "Try [again]?"), control(5, "Retry".into())];
+    model.windows.push(alert);
+    let (output, _) = render(
+        &model,
+        &mut MemorySessionState::new(),
+        &[],
+        Options::default(),
+    );
+    assert!(output.contains("\nalert: Try \\[again\\]? · [e1 button Retry]\nBody\n"));
 }
 
 #[test]
