@@ -5,8 +5,8 @@ use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::wait::deadline::VirtualClock;
 use crate::{
     Action, ActionResult, ActionStep, AdapterError, AppId, BlockKind, Change, Deadline, Delivery,
-    Engine, EngineAction, EngineLocator, Item, NodeId, PointerButton, Readback, RefusalCode,
-    Target,
+    Direction, Engine, EngineAction, EngineLocator, Item, NodeId, PointerButton, Readback,
+    RefusalCode, ScrollTo, Target,
 };
 
 fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
@@ -66,6 +66,56 @@ fn refused(kind: &str) -> AdapterError {
     AdapterError::internal("adapter refused before dispatch")
         .with_details(serde_json::json!({ "kind": kind }))
         .unsent()
+}
+
+#[test]
+fn directional_block_scroll_uses_its_own_ref_with_only_text_children() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    let mut window = minimal_accessibility_node("window", "Fixture");
+    let mut area = minimal_accessibility_node("listbox", "Messages");
+    area.identity.retained_object = Some("axtok1:messages".into());
+    area.presentation.available_actions = vec![crate::actions::capability::SCROLL.into()];
+    area.children = vec![minimal_accessibility_node("statictext", "First message")];
+    area.children_count = Some(2);
+    window.children = vec![area];
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), window);
+
+    let model = engine.model(&app, None, &deadline).unwrap();
+    let [Item::Block(block)] = model.windows[0].body.items.as_slice() else {
+        panic!("expected a scrollable block");
+    };
+    assert!(matches!(&block.items[..], [Item::Text(text)] if text.text == "First message"));
+
+    let outcome = engine
+        .act(
+            &app,
+            &Target::Block {
+                label: "Messages".into(),
+            },
+            &EngineAction::Scroll {
+                to: ScrollTo::Down { amount: 3 },
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert_eq!(outcome.target, block.id);
+    assert_eq!(outcome.delivery, Delivery::Delivered);
+    let actions = engine.adapter.actions.lock().unwrap();
+    assert_eq!(actions.len(), 1);
+    assert!(matches!(
+        actions[0].action,
+        Action::Scroll(Direction::Down, 3)
+    ));
+    let seams = engine.adapter.seams.lock().unwrap();
+    assert_eq!(seams.effects.last_token.as_deref(), Some("axtok1:messages"));
 }
 
 #[test]

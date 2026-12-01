@@ -234,6 +234,7 @@ fn block_dispatch(
                 ))
             }
         }
+        EngineAction::Scroll { .. } if state.entry(id).is_some() => Ok(id),
         EngineAction::Scroll { .. } => {
             let mut first = None;
             model_walk::visit(model, |_, path, node| {
