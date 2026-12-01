@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v5 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v6 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -10,6 +10,7 @@ each change bumps `CONTRACT_VERSION` and is announced to every lead.
   token in a view is waiting time.
 - One command language with tabref: the same verbs, the same view grammar (`[e5 button "Save"]`), the same
   delta rules. A model that drives tabref drives deskref.
+- The binary and the usage text are named `deskref`, like the npm package.
 - Web page content belongs to tabref. deskref reads native apps, including a browser's own UI (menus,
   sheets, dialogs, permission prompts).
 - Windows, Linux, the C ABI and the CDP web surface stay on `release/1.x` (cut from main `5af9c310e`).
@@ -22,7 +23,7 @@ Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokeni
 
 | Measure | 1.6 today | 2.0 target |
 |---|---|---|
-| View tokens per step, p50 / p90 | 2,987 / 9,240 | ≤ 1,200 / ≤ 4,000 |
+| View tokens per step on the Mac fixture set (R1), p50 / p90 | measured by R1 (SFT views, 87% web pages through AX: 2,987 / 9,240; native GNOME: 570 / 1,149) | ≤ 1,200 / ≤ 4,000, and ≤ 0.5x 1.6 on every fixture |
 | Usage text the model reads | 9.6 KB skills | ≤ 1.5 KB, printed by `deskref` with no args |
 | MCP tools / tools/list bytes | 68 / 44,050 | ≤ 14 / ≤ 6,000 |
 | Commands | 61 | ≤ 14 |
@@ -58,8 +59,10 @@ Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokeni
 - `StableKey(String)`: bundle id, window role and subrole, role, accessible name, and a structural path
   of named anchors (window, toolbar, list, row), not indexes alone. It may collide; a colliding key is
   marked `ambiguous`, never guessed. Shown only in `--json`.
-- Refs: the surface maps `NodeId` to `eN`. The first element seen gets the next number, and a ref keeps
-  meaning the same element for the session. No snapshot id appears in a ref. A ref whose element is gone
+- Refs: the surface maps `NodeId` to `eN` with one counter per session across all apps, starting at `e1`.
+  The first element seen gets the next number, and a ref keeps meaning the same element for the session.
+  Every actionable control gets a ref; the engine names an unnamed control from its content or label, and a
+  control that stays unnamed still gets a ref with its role. No snapshot id appears in a ref. A ref whose element is gone
   fails `STALE_REF` with the current view attached.
 - Application-agnostic rule from AGENTS.md stands: identity comes from roles, ownership and process, never
   from an app's name or layout.
@@ -112,7 +115,8 @@ Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item } | Remove
 - Per-caller "last looked" versions live in the surface.
 - Output rules shared with tabref and agent-data-gen: a delta never replaces the view. The first look at
   an app or window is the full view. A reply to an action is a receipt plus the delta, with the full view
-  one command away. A pinnable notes line exists. Exact texts live in `spec/format-2.0.md`, which tracks
+  one command away. A window, sheet, dialog or menu that an action opened counts as a first look: the reply
+  carries its full view. A pinnable notes line exists. Exact texts live in `spec/format-2.0.md` (the shared format core is tabref's spec, pinned by version; this file adds the desktop appendix), which tracks
   tabref's format spec.
 
 ## 5. Actions
@@ -120,7 +124,7 @@ Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item } | Remove
 ```
 act(app, Target, Action, Deadline) -> ActionOutcome
 Target  = Id(NodeId) | Locate(Locator)
-Locator = { name, role, text, within: Option<NodeId> } | MenuPath(Vec<String>)
+Locator = { name, role, text, within: Option<NodeId>, nth: Option<u32>, after: Option<NodeId> } | MenuPath(Vec<String>)
 Action  = Click { count: u8, button } | Fill { text } | Type { text } | Select { option }
         | SetChecked(bool) | Expand(bool) | Press { key, in_target: bool } | Focus | Hover
         | Scroll(ScrollTo) | SelectText { text, before: Option<String>, after: Option<String> }
@@ -131,6 +135,7 @@ Delivery = Verified { signal } | Delivered | NotDelivered { code } | Uncertain {
 Settle   = Quiet { ms } | Capped { ms }
 ```
 
+- The surface spells a menu target as `click menu "File > Export"`; there is no menu verb.
 - `MenuPath` resolves each segment against the live menu and refuses a missing, duplicated or disabled
   segment before anything is pressed.
 - `Verified` needs a postcondition read (today's `delivered_verified` rule). Once input was sent, the
@@ -170,7 +175,7 @@ Settle   = Quiet { ms } | Capped { ms }
 | Area | Owns |
 |---|---|
 | Engine lead | `crates/macos/**`, `crates/core/src/{adapter,tree,actions,actionability,locator,wait,system}/**`, a new core `engine/` domain for the platform-free model, diff, elision and settle logic (testable on Linux) |
-| Surface lead | `src/{cli,cli_args,dispatch,mcp,batch,command_policy,daemon}/**`, `crates/core/src/{commands,snapshot,refs,response,view}/**`, the socket protocol, `spec/format-2.0.md`, usage text, `skills/agent-desktop*/**`, golden CLI tests |
+| Surface lead | `src/main.rs`, `src/{cli,cli_args,dispatch,mcp,batch,command_policy,daemon,diagnostic,visual_debug,tests}/**`, `crates/core/src/{commands,snapshot,refs,response,view}/**`, the socket protocol, `spec/format-2.0.md`, usage text, `skills/agent-desktop*/**`, golden CLI tests |
 | Cut and gates lead | deletions of `crates/{windows,linux,ffi,web}/**` and their tests, probes, e2e harnesses and docs pages; `.github/**`, `.githooks/**`, `scripts/**`, `tests/e2e/**` (including its rewrite onto the 2.0 verbs, part of gate 3), `npm/**`, `tests/npm/**`, `apps/docs/**`, root docs except `AGENTS.md` and `CONCEPTS.md`, `release/1.x`, and macOS CI, e2e and perf runs on xnulinux (macOS on Linux, GCP), which replaces the hosted macOS jobs #326 turned off |
 | Orchestrator | `crates/core/src/contract/**`, this file, every `Cargo.toml`, `AGENTS.md`, `CONCEPTS.md`, merges into `feat/deskref-2` |
 
