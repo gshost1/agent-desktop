@@ -7,7 +7,7 @@ appendix. The appendix plays the role tabref's Part B plays for the web: it says
 fills the core's placeholders and lists the desktop's own codes. Where this file and Part A disagree, Part A wins
 and this file is the defect.
 
-Core pin (draft): `gshost1/tabref spec/format-0.3.md @ 71ff568d0` (PR #136); re-pinned to the merged commit when #136 merges.
+Core pin (draft): `gshost1/tabref spec/format-0.3.md @ 7097b503` (PR #136, round 3); re-pinned to the merged commit when #136 merges.
 References below as §A<n> are to that file.
 
 Every example here is a golden (§D9). Until the R1 Mac capture lands, examples are hand-written; R1 replaces them
@@ -121,9 +121,8 @@ sheet "Save":
   inside a native app); a plain group prints no line (§A4).
 - **Outline rows** print with their depth as indentation: `- [e50 row Documents (expanded)]`,
   `  - [e51 row Projects (collapsed)]`.
-- **Off-screen** controls do not print in the body. A scroll area with more content prints the §A5 marker where
-  it is cut: `… 40 more rows below: deskref scroll down in "Files"` (the block's label; the main area needs no
-  `in`).
+- **Off-screen** controls do not print in the body. A scrollable block with more rows prints §A5's marker:
+  `… 40 more rows below: deskref scroll down e12` with a ref on the block, `… in "Files"` with only a label.
 - **Engine truncation** (`AppModel.truncated`) prints, before the footer,
   `… not read: <N> nodes (app too large); deskref snap --root <T> reads one part`.
 - **Print budget:** set from the R1 fixtures so that p50 ≤ 1,200 and p90 ≤ 4,000 Ouro tokens and every fixture
@@ -151,12 +150,9 @@ The engine maps platform roles to the core's role words (§A3); the view never p
 
 The core grammar (§A14) plus:
 
-- `scroll down|up in "<block label>"`: scrolls the scrollable block with that label (blocks carry no ref). The
-  surface finds the label among the current view's scrollable blocks, exact then ignoring case. None:
-  `error locate_scope_not_found: no scrollable block "<label>"; scrollable: "Files", "Sidebar"`. Several:
-  `error locate_ambiguous: 2 scrollable blocks are labelled "<label>": list "Files", table "Files"` and
-  `hint: scroll a control inside the one you want: deskref scroll e12 down`. `scroll down` with no `in` scrolls the
-  window's main scrollable area.
+- Block scrolling is the core's (§A14): `scroll down|up in "<label>"` scrolls the one scrollable block whose label
+  is exactly `<label>`; errors and the `… N more rows below` markers are §A11's and §A5's. `scroll down` with no
+  target scrolls the window's main scrollable area.
 - `menu "File > Export > PDF"`: a path from the menubar. Each segment matches the live menu's item title exactly,
   then ignoring case, then ignoring a trailing `…`. A missing or disabled segment fails before anything is pressed
   (`menu_path_not_found` in §D7, `element_disabled` in §A11).
@@ -235,5 +231,6 @@ app and the fixture app.
    deskref prints them with the core's lines. `ref_other_tab` stays in the core for tabref; deskref prints
    `ref_other_app` (§D7).
 3. `(verified: …)` in receipts (Part C point 3): left out, `--json` only, unless agent-data-gen asks for it.
-4. Scrolling a block: decided for deskref as `scroll down|up in "<block label>"` (§D5). Proposed to tabref's core
-   as the shared form; if the core picks another, deskref follows it.
+4. Settled: block scrolling and its errors are core (§A14, §A11, §A5; tabref round 3 at 7097b503). deskref needs
+   the contract's equivalents of tabref's `Target::Block(label)` and `Block.rows_below` (tabref #145, #151) and
+   `BlockKind::AlertDialog` for `alert` blocks.
