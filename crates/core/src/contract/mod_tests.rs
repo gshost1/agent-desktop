@@ -53,6 +53,7 @@ fn app() -> AppId {
         pid: 42,
         bundle_id: Some("com.example".into()),
         name: "Example".into(),
+        started_ms: 1_764_547_200_000,
     }
 }
 
@@ -76,6 +77,7 @@ fn model() -> AppModel {
                     }),
                     Item::Control(save_button()),
                 ],
+                rows_below: Some(12),
             },
         }],
         menubar: None,
@@ -124,6 +126,7 @@ fn every_change_record_round_trips_through_json() {
             id: NodeId(2),
             kind: BlockKind::List,
             label: Some("Files".into()),
+            rows_below: Some(40),
         },
         Change::WindowMeta {
             id: NodeId(1),
@@ -170,6 +173,7 @@ fn every_change_record_round_trips_through_json() {
                 kind: BlockKind::Menu,
                 label: Some("File".into()),
                 items: vec![],
+                rows_below: None,
             },
         },
         Change::MenuClosed { id: NodeId(9) },
@@ -301,4 +305,50 @@ fn a_control_role_is_one_of_the_fixed_words() {
     assert_eq!(json["role"], "button");
     let bad = json.to_string().replace("\"button\"", "\"AXButton\"");
     assert!(serde_json::from_str::<Control>(&bad).is_err());
+}
+
+#[test]
+fn legacy_codes_map_onto_the_shared_core_table() {
+    assert_eq!(
+        RefusalCode::from(&ErrorCode::ElementNotFound),
+        RefusalCode::LocateNotFound
+    );
+    assert_eq!(
+        RefusalCode::from(&ErrorCode::AmbiguousTarget),
+        RefusalCode::LocateAmbiguous
+    );
+    let json = serde_json::to_string(&RefusalCode::LocateNthOutOfRange).unwrap();
+    assert_eq!(json, r#""locate_nth_out_of_range""#);
+    assert!(serde_json::from_str::<RefusalCode>(r#""element_not_found""#).is_err());
+}
+
+#[test]
+fn a_block_target_names_a_region_by_its_label() {
+    let target = Target::Block {
+        label: "Recent files".into(),
+    };
+    let json = serde_json::to_string(&target).unwrap();
+    assert_eq!(json, r#"{"type":"block","label":"Recent files"}"#);
+    assert_eq!(serde_json::from_str::<Target>(&json).unwrap(), target);
+}
+
+#[test]
+fn a_locator_anchor_is_a_ref_or_text_the_engine_resolves() {
+    use super::anchor::Anchor;
+    let locator = EngineLocator::Match {
+        name: Some("Delete".into()),
+        role: None,
+        text: None,
+        within: Some(Anchor::Text {
+            text: "Recent files".into(),
+        }),
+        nth: None,
+        after: Some(Anchor::Id { id: NodeId(7) }),
+    };
+    let json = serde_json::to_string(&locator).unwrap();
+    assert_eq!(
+        serde_json::from_str::<EngineLocator>(&json).unwrap(),
+        locator
+    );
+    assert!(json.contains(r#""within":{"type":"text","text":"Recent files"}"#));
 }
