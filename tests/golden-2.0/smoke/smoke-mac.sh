@@ -114,7 +114,7 @@ if [ "${SKIP_FIXTURE_APP:-0}" != "1" ] && command -v swiftc > /dev/null; then
     step ok check "toggle-box" --app AgentDeskFixture
     step ok uncheck "toggle-box" --app AgentDeskFixture
     step ok click "primary-button" --app AgentDeskFixture
-    step ok wait --text "Primary Action" --app AgentDeskFixture --timeout 5000
+    step ok wait --text "click-1" --app AgentDeskFixture --timeout 5000
     script_step ok AgentDeskFixture "$(printf 'focus textbox "text-input"\nnote "smoke"')"
     script_step policy_denied AgentDeskFixture 'hover "primary-button"'
     step ok snap --app AgentDeskFixture
