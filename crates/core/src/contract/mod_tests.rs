@@ -317,3 +317,13 @@ fn legacy_codes_map_onto_the_shared_core_table() {
     assert_eq!(json, r#""locate_nth_out_of_range""#);
     assert!(serde_json::from_str::<RefusalCode>(r#""element_not_found""#).is_err());
 }
+
+#[test]
+fn a_block_target_names_a_region_by_its_label() {
+    let target = Target::Block {
+        label: "Recent files".into(),
+    };
+    let json = serde_json::to_string(&target).unwrap();
+    assert_eq!(json, r#"{"type":"block","label":"Recent files"}"#);
+    assert_eq!(serde_json::from_str::<Target>(&json).unwrap(), target);
+}
