@@ -1,19 +1,32 @@
 # deskref output format 2.0: desktop appendix
 
-Status: DRAFT 1 (2026-12-01). Owner: the deskref 2.0 surface lead. Changes go through the 2.0 orchestrator.
+Status: DRAFT 2 (2026-12-01). Owner: the deskref 2.0 surface lead. Changes go through the 2.0 orchestrator.
 
-This file pins every text deskref prints. The shared format core is tabref's format spec
-(`spec/format-0.3.md` in gshost1/tabref), pinned below by commit. This appendix holds only what native apps add
-or change. Lines marked **(core)** restate the core for the reader; the core wins where they differ. Until the core
-is published, the (core) lines are deskref's proposal to tabref and may change with it.
+deskref prints the shared core of tabref's format spec, Part A of `spec/format-0.3.md` in gshost1/tabref, and this
+appendix. The appendix plays the role tabref's Part B plays for the web: it says only what the desktop adds,
+fills the core's placeholders and lists the desktop's own codes. Where this file and Part A disagree, Part A wins
+and this file is the defect.
 
-Core pin: `tabref spec/format-0.3.md @ <commit pending>` (branch `docs/format-0.3`, draft PR into `feat/mirror-0.3`).
+Core pin: `gshost1/tabref spec/format-0.3.md @ <merged commit pending>`. Draft read: PR #136, head `71ff568d0`.
+References below as §A<n> are to that file.
 
-Every example in this file is a golden test (§11). An example that the binary does not print byte for byte is a
-defect in one of the two. Until the R1 Mac capture lands, the examples are hand-written; R1 replaces them with
-recorded ones.
+Every example here is a golden (§D9). Until the R1 Mac capture lands, examples are hand-written; R1 replaces them
+with recorded ones.
 
-## 1. Usage text
+## D1. Placeholders
+
+| Core placeholder | deskref |
+|---|---|
+| `{tool}` | `deskref` |
+| `{see}` | `deskref snap` |
+| `{find <text>}` | `deskref find <text>` |
+| `{rows N-}` | `deskref snap --rows N-` |
+| `{cap}` (§A7.2) | `5s` |
+| {subject} (§A6) | the app |
+| tab, in §A2 and §A11 | app |
+| version in `--json` (§A13) | `"2.0"` |
+
+## D2. Usage text
 
 `deskref` with no arguments prints exactly this text and exits 0. It is the only documentation the model reads.
 Budget: at most 1,500 bytes (this text: 1,219 bytes, 354 Ouro tokens). agent-data-gen trains on it verbatim, so any
@@ -43,57 +56,52 @@ Also
   Quit an app: press cmd+q. stale_ref: the element is gone; use the view it printed.
 ```
 
-`deskref help more` prints the rare flags (§9). `deskref <verb> --help` prints that verb's flags.
+`deskref help more` prints the rare flags (§D8). `deskref <verb> --help` prints that verb's flags.
 
-## 2. Commands
+## D3. Commands
 
-Fourteen verbs. The first eleven are tabref's, with tabref's meaning.
+Fourteen verbs. All but `open` keep tabref's meaning and reply shapes (§A1, §A7).
 
-| Verb | Arguments | Prints |
+| Verb | Arguments | Reply |
 |---|---|---|
-| `open` | `[APP] [--window N]` | no APP: the app list (§7). APP: starts or focuses it, then its full view |
-| `snap` | `[--app A] [--window N] [--from N] [--to N] [--root T]` | the view (§3) |
-| `click` | `T [--double] [--right]` | receipt + delta (§5) |
-| `fill` | `T TEXT` | receipt + delta; replaces the field's value |
-| `type` | `[T] TEXT` | receipt + delta; inserts at the caret, or in the focused field without T |
-| `select` | `T OPTION` | receipt + delta |
-| `check`, `uncheck` | `T` | receipt + delta; a disclosure or outline row expands and collapses with these |
-| `press` | `KEY [T]` | receipt + delta; `KEY` is `cmd+s`, `shift+tab`, `return`, `escape`, ... |
-| `scroll` | `down\|up\|T [--until TEXT] [--to-end]` | receipt + delta |
-| `find` | `TEXT [--role R]` | matches (core find format), off-screen ones marked |
+| `open` | `[APP] [--window N]` | no APP: the app list (§D6). APP: starts or brings it forward, then its view |
+| `snap` | `[--app A] [--window N] [--from N] [--to N] [--rows N-M] [--root T]` | view |
+| `click` | `T [--double] [--right]` | action |
+| `fill` | `T TEXT` | action; replaces the value |
+| `type` | `[T] TEXT` | action; inserts at the caret, or in the focused field without T |
+| `select` | `T OPTION` | action |
+| `check`, `uncheck` | `T` | action; on a disclosure or outline row they expand and collapse |
+| `press` | `KEY [T]` | action; `KEY` is `cmd+s`, `shift+tab`, `return`, `escape`, ... |
+| `scroll` | `down\|up\|T [--until TEXT] [--to-end]` | action |
+| `find` | `TEXT [--role R]` | find (§A12) |
 | `read` | `[T]` | plain text of the window, block or element |
-| `wait` | `--text X \| --gone X \| --window X \| --ref T --state S` | `ok` line, or `error timeout` with the view |
-| `do` | heredoc on stdin | each step's own output, in order; stops at the first error **(core)** |
+| `wait` | `--text X \| --gone X \| --window X \| --ref T --state S` | `ok wait …`, or `wait_timeout` (§A11) |
+| `do` | heredoc on stdin; also the `note` step (§A10) | each step's reply in order; stops at the first error |
 
-The app a command acts on: `--app A` when given, else the app of the last view printed in this session, else the
-frontmost app. A ref names its app by itself (§4), so `--app` never changes what a ref means.
+The current app: `--app A` when given, else the app of the last view printed to this caller, else the frontmost
+app. A ref from another app fails `ref_other_app` (§D7).
 
-Not in 2.0: tabref's `upload`, `js`, `connect`, `tabs`, `tab`, `daemon`, `skill`; agent-desktop 1.6's other 47
-commands. Rare actions are flags or `do` steps (§9).
+Not in 2.0: tabref's `upload`, `js`, `connect`, `tabs`, `tab`; agent-desktop 1.6's other 47 commands.
 
-## 3. The view
-
-A view is a header, optional modal blocks, the window body and a footer.
+## D4. View
 
 ```
 app "TextEdit" window "deskref fixture.txt"
 menubar: TextEdit File Edit Format View Window Help
 toolbar: [e1 select Paragraph style = "Body"] [e2 select Font = "Helvetica"] [e3 button Bold] [e4 button Italic]
-[e5 textbox Document = "deskref 2.0 fixture document. This file exists so the capture has a…" (focused)]
--- 4 lines, 0.4k chars, all shown
+[e5 textbox Document = "deskref 2.0 fixture document. This file exists so the capture has a text view with…" (focused)]
+-- 2 lines, 247 chars, all shown
 ```
 
-### 3.1 Header
-
-- Line 1: `app "<name>" window "<title>"`. A window with no title prints `window (untitled)`. More than one window:
-  ` · window 1 of 3` follows; `deskref open` lists them.
-- Line 2: `menubar: ` and the top-level menu titles, space separated, no refs, no Apple menu. Menus are reached with a
-  menu target (§6). An app with no menubar prints no line.
-
-### 3.2 Modal blocks first
-
-A sheet, alert, dialog, popover or open menu prints before the window body, because it takes the input first
-(tabref prints `dialog` blocks on top the same way).
+- **Header line 1:** `app "<name>" window "<title>"`; a window with no title prints `window (untitled)`. With more
+  than one window, ` · window 1 of 3` follows.
+- **Header line 2:** `menubar: ` and the top-level menu titles, space separated, no refs, no Apple menu. An app with
+  no menubar prints no line. Menu items are reached with a menu target (§D5).
+- **Notes line** (§A10) follows the header.
+- **Modal blocks** (§A4) print before the body. Desktop kinds: `sheet`, `alert`, `dialog`, `popover`, `menu`. An
+  alert's message prints as text lines in its block. An open menu prints one item per control in menu order:
+  `[e40 menuitem Font >]` has a submenu, `[e41 menuitem Bold (cmd+b)]` shows its shortcut in `press` syntax,
+  `[e42 menuitem Show Ruler (checked)]`. Separators print nothing.
 
 ```
 sheet "Save":
@@ -102,130 +110,44 @@ sheet "Save":
   [e33 select File Format = "Plain Text"] [e34 button Cancel] [e35 button Save]
 ```
 
-- Kinds: `sheet`, `alert`, `dialog`, `popover`, `menu`. A title is quoted after the kind; none prints the kind alone.
-- An alert's message prints as text lines inside its block.
-- An open menu prints its items, one per control, in menu order:
-  `menu "Format":` then `[e40 menuitem Font >]` (has a submenu), `[e41 menuitem Bold (cmd+b)]`,
-  `[e42 menuitem Show Ruler (checked)]`, `[e43 menuitem Copy Style (disabled)]`. Separators print nothing.
-  A shortcut prints in `press` syntax so the model can use it directly.
+- **Block kinds** without a label print as `toolbar:`, `list:`, `table:`, `tabs:`, `sidebar:`, `web:` (an AX web area
+  inside a native app); a plain group prints no line (§A4).
+- **Outline rows** print with their depth as indentation: `- [e50 row Documents (expanded)]`,
+  `  - [e51 row Projects (collapsed)]`.
+- **Off-screen** controls do not print in the body. A scroll area with more content prints the §A5 marker
+  `… 40 more rows below: deskref scroll [e12 list Files] down`.
+- **Engine truncation** (`AppModel.truncated`) prints, before the footer,
+  `… not read: <N> nodes (app too large); deskref snap --root <T> reads one part`.
+- **Print budget:** set from the R1 fixtures so that p50 ≤ 1,200 and p90 ≤ 4,000 Ouro tokens and every fixture
+  prints at most half its 1.6 `--lines` tokens (contract §0). First value: 8,000 characters.
 
-### 3.3 Body
+### D4.1 Role words
 
-**(core)** Blocks print as `label:` lines with their items indented two spaces; a block with one line of items
-prints on one line (`toolbar: [e1 …] [e2 …]`). Controls next to each other share a line up to 110 characters.
-Lists print `N items:` then `- ` rows; tables print `table N rows: Col | Col` then rows with ` | ` between cells.
-Text prints as plain lines.
+The engine maps platform roles to the core's role words (§A3); the view never prints a platform role name.
 
-Desktop additions:
-- Block labels come from the engine's `Block.label`; an unlabeled block of a known kind prints its kind (`toolbar`,
-  `list`, `table`, `tabs`, `sidebar`, `group`). An unlabeled `group` with one line of items prints no label.
-- Outline rows print with their depth as indentation and their disclosure state:
-  `- [e50 row Documents (expanded)]`, `  - [e51 row Projects (collapsed)]`.
-- Off-screen controls are not printed in the body; the footer counts them (§3.5).
-
-### 3.4 Controls
-
-**(core)** `[eN role name = "value" (states) options: A | B | C]`. The name is unquoted; the value is quoted and cut
-at 80 characters with `…`. `options:` prints only when the engine read them (`ControlState.options` is `Some`).
-
-Roles are a small fixed set. The engine maps platform roles to these words (`Control.role` holds one of them; this
-needs a contract line), so the view never prints a platform role name:
-
-| Word | Covers |
+| Word | Native elements |
 |---|---|
-| `button` | push buttons, toolbar buttons, menu buttons (`(menu)` state) |
-| `link` | links |
-| `textbox` | text fields, text areas, search fields, secure fields (value printed as `"••••"`) |
+| `button` | push, toolbar, menu and pop-down buttons |
+| `link` | links; Part B's `-> address` form is web-only, so a link prints `[e7 link Next]` |
+| `textbox` | text fields, text areas, search fields, secure fields (`"••••"`) |
 | `checkbox`, `switch`, `radio` | check boxes, switches, radio buttons |
 | `select` | pop-up buttons, combo boxes |
-| `slider`, `stepper` | sliders, steppers (value is the number) |
+| `slider`, `stepper` | sliders, steppers; the value is the number |
 | `tab` | tab buttons |
-| `row`, `cell` | table and outline rows and cells that act |
-| `menuitem` | menu items, including menubar items when a menu is open |
+| `row`, `cell` | table and outline rows and cells that take input |
+| `menuitem` | menu items, and menubar items while a menu is open |
 | `disclosure` | disclosure triangles not tied to a row |
-| `item` | an actionable element of any other role |
+| `item` | any other element that takes input |
 
-States, in this order when several apply: `focused`, `selected`, `checked`, `mixed`, `expanded`, `collapsed`,
-`disabled`, `required`, `menu`. A control with no name prints its role alone: `[e7 button]`.
+## D5. Targets
 
-### 3.5 Footer and cuts
+The core grammar (§A14) plus:
 
-**(core)** The last line is `-- N lines, X.Xk chars, all shown`, or a cut footer with an outline of what was left
-out and the commands that reach it. Desktop additions to the cut reasons:
-- `N off-screen` with the scroll command that reaches them: `… 40 more rows below: deskref scroll e12 down`.
-- `engine budget` when the engine's own read stopped (`AppModel.truncated`): `-- … not read: 120 nodes (engine
-  budget); deskref snap --root e12 reads one part`.
+- `menu "File > Export > PDF"`: a path from the menubar. Each segment matches the live menu's item title exactly,
+  then ignoring case, then ignoring a trailing `…`. A missing or disabled segment fails before anything is pressed
+  (`menu_path_not_found` in §D7, `element_disabled` in §A11).
 
-The print budget is 8,000 characters by default, to be set from the R1 fixtures so that p50 ≤ 1,200 and
-p90 ≤ 4,000 Ouro tokens and every fixture prints at most half its 1.6 `--lines` tokens.
-
-## 4. Refs
-
-- **(core)** `eN`. One counter per session, across all apps, from `e1`, grow-only, kept on disk with the session.
-  A number is never given to two elements. A ref is numbered when it is first printed, so printed refs stay dense.
-- A ref names one element of one app. Used while another app is current, it acts on its own app.
-- A ref whose element is gone: `error stale_ref: e12 is gone (button Save)` and then the app's current view.
-- An element the engine `rebound` (contract §2) keeps its ref.
-
-## 5. Action replies
-
-A reply is a receipt line, then the delta. It never replaces the view; the full view is one `snap` away
-**(core)**.
-
-### 5.1 Receipt
-
-| Outcome | Line |
-|---|---|
-| Verified | `ok click e35 button Save (verified: sheet closed)` |
-| Delivered | `ok click e35 button Save` |
-| Uncertain | `sent click e35 button Save, result unknown (code): read the view before you retry` |
-| NotDelivered | `error code: <message>` (§8) |
-| fill, type, select with readback | `ok fill e30 textbox Save As = "report.txt"` (the value read back) |
-| Settle cap | an extra line after the receipt: `settle: cap 5s, still changing` **(core)**; a cap set by the command's deadline has its own fixed line, text from the core |
-
-Verified signals print as short phrases: `value read back`, `sheet closed`, `window opened`, `menu opened`,
-`state changed`, `focus moved`.
-
-### 5.2 Delta
-
-**(core)** One line per change, in model order. The action's own changes come first; ids in `ChangeSet.churn`
-(changed in 2 of the last 8 versions: clocks, progress bars) fold into one closing line,
-`~ N controls keep changing (e3, e9, …)`.
-
-| Change | Line |
-|---|---|
-| Added | `+ [e44 button Export]`, or `+ in "Toolbar": [e44 button Export]` when the parent is not the window body |
-| Removed | `removed e12 button "Edit…"` (the item as it was, from `Removed.item`) |
-| Text | `~ "3 items" -> "4 items"` |
-| Value | `~ e9 textbox Name = "a" -> "ab"` |
-| States | `~ e5 checkbox Bold (checked)` (the new states) |
-| Moved, many in one list | `~ list e30 reordered` |
-| Title | `~ window "Untitled" -> "report.txt"` |
-| Focus | `~ focus: [e9 textbox Name]` |
-| Nothing | `no visible change` |
-| Over the cap (40 lines or 2,000 chars) | the first 40 lines, then `… N more changes: deskref snap` |
-| Gone (engine restarted, history past its cap) | `app restarted: full view` and the full view |
-| Overflow, or the delta is longer than the view | `too many changes: full view` and the full view |
-
-Desktop additions:
-- **Opened = first look.** A window, sheet, dialog, alert, popover or menu the action opened prints as
-  `opened sheet "Save":` followed by its full block (§3.2), not as `+` lines.
-- `closed sheet "Save"`, `closed window "report.txt"`, `closed menu "Format"`: one line each.
-- Focus moving to another app: `~ app: "Finder" window "Downloads"`; the next `snap` reads that app.
-
-## 6. Targets
-
-**(core)** `T` is a ref (`e5`), a quoted name (`"Save"`), a role and name (`button "Save"`), with `nth N`,
-`in "<text>"` (inside the block or row holding the text), `after "<text>"`. A name that matches several controls
-fails `ambiguous_target` and lists them with refs.
-
-Desktop additions:
-- `menu "File > Export > PDF"`: the menu path from the menubar. Each segment is matched against the live menu. A
-  missing, repeated or disabled segment fails before anything is pressed: `error element_not_found: no "Export"
-  in menu "File"; it has: New, Open…, Save, Save As…, Close`.
-- Segment text matches the menu item's title exactly, then case-insensitively, then with a trailing `…` ignored.
-
-## 7. App list
+## D6. App list
 
 `deskref open` with no app:
 
@@ -233,52 +155,54 @@ Desktop additions:
 apps (frontmost first):
   TextEdit: [1] "deskref fixture.txt" (front) [2] "Untitled"
   Finder: [1] "Applications"
-  Calculator: [1] "Calculator"
   Safari: no windows
 ```
 
-## 8. Errors
+## D7. Action replies and errors: desktop rows
 
-**(core)** `error code: <message>`, one line, then a suggestion line when one applies, then the view when the
-error leaves the agent without one. Codes are the contract's `RefusalCode` set, snake_case like tabref's (`stale_ref`, `ambiguous_target`).
+Receipts (§A7.1), settle lines (§A7.2), delta lines (§A8), the cap (§A9) and full-view reasons (§A6) are the core's,
+`no visible page change` and `page changed: full view` included, so a model trained on tabref reads the same cues.
+Desktop records map as follows:
 
-Desktop lines:
-
-| Code | Line |
+| Contract record | Line |
 |---|---|
-| `app_not_found` | `error app_not_found: no app named "Txt Edit"; running: TextEdit, Finder, Safari` |
-| `window_not_found` | `error window_not_found: TextEdit has no window 3; it has 2: deskref open "TextEdit"` |
-| `perm_denied` | `error perm_denied: Accessibility is off for this terminal; turn it on in System Settings > Privacy & Security > Accessibility` |
-| `app_unresponsive` | `error app_unresponsive: TextEdit did not answer in 5s; try again or deskref wait --window <title>` |
-| `stale_ref` | §4 |
-| `timeout` (wait) | `error timeout: "Saved" did not appear in 10s` and the view |
+| `WindowOpened`, `MenuOpened` (and a sheet, alert or popover) | `opened <kind> "<label>":` + the block in full (§A6) |
+| `WindowClosed`, `MenuClosed` | `closed <kind> "<label>"` |
+| `Title` | `~ title "Untitled" -> "report.txt"` |
+| `Focus` inside the app | `~ [e9 textbox Name (focused)]` (a States line, §A8) |
+| Focus moved to another app | `~ now in app "Finder" window "Downloads"`; the next `deskref snap` reads that app |
+| `Gone` | `page changed: full view`: the resident process restarted or its history passed the cap |
 
-## 9. Rare flags (`deskref help more`)
+Desktop error codes, added to §A11's table:
+
+| Code | Line(s) |
+|---|---|
+| `ref_other_app` (surface) | `error ref_other_app: e12 belongs to app "Finder", not "TextEdit"` + `hint: deskref open "Finder"` |
+| `menu_path_not_found` | `error menu_path_not_found: no "Export" in menu "File"; it has: New, Open…, Save, Save As…, Close` |
+| `app_not_found` | `error app_not_found: no app named "Txt Edit"; running: TextEdit, Finder, Safari` |
+| `window_not_found` | `error window_not_found: TextEdit has no window 3; it has 2` + `hint: deskref open "TextEdit"` |
+| `perm_denied` | `error perm_denied: Accessibility is off for this terminal` + `hint: System Settings > Privacy & Security > Accessibility` |
+| `app_unresponsive` | `error app_unresponsive: TextEdit did not answer in 5s` + `hint: deskref wait --window "<title>"` |
+
+## D8. Rare flags (`deskref help more`)
 
 `click T --double`, `click T --right`, `do` steps `hover T`, `focus T`, `drag T to T2`, `snap --png FILE`
-(screenshot), `--json` on every verb, `--timeout MS` on every verb, `--session ID`.
+(screenshot), `--json` and `--timeout MS` on every verb, `--session ID`.
 
-## 10. `--json`
+## D9. Goldens
 
-`{"version": "3.0", "ok": true, "command": "<verb>", "data": {...}}` or `"ok": false` with `"error": {code, message,
-suggestion}`. `data` holds the contract types serialized as they cross the socket: `view` (the AppModel with refs
-added), `outcome` (ActionOutcome), `changes`, plus the text the human-readable form would print as `text`.
-`StableKey` and `rebound` appear only here.
+As §A15, under `tests/golden-2.0/<name>.json` (a `Recording` of engine calls, the command line and session state)
+and `<name>.txt` (expected stdout), replayed through `ReplayEngine` with no app. The required set is §A15's plus
+every row of §D4, §D6 and §D7, from the R1 fixtures: TextEdit document, Format menu and Save sheet, Finder
+/Applications, Calculator, System Settings, Font Book, Activity Monitor, Safari window chrome, an alert, an Electron
+app and the fixture app.
 
-## 11. Goldens
+## D10. Open
 
-Every example above is a golden: a recorded contract value (AppModel, ChangeSet, ActionOutcome or error) plus the
-command line in, the exact stdout out, replayed with no app running. The first set comes from the R1 Mac capture:
-TextEdit document, TextEdit Format menu, TextEdit Save sheet, Finder /Applications, Calculator, System Settings,
-Font Book, Activity Monitor, Safari window chrome, an alert, an Electron app, the fixture app.
-
-## 12. Open with the tabref surface lead
-
-Agreed (tabref contract #134, 9d33e311): refs are numbered at first print from one grow-only counter on disk; the
-settle cap is 5 s in both tools, so one line serves both.
-
-Open, exact text due in tabref's S0:
-2. Delta line forms (§5.2) and agent-data-gen's ten §4 points: pinned `no visible change`, labels on removed and
-   changed items, full-view reason lines, the 40-line cap, action changes before background ones, `reordered`.
-4. Modal blocks on top (§3.2) as the general form of tabref's `dialog` lines.
-5. The `Uncertain` receipt wording (§5.1), shared with tabref's PR #118/#120 rule.
+1. Codes. §A11's core rows use tabref's codes (`locate_not_found`, `locate_ambiguous`, `element_disabled`, ...);
+   deskref's `RefusalCode` set is agent-desktop's (`element_not_found`, `ambiguous_target`, ...). One table needs one
+   set: the orchestrators pick it. This appendix assumes the core's codes, with `menu_path_not_found`,
+   `ref_other_app`, `app_not_found`, `window_not_found`, `perm_denied` and `app_unresponsive` added.
+2. Option and editability refusals (Part C point 5): deskref needs tool-neutral `option_unavailable`,
+   `option_ambiguous` and `not_editable` in core.
+3. `(verified: …)` in receipts (Part C point 3): left out, `--json` only, unless agent-data-gen asks for it.
