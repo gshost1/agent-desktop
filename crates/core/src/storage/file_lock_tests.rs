@@ -78,3 +78,19 @@ fn an_expiry_after_contention_keeps_the_lock_timeout_label() {
     assert_eq!(uncontended["kind"], "deadline");
     assert!(uncontended.get("contention_count").is_none());
 }
+
+#[test]
+fn a_lock_released_by_another_holder_is_taken_even_on_a_frozen_clock() {
+    let (_dir, path) = scratch_lock("released-frozen");
+    let _clock = VirtualClock::freeze();
+    let holder = FileLock::acquire(&path, Deadline::after(1_000).unwrap(), "holder").unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        drop(holder);
+    });
+
+    let taken = FileLock::acquire(&path, Deadline::after(2_000).unwrap(), "test lock");
+
+    release.join().unwrap();
+    assert!(taken.is_ok(), "{:?}", taken.err());
+}

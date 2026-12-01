@@ -85,3 +85,19 @@ fn a_lease_taken_after_waiting_out_the_deadline_reports_lock_contention() {
     assert_eq!(details["kind"], "interaction_process_lock_timeout");
     assert_eq!(details["contention_count"], 3);
 }
+
+#[test]
+fn a_lease_released_by_another_thread_is_taken_even_on_a_frozen_clock() {
+    let _guard = process_lease_test_guard();
+    let _clock = VirtualClock::freeze();
+    let holder = ProcessLeaseGuard::acquire(Deadline::after(1_000).unwrap()).unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        drop(holder);
+    });
+
+    let taken = ProcessLeaseGuard::acquire(Deadline::after(2_000).unwrap());
+
+    release.join().unwrap();
+    assert!(taken.is_ok(), "{:?}", taken.err());
+}

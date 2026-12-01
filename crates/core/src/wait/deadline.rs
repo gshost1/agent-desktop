@@ -225,6 +225,26 @@ pub(crate) fn sleep(duration: Duration) {
     std::thread::sleep(duration)
 }
 
+/// Pauses between attempts to take something another thread or process holds, such as a file lock or a
+/// process-wide lease. The holder releases it as real time passes, so the pause is always real time; a test's
+/// virtual clock also moves by the same amount, so a deadline measured on it still expires as it would.
+#[cfg(not(test))]
+#[inline(always)]
+pub(crate) fn contention_pause(duration: Duration) {
+    std::thread::sleep(duration)
+}
+
+/// Pauses between attempts to take something another thread or process holds, such as a file lock or a
+/// process-wide lease. The holder releases it as real time passes, so the pause is always real time; a test's
+/// virtual clock also moves by the same amount, so a deadline measured on it still expires as it would.
+#[cfg(test)]
+pub(crate) fn contention_pause(duration: Duration) {
+    if VIRTUAL_NOW.get().is_some() {
+        std::thread::sleep(duration);
+    }
+    sleep(duration);
+}
+
 #[cfg(test)]
 thread_local! {
     static VIRTUAL_NOW: Cell<Option<Instant>> = const { Cell::new(None) };
