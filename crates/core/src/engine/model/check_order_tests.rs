@@ -276,3 +276,70 @@ fn duplicate_title_for_same_window_is_rejected_and_distinct_windows_accepted() {
     ];
     assert!(check_order(&old, &distinct).is_ok());
 }
+
+fn old_model_with_nested_list() -> AppModel {
+    app_model(
+        1,
+        vec![window_model(
+            1,
+            "Main",
+            vec![block_item(
+                3,
+                BlockKind::Group,
+                None,
+                vec![block_item(
+                    6,
+                    BlockKind::List,
+                    None,
+                    vec![text_item(7, "first"), text_item(8, "second")],
+                )],
+            )],
+        )],
+    )
+}
+
+#[test]
+fn removing_a_child_of_a_subtree_moved_out_of_a_removed_block_is_not_nested() {
+    let old = old_model_with_nested_list();
+    let move_list_out = Change::Moved {
+        id: NodeId(6),
+        parent: NodeId(1),
+        after: None,
+    };
+    let remove_block = Change::Removed {
+        id: NodeId(3),
+        item: block_item(3, BlockKind::Group, None, vec![]),
+    };
+    let remove_child = Change::Removed {
+        id: NodeId(7),
+        item: text_item(7, "first"),
+    };
+    assert!(
+        check_order(
+            &old,
+            &[
+                move_list_out.clone(),
+                remove_block.clone(),
+                remove_child.clone()
+            ]
+        )
+        .is_ok()
+    );
+    assert!(check_order(&old, &[remove_child, move_list_out, remove_block]).is_ok());
+}
+
+#[test]
+fn removing_a_child_of_a_removed_block_without_a_move_out_is_still_nested() {
+    let old = old_model_with_nested_list();
+    let records = [
+        Change::Removed {
+            id: NodeId(3),
+            item: block_item(3, BlockKind::Group, None, vec![]),
+        },
+        Change::Removed {
+            id: NodeId(7),
+            item: text_item(7, "first"),
+        },
+    ];
+    assert!(check_order(&old, &records).is_err());
+}
