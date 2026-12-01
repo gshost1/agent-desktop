@@ -22,6 +22,10 @@ each change bumps `CONTRACT_VERSION` and is announced to every lead.
   The 1.6.x binary is the compatibility path for models
   trained on today's output; 2.0 carries no legacy format.
 
+Step budget on the reference model (agent-data-gen, Ouro tokenizer, v3 rows): 10,240 tokens per step
+(training cut; memory on the Air is not the limit) = system prompt 452 + history p90 at step 10 669 + template
+and reply ~94 + view. About 9,000 tokens remain for a view, so the p90 target below leaves room for longer tasks.
+
 Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokenizer):
 
 | Measure | 1.6 today | 2.0 target |
