@@ -44,11 +44,13 @@ summary() {
             if ($8 == "PENDING text_view") { pending++; view = 1 }
             if ($8 == "PENDING text_replies") { pending++; replies = 1 }
             if ($8 == "PENDING scroll_in") { pending++; scroll = 1 }
+            if ($8 == "PENDING probe_setup") { pending++; setup = 1 }
         }
         END {
             if (view) features = "text_view"
             if (replies) features = features (features ? ", " : "") "text_replies"
-            if (scroll) features = features (features ? ", " : "") "scroll_in"
+                if (scroll) features = features (features ? ", " : "") "scroll_in"
+                if (setup) features = features (features ? ", " : "") "probe_setup"
             printf "%d passed, %d failed, %d pending (%s)\n", passed, failed, pending, features
         }' "$results"
 }
@@ -63,10 +65,20 @@ probe_engine() (
     set_scope probe
     # shellcheck source=tests/e2e/lib.sh
     source "$here/lib.sh"
-    launch_fixture_window || exit 2
-    probe text_view snap --app "$fixture"
-    probe text_replies check toggle-box --app "$fixture"
-    probe scroll_in scroll down in X --app "$fixture"
+    if launch_fixture 2> "$work/setup.err"; then
+        probe text_view snap --app "$fixture"
+        probe text_replies check toggle-box --app "$fixture"
+    else
+        local reason
+        read -r reason < "$work/setup.err"
+        cat "$work/setup.err"
+        printf '%s\n' "$reason" > "$work/setup-failure"
+        printf '%s\n' probe_setup > "$work/text_view"
+        printf '%s\n' probe_setup > "$work/text_replies"
+        new_step
+        finish_step 'probe setup' ok failed 1 "$reason"
+    fi
+    probe scroll_in scroll down in X --app 'No Such Probe App 7f3a'
 )
 
 build_offline() {
@@ -86,6 +98,7 @@ run_suite() {
     export DESKREF_E2E_BIN="${DESKREF_E2E_BIN:-$repo/target/release/agent-desktop}"
     case "$DESKREF_E2E_BIN" in /*) ;; *) DESKREF_E2E_BIN="$repo/$DESKREF_E2E_BIN" ;; esac
     export AGENT_DESKTOP_E2E_PYTHON="$e2e_python"
+    export DESKREF_E2E_AX_TIMEOUT="${DESKREF_E2E_AX_TIMEOUT:-20}"
     local all="usage open snap act keys scroll_find_read menus_sheets wait do errors refs secure background textedit_calc_finder resident"
     local -a selected engines
     read -r -a selected <<< "${SCENARIOS:-$all}"
@@ -123,9 +136,9 @@ run_suite() {
     fixture_bundle="$fixture_dir/AgentDeskFixture.app"
     fixture_bin="$fixture_bundle/Contents/MacOS/AgentDeskFixture"
     ax_bin="$out/ax-oracle"
-    [ -x "$fixture_bin" ] || { echo "not executable: $fixture_bin"; return 2; }
+    "$e2e_python" "$here/oracle/fixture_state.py" validate-timeout || return 2
     swiftc -O -framework AppKit -framework ApplicationServices "$here/oracle/ax_oracle.swift" -o "$ax_bin" || return 2
-    "$ax_bin" trusted || return 2
+    "$e2e_python" "$here/oracle/fixture_state.py" ax-command "$ax_bin" trusted || return 2
 
     if [ "${#selected[@]}" -eq 0 ] || [ "${#engines[@]}" -eq 0 ]; then
         echo 'empty ENGINES or SCENARIOS selection'
@@ -155,15 +168,17 @@ run_suite() {
             fi
         fi
         if ! probe_engine > "$base/probes.log" 2>&1; then
-            printf 'PROBES %s: not run (probe setup failed)\n' "$engine"
-            cat "$base/probes.log"
-            printf '%s\tprobes\t-\tprobe setup\tok\tfailed\t2\tFAIL\tsee run.log\n' "$engine" >> "$results"
-            printf '%s: %s\n' "$engine" "$(summary "$engine")"
-            continue
+            if [ ! -s "$base/probes/setup-failure" ]; then
+                printf '%s\tprobes\t-\tprobe setup/cleanup\tok\tfailed\t2\tFAIL\tsee run.log\n' "$engine" >> "$results"
+            fi
         fi
-        text_view="$(cat "$base/probes/text_view")"
-        text_replies="$(cat "$base/probes/text_replies")"
-        scroll_in="$(cat "$base/probes/scroll_in")"
+        local probe_setup_reason=""
+        if [ -s "$base/probes/setup-failure" ]; then
+            probe_setup_reason="$(cat "$base/probes/setup-failure")"
+        fi
+        text_view="$(cat "$base/probes/text_view" 2>/dev/null || echo inconclusive)"
+        text_replies="$(cat "$base/probes/text_replies" 2>/dev/null || echo inconclusive)"
+        scroll_in="$(cat "$base/probes/scroll_in" 2>/dev/null || echo inconclusive)"
         printf 'PROBES %s: text_view=%s text_replies=%s scroll_in=%s\n' "$engine" "$text_view" "$text_replies" "$scroll_in"
         cat "$base/probes.log"
         for scenario in "${selected[@]}"; do
@@ -176,6 +191,10 @@ run_suite() {
                 set_scope "e2e-$$-$scenario"
                 step_number=0
                 if [ -f "$here/scenarios/$scenario.sh" ]; then
+                    fixture_pending=""
+                    if grep -qx '# fixture: required' "$here/scenarios/$scenario.sh"; then
+                        fixture_pending="$probe_setup_reason"
+                    fi
                     # shellcheck source=/dev/null
                     source "$here/scenarios/$scenario.sh"
                 else

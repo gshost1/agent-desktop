@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# fixture: none
 # shellcheck source=tests/e2e/lib.sh
 source "$here/lib.sh"
 

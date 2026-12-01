@@ -59,8 +59,14 @@ if command == "pid" {
     exit(0)
 }
 let root = AXUIElementCreateApplication(app.processIdentifier)
-AXUIElementSetMessagingTimeout(root, 1)
-let windows = attr(root, "AXWindows") as? [AXUIElement] ?? []
+let timeout = ProcessInfo.processInfo.environment["DESKREF_E2E_AX_TIMEOUT"].flatMap(Float.init) ?? 20
+AXUIElementSetMessagingTimeout(root, timeout)
+var windowValue: CFTypeRef?
+let windowStatus = AXUIElementCopyAttributeValue(root, "AXWindows" as CFString, &windowValue)
+guard windowStatus == .success || windowStatus == .noValue else {
+    fail("AXWindows read failed for \(bundle): \(windowStatus.rawValue)")
+}
+let windows = windowValue as? [AXUIElement] ?? []
 let title = args.count > 2 ? args[2] : nil
 let target = title.flatMap { title in windows.first { attr($0, "AXTitle") as? String == title } }
 if command == "close" {

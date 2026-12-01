@@ -19,5 +19,8 @@ The runner builds offline. Install the pinned Rust toolchain and cache or vendor
 | `DESKREF_E2E_SKIP_BUILD` | Set to `1` to reuse the CLI, helper, and fixture. |
 | `DESKREF_E2E_FIXTURE_DIR` | With skip-build, defaults to `tests/fixture-app/build`; must contain `AgentDeskFixture.app`. |
 | `DESKREF_E2E_OUT` | Fresh directory under `${TMPDIR:-/tmp}`; contains `results.tsv`, `run.log`, and separate stdout and stderr files for each step. A sibling `.tar.gz` archives it. |
+| `DESKREF_E2E_AX_TIMEOUT` | `20` seconds per oracle wait. Increase it for slower desktops. |
 
 The first line reports the binary path, version, and selected engines. Each engine then reports its probes for text views, text receipts and errors, and labelled scrolling. A check that requires a missing feature reports `PENDING <feature>`. Read the diagnostic in its stderr file or TSV row. The final summary counts passes, failures, and pending checks separately.
+
+If fixture probe setup fails, the run records one failure with the phase and elapsed time. Fixture-dependent steps report `PENDING probe_setup`, while the remaining scenarios and parser probe still run.

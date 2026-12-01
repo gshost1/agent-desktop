@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
+# fixture: mixed
 # shellcheck source=tests/e2e/lib.sh
 source "$here/lib.sh"
 
+check 'open a fresh TextEdit bench document for refusal checks' textedit_bench
+if [ "$check_status" -eq 0 ]; then
+    step_json ref_malformed click e01 --app TextEdit
+    oracle_ax com.apple.TextEdit text "\"$bench_text\"" "$bench_title"
+    step_json stale_ref click e99999 --app TextEdit
+    oracle_ax com.apple.TextEdit text "\"$bench_text\"" "$bench_title"
+fi
+
+fixture_pending="${probe_setup_reason:-}"
 fixture_ready || return 1
 step_json ok snap --app "$fixture"
 removable="$(json_ref "$reply_out" removable-row)"

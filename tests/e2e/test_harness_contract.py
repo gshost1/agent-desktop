@@ -51,6 +51,18 @@ class HarnessContract(unittest.TestCase):
             with self.subTest(scenario=path.stem):
                 self.assertEqual(next(statements(path.read_text()))[1], 'source "$here/lib.sh"')
 
+    def test_scenarios_declare_fixture_dependency(self):
+        independent = {"usage", "resident", "textedit_calc_finder"}
+        for path in (HERE / "scenarios").glob("*.sh"):
+            with self.subTest(scenario=path.stem):
+                source = path.read_text()
+                dependency = "none" if path.stem in independent else "required"
+                if path.stem == "errors":
+                    dependency = "mixed"
+                    self.assertIn('fixture_pending="${probe_setup_reason:-}"\nfixture_ready', source)
+                self.assertEqual(re.findall(r"^# fixture: (.+)$", source, re.MULTILINE), [dependency])
+                self.assertEqual("fixture_ready" in source, dependency != "none")
+
     def test_actions_are_followed_by_an_independent_oracle(self):
         for path in sorted((HERE / "scenarios").glob("*.sh")):
             lines = list(statements(path.read_text()))
