@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import interaction_lock
 
@@ -64,6 +65,27 @@ subprocess.run(
                 check=True,
             )
             os.close(fd)
+
+    def test_guard_forwards_the_inherited_lease_and_stdin(self):
+        with tempfile.TemporaryDirectory() as root:
+            fd = interaction_lock.acquire(root)
+            self.assertIsNotNone(fd)
+            environment = os.environ.copy()
+            environment[interaction_lock.LEASE_FD_ENV] = str(fd)
+            environment["DESKREF_E2E_BIN"] = sys.executable
+            environment["AGENT_DESKTOP_E2E_PYTHON"] = sys.executable
+            guard = Path(__file__).with_name("guard-command.sh")
+            result = subprocess.run(
+                ["bash", str(guard), "-c", "import os, sys; os.fstat(int(sys.argv[1])); print(sys.stdin.read(), end='')", str(fd)],
+                env=environment,
+                pass_fds=(fd,),
+                check=True,
+                input="click primary-button\n",
+                text=True,
+                capture_output=True,
+            )
+            os.close(fd)
+            self.assertEqual(result.stdout, "click primary-button\n")
 
 
 if __name__ == "__main__":

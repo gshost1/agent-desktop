@@ -214,7 +214,7 @@ def run_bounded(
 
 
 if __name__ == "__main__":
-    result = run_bounded(sys.argv[1:])
+    result = run_bounded(sys.argv[1:], inherit_interaction_lease=os.environ.get(INHERIT_INTERACTION_LEASE_ENV) == "1")
     sys.stdout.write(result.stdout)
     sys.stderr.write(result.stderr)
     if result.timed_out or result.output_limited or result.termination_error:

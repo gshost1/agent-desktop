@@ -98,33 +98,157 @@ probe() {
 cli_step() {
     local mode="$1" expected="$2"
     shift 2
-    local label="${STEP_LABEL:-$*}" status actual detail="" expected_status=1 feature=text_replies
+    local label="${STEP_LABEL:-${*:-<no arguments>}}" status actual detail="" expected_status=1 feature=text_replies
+    local labelled_scroll=0
+    if [ "${1:-}" = scroll ] && [ "${3:-}" = in ]; then labelled_scroll=1; fi
     [ "$expected" != ok ] || expected_status=0
     [ "$expected" != usage ] || expected_status=2
     new_step
+    reply_out="$step_out" reply_err="$step_err" reply_elapsed="$step_elapsed"
     case "${1:-}" in open|snap|find|read) [ "$expected" != ok ] || feature=text_view ;; esac
     if [ "$mode" = json ]; then set -- --json "$@"; fi
-    DESKREF_E2E_ELAPSED="$step_elapsed" bash "$here/guard-command.sh" "$@" > "$step_out" 2> "$step_err"
-    status=$?
+    if [ "${STEP_STDIN:-0}" = 1 ]; then
+        local input="${step_out%.out}.in"
+        if ! cp /dev/stdin "$input"; then
+            finish_step "$label" "$expected" 'stdin not captured' 2 'could not preserve do input'
+            return
+        fi
+        DESKREF_E2E_ELAPSED="$step_elapsed" bash "$here/guard-command.sh" "$@" < "$input" > "$step_out" 2> "$step_err"
+        status=$?
+    else
+        DESKREF_E2E_ELAPSED="$step_elapsed" bash "$here/guard-command.sh" "$@" < /dev/null > "$step_out" 2> "$step_err"
+        status=$?
+    fi
     actual="$("$e2e_python" "$here/view_tool.py" status "$mode" "$step_out" "$step_err" "$status")"
     if [ "$actual" = json-in-text ] && [ "${!feature:-inconclusive}" = missing ]; then
         pending "$feature" "$label"
         return
     fi
-    if [ "$actual" = usage ] && [ "${scroll_in:-inconclusive}" = missing ] &&
-        [ "${1:-}" = scroll ] && [ "${3:-}" = in ]; then
+    if [ "$actual" = usage ] && [ "${scroll_in:-inconclusive}" = missing ] && [ "$labelled_scroll" -eq 1 ]; then
         pending scroll_in "$label"
         return
     fi
     if [ -z "$detail" ] && { [ "$actual" != "$expected" ] || [ "$status" -ne "$expected_status" ]; }; then
         detail="expected $expected (exit $expected_status); got ${actual:-no reply} (exit $status)"
     fi
+    if [ -z "$detail" ] && [ -n "${STEP_RECEIPT:-}" ]; then
+        if [ "$mode" = json ]; then
+            "$e2e_python" "$here/view_tool.py" json-delivery "$step_out" >> "$step_err" 2>&1 ||
+                detail='missing or non-successful JSON delivery'
+        else
+            "$e2e_python" "$here/view_tool.py" action "$step_out" "$STEP_RECEIPT" >> "$step_err" 2>&1 ||
+                detail="missing text receipt: ok $STEP_RECEIPT"
+        fi
+    fi
     finish_step "$label" "$expected" "${actual:-no reply}" "$status" "$detail"
 }
 
 step() { cli_step text "$@"; }
 step_json() { cli_step json "$@"; }
-step_do() { local expected="$1" app="$2"; STEP_LABEL="do --app $app (stdin)" cli_step text "$expected" 'do' --app "$app"; }
+step_do() { STEP_STDIN=1 STEP_LABEL="do --app $2 (stdin)" cli_step text "$1" 'do' --app "$2"; }
+step_do_json() { STEP_STDIN=1 STEP_LABEL="do --app $2 (stdin)" cli_step json "$1" 'do' --app "$2"; }
+
+text_step() {
+    local feature="$1"
+    shift
+    if [ "${!feature:-inconclusive}" = missing ]; then
+        new_step
+        reply_out="$step_out" reply_err="$step_err" reply_elapsed="$step_elapsed"
+        pending "$feature" "text: ${STEP_LABEL:-${*:2}}"
+    else
+        step "$@"
+    fi
+}
+
+feature_check() {
+    local feature="$1" label="$2"
+    shift 2
+    if [ "${!feature:-inconclusive}" = missing ]; then
+        new_step
+        pending "$feature" "$label"
+    else
+        check "$label" "$@"
+    fi
+}
+
+effect() {
+    local receipt="$1"
+    shift
+    if [ "$text_replies" = missing ]; then
+        STEP_RECEIPT="$receipt" step_json ok "$@"
+        effect_out="$reply_out"
+        effect_mode=json
+        text_step text_replies ok "$@"
+    else
+        STEP_RECEIPT="$receipt" step ok "$@"
+        effect_out="$reply_out"
+        effect_mode=text
+    fi
+}
+
+refusal() {
+    local code="$1" before
+    shift
+    before="$(fixture_value refusalState)"
+    step_json "$code" "$@"
+    oracle_fixture refusalState "$before"
+    text_step text_replies "$code" "$@"
+    oracle_fixture refusalState "$before"
+    text_line text_replies "^error $code: " "$reply_out" "$reply_err"
+}
+
+modal_change() {
+    local change="$1" kind="$2" title="$3"
+    if [ "$effect_mode" = json ]; then
+        json_check has "$effect_out" data.outcome.changes.records type "\"$change\""
+    fi
+    if [ "$change" = window_opened ]; then
+        text_line text_replies "^opened $kind \"$title\":" "$effect_out"
+        text_line text_replies '\[e[0-9]+ button OK\]' "$effect_out"
+    else
+        text_line text_replies "^closed $kind \"$title\"" "$effect_out"
+    fi
+}
+
+text_reply_view() {
+    local file="$1"
+    shift
+    feature_check text_replies "current view attached to the error" "$e2e_python" "$here/view_tool.py" view "$file" "$@"
+}
+
+elapsed_at_most() {
+    local ms
+    read -r ms < "$1" || return 1
+    printf '%s ms (limit %s ms)\n' "$ms" "$2"
+    [ "$ms" -le "$2" ]
+}
+
+text_line() {
+    local feature="$1" pattern="$2"
+    shift 2
+    feature_check "$feature" "text line $pattern" grep -En -- "$pattern" "$@"
+}
+
+scroll_text_line() {
+    if [ "$text_replies" = missing ]; then
+        text_line text_replies "$@"
+    else
+        text_line scroll_in "$@"
+    fi
+}
+
+text_view_check() {
+    local command="$1"
+    shift
+    feature_check text_view "text $command" "$e2e_python" "$here/view_tool.py" "$command" "$@"
+}
+
+json_check() {
+    local command="$1"
+    shift
+    check "JSON $command" "$e2e_python" "$here/view_tool.py" "json-$command" "$@"
+}
+json_ref() { "$e2e_python" "$here/view_tool.py" json-ref "$1" "$2" || printf 'e0\n'; }
 
 check() {
     local label="$1" status
@@ -132,6 +256,7 @@ check() {
     new_step
     "$@" > "$step_out" 2> "$step_err"
     status=$?
+    check_status="$status"
     if [ "$status" -eq 0 ]; then
         finish_step "$label" ok ok "$status"
     else
@@ -192,6 +317,11 @@ launch_fixture() {
         "$e2e_python" "$here/oracle/fixture_state.py" fixture "$DESKREF_E2E_STATE" ready true
 }
 
+fixture_ready() {
+    check "start isolated fixture" launch_fixture
+    [ "$check_status" -eq 0 ]
+}
+
 cleanup() {
     local status=$? app title pid executable live deadline
     while IFS=$'\t' read -r app title; do
@@ -200,13 +330,8 @@ cleanup() {
     done < "$bench_windows"
     while IFS=$'\t' read -r pid executable; do
         case "$pid" in ""|*[!0-9]*) continue ;; esac
-        if [ "$executable" = resident ]; then
-            live="$(ps -p "$pid" -o command= 2>/dev/null)"
-            case "$live" in *deskref*|*agent-desktop*) ;; *) continue ;; esac
-        else
-            live="$(ps -p "$pid" -o comm= 2>/dev/null)"
-            [ "$live" = "$executable" ] || continue
-        fi
+        live="$(ps -p "$pid" -o comm= 2>/dev/null)"
+        [ "$live" = "$executable" ] || continue
         printf 'cleanup: terminating owned pid %s (%s)\n' "$pid" "$executable"
         kill -TERM "$pid" 2>/dev/null || status=1
         deadline=$((SECONDS + 4))
@@ -223,9 +348,10 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 record_app_pid() {
-    local app="$1" pid
+    local app="$1" pid executable
     pid="$("$ax_bin" pid "$app")" || return 1
-    printf '%s\t%s\n' "$pid" "$(ps -p "$pid" -o comm=)" >> "$pids"
+    executable="$(ps -p "$pid" -o comm=)" || return 1
+    [ -n "$executable" ] && printf '%s\t%s\n' "$pid" "$executable" >> "$pids"
 }
 
 textedit_bench() {
@@ -235,7 +361,62 @@ textedit_bench() {
     local already_running=0
     "$ax_bin" running com.apple.TextEdit && already_running=1
     printf 'com.apple.TextEdit\t%s\n' "$bench_title" >> "$bench_windows"
-    open -a TextEdit "$work/$bench_title" || return 1
+    open -b com.apple.TextEdit "$work/$bench_title" || return 1
     if [ "$already_running" -eq 0 ]; then record_app_pid com.apple.TextEdit || return 1; fi
     ax_value com.apple.TextEdit windowTitle "\"$bench_title\""
+}
+
+calculator_safe() {
+    if "$ax_bin" running com.apple.calculator; then
+        echo "refusing to drive a pre-existing Calculator process"
+        return 1
+    fi
+    open -b com.apple.calculator || return 1
+    ax_value com.apple.calculator windowCount '@positive' &&
+        record_app_pid com.apple.calculator
+}
+
+finder_bench() {
+    local i
+    finder_title="deskref-e2e-$$-$scenario-folder"
+    mkdir "$work/$finder_title" || return 1
+    for ((i=0; i<250; i++)); do
+        : > "$work/$finder_title/item-$(printf '%03d' "$i").txt"
+    done
+    printf 'com.apple.finder\t%s\n' "$finder_title" >> "$bench_windows"
+    open -b com.apple.finder "$work/$finder_title" || return 1
+    ax_value com.apple.finder windowTitle "\"$finder_title\"" || return 1
+    finder_offsets="$(ax_value com.apple.finder scrollOffsets @nonempty "$finder_title")"
+    [ -n "$finder_offsets" ] && [ "$finder_offsets" != '[]' ]
+}
+
+record_resident() {
+    local pid executable
+    [ -f "$DESKREF_HOME/resident.pid" ] || return 1
+    read -r pid < "$DESKREF_HOME/resident.pid" || return 1
+    case "$pid" in ""|*[!0-9]*) return 1 ;; esac
+    executable="$(ps -p "$pid" -o comm=)" || return 1
+    case "$executable" in */deskref|*/agent-desktop|*/deskref-macos-helper|*/agent-desktop-macos-helper) ;; *) return 1 ;; esac
+    printf '%s\t%s\n' "$pid" "$executable" >> "$pids"
+    resident_pid="$pid"
+}
+
+resident_start() {
+    export DESKREF_ENGINE=resident
+    bash "$here/guard-command.sh" open > "$work/resident.out" 2> "$work/resident.err"
+    local status=$?
+    if [ "$status" -eq 2 ] && grep -Eq '^error usage: .*resident.*not built' "$work/resident.err" "$work/resident.out"; then
+        echo "SKIP resident: not built yet"
+        return 2
+    fi
+    check "resident starts and writes its pid" record_resident
+    [ "$status" -eq 0 ] && [ "$check_status" -eq 0 ]
+}
+
+resident_is_stopped() {
+    [ ! -e "$DESKREF_HOME/resident.pid" ] && ! kill -0 "$resident_pid" 2>/dev/null
+}
+
+oracle_resident_stopped() {
+    check "resident pidfile is gone and pid $resident_pid is dead" resident_is_stopped
 }

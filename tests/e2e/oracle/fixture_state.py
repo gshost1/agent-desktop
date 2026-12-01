@@ -7,6 +7,18 @@ import time
 from pathlib import Path
 
 
+def matches(actual, expected):
+    if expected == "@positive":
+        return isinstance(actual, (int, float)) and not isinstance(actual, bool) and actual > 0
+    if expected == "@any-positive":
+        return isinstance(actual, list) and any(matches(value, "@positive") for value in actual)
+    if expected == "@nonempty":
+        return isinstance(actual, list) and bool(actual)
+    if isinstance(expected, str) and expected.startswith("@changed:"):
+        return actual != json.loads(expected.removeprefix("@changed:"))
+    return type(actual) is type(expected) and actual == expected
+
+
 def main(args):
     mode, source, *args = args
     if mode == "fixture":
@@ -37,8 +49,13 @@ def main(args):
     while True:
         try:
             data = json.loads(observe())
-            actual = data[key]
-            if not args or (expected == "@positive" and isinstance(actual, (int, float)) and actual > 0) or actual == expected:
+            if mode == "fixture" and key == "scrollTotal":
+                actual = sum(data[name] for name in ("files1", "files2", "sidebar", "mainScroll", "scroll", "lazyScroll"))
+            elif mode == "fixture" and key == "refusalState":
+                actual = [data[name] for name in ("clickCount", "twin", "removable", "hover", "menuCount")]
+            else:
+                actual = data[key]
+            if not args or matches(actual, expected):
                 print(json.dumps(actual, ensure_ascii=False))
                 return 0
             detail = f"expected {expected!r}, got {actual!r}"

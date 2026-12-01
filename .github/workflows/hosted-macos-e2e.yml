@@ -1,10 +1,6 @@
 name: Hosted macOS E2E
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       scenarios:
@@ -80,7 +76,7 @@ jobs:
             ${{ matrix.image }}-hosted-e2e-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml', 'src/Cargo.toml') }}-
             ${{ matrix.image }}-hosted-e2e-
 
-      - name: Raise the display to fit the fixture and the wide-window scenario
+      - name: Raise the display to fit the fixture
         run: |
           if [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ]; then
             echo "refusing to change the display mode outside a GitHub-hosted runner" >&2

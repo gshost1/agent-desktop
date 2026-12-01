@@ -10,6 +10,7 @@ struct AsyncFixtureCard: View {
     var body: some View {
         Card(title: "Async & Dynamic") {
             Button("Enable Later") {
+                FixtureState.shared.record(["scheduleEnable": 1])
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                     delayedEnabled = true
                     delayedText = "ready"
@@ -48,6 +49,7 @@ struct AsyncFixtureCard: View {
             .accessibilityLabel("close-duplicate-windows")
 
             Button("Appear Later") {
+                FixtureState.shared.record(["scheduleAppear": 1])
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                     appearedText = "appeared-text"
                 }

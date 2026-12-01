@@ -115,12 +115,79 @@ def require(condition, detail):
         raise ValueError(detail)
 
 
+def objects(value):
+    if isinstance(value, dict):
+        yield value
+        for child in value.values():
+            yield from objects(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from objects(child)
+
+
+def field(value, path):
+    for key in path.split("."):
+        value = value[int(key)] if isinstance(value, list) else value[key]
+    return value
+
+
+def json_command(command, args):
+    source, *args = args
+    envelope = json.loads(read(source))
+    if command == "json-field":
+        path, expected = args
+        actual = field(envelope, path)
+        require(actual == json.loads(expected), f"{path}: expected {expected}, got {actual!r}")
+        print(json.dumps(actual, ensure_ascii=False))
+    elif command == "json-length":
+        path, length = args
+        actual = field(envelope, path)
+        require(isinstance(actual, list) and len(actual) == int(length),
+                f"expected {length} entries at {path}, got {actual!r}")
+        print(length)
+    elif command == "json-match":
+        path, pattern = args
+        actual = field(envelope, path)
+        require(isinstance(actual, str) and re.search(pattern, actual),
+                f"{path}: expected {pattern!r}, got {actual!r}")
+        print(actual)
+    elif command == "json-has":
+        path, key, expected = args
+        actual = [item[key] for item in objects(field(envelope, path)) if key in item]
+        require(json.loads(expected) in actual, f"{path}: no {key} equal to {expected}; got {actual!r}")
+        print(expected)
+    elif command == "json-ref":
+        name, = args
+        model = field(envelope, "data.observation.model")
+        refs = {item["ref"] for item in objects(model)
+                if item.get("type") == "control" and item.get("name") == name and "ref" in item}
+        require(len(refs) == 1, f"expected exactly one ref for {name!r}; got {refs}")
+        print(next(iter(refs)))
+    elif command == "json-delivery":
+        delivery = field(envelope, "data.outcome.delivery.type")
+        require(delivery in ("delivered", "verified", "not_delivered"), f"non-successful delivery: {delivery!r}")
+        print(delivery)
+    elif command == "json-same-ref":
+        other, name = args
+        def refs(reply):
+            return {item["ref"] for item in objects(field(reply, "data.observation.model"))
+                    if item.get("name") == name and "ref" in item}
+        left, right = refs(envelope), refs(json.loads(read(other)))
+        require(len(left) == 1 and left == right, f"{name!r}: {left} != {right}")
+        print(next(iter(left)))
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=("status", "ref", "view", "action", "same-ref", "different-ref"))
+    parser.add_argument("command", choices=("status", "ref", "view", "action", "same-ref", "different-ref",
+                        "json-field", "json-length", "json-match", "json-has", "json-ref",
+                        "json-delivery", "json-same-ref"))
     parser.add_argument("args", nargs="+")
     options = parser.parse_args()
     command, args = options.command, options.args
+    if command.startswith("json-"):
+        json_command(command, args)
+        return
     if command == "status":
         mode, stdout, stderr, status = args
         print(code(mode, read(stdout), read(stderr), int(status)))
@@ -166,5 +233,5 @@ def matching_refs(text, name, role=""):
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, TypeError, IndexError, KeyError) as error:
         raise SystemExit(str(error))

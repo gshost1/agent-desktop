@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // A deterministic, deliberately *diverse* accessibility surface for
@@ -53,21 +54,58 @@ struct ContentView: View {
     @State private var showPopover = false
     @State private var sheetStatus = "idle"
     @State private var sheetFieldValue = ""
+    @State private var submits = 0
+    @FocusState private var focusedControl: String?
 
     var body: some View {
         ScrollView([.vertical, .horizontal]) {
             VStack(alignment: .leading, spacing: 8) {
+                if FixtureState.path != nil {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: ScrollOffsetKey.self,
+                                               value: geometry.frame(in: .named("fixture-main")).minY)
+                    }.frame(height: 0)
+                }
                 Text("AgentDesk Fixture")
                     .font(.title2)
                     .accessibilityLabel("fixture-title")
+                if FixtureState.path != nil {
+                    FixtureAcceptance()
+                }
                 row1
                 row2
                 row3
             }
             .padding(10)
         }
+        .coordinateSpace(name: "fixture-main")
+        .onPreferenceChange(ScrollOffsetKey.self) {
+            FixtureState.shared.record(["mainScroll": max(0, Int(-$0))])
+        }
         .frame(minWidth: 980, minHeight: 720)
         .sheet(isPresented: $showSheet) { sheetContent }
+        .modifier(FixtureTracking(acceptanceState))
+        .onAppear {
+            if FixtureState.path != nil {
+                DispatchQueue.main.async { FixtureDialogs.shared.installMenu() }
+            }
+        }
+    }
+
+    private var acceptanceState: [String: Any] {
+        [
+            "ready": true, "clickCount": clickCount, "double": doubleStatus, "right": rightStatus,
+            "triple": tripleStatus, "hover": hoverStatus, "twin": twinStatus, "text": textValue,
+            "secureHasText": !secureValue.isEmpty, "multiline": multilineValue, "toggle": toggleOn,
+            "picker": pickerChoice, "radio": radioChoice, "disclosure": disclosureExpanded,
+            "tab": tabSelection, "tableSelection": tableSelection as Any? ?? NSNull(),
+            "delayedEnabled": delayedEnabled, "delayedActionCount": delayedActionCount,
+            "delayedText": delayedText, "appearedText": appearedText, "removable": removableVisible,
+            "drop": dropStatus, "rowDrop": rowDropStatus, "dragCanvas": dragCanvasResult,
+            "slider": nativeSliderValue, "stepper": nativeStepperValue, "swiftSheet": showSheet ? "Sheet Title" : "",
+            "sheetField": sheetFieldValue, "swiftSheetStatus": sheetStatus,
+            "popover": showPopover, "submits": submits, "focus": focusedControl ?? ""
+        ]
     }
 
     private var row1: some View {
@@ -147,17 +185,21 @@ struct ContentView: View {
         Card(title: "Text Input") {
             TextField("Text Input", text: $textValue)
                 .accessibilityLabel("text-input")
+                .focused($focusedControl, equals: "text-input")
+                .onSubmit { submits += 1 }
             StatusReadout(name: "text-echo", value: textValue)
 
             SilentTextInput().frame(height: 22)
 
             SecureField("Secure Input", text: $secureValue)
                 .accessibilityLabel("secure-input")
+                .focused($focusedControl, equals: "secure-input")
             StatusReadout(name: "secure-echo", value: secureValue.isEmpty ? "empty" : "set")
 
             TextEditor(text: $multilineValue)
                 .frame(height: 60)
                 .accessibilityLabel("multiline-input")
+                .focused($focusedControl, equals: "multiline-input")
 
             Link("Example Link", destination: URL(string: "https://example.com")!)
                 .accessibilityLabel("example-link")
@@ -335,6 +377,7 @@ struct ContentView: View {
         VStack(spacing: 12) {
             Text("Sheet Title").font(.headline).accessibilityLabel("sheet-title")
             TextField("Sheet Field", text: $sheetFieldValue).accessibilityLabel("sheet-field").frame(width: 200)
+                .focused($focusedControl, equals: "sheet-field")
             Button("Confirm Sheet") { sheetStatus = "confirmed"; showSheet = false }
                 .accessibilityLabel("confirm-sheet")
             Button("Cancel Sheet") { sheetStatus = "cancelled"; showSheet = false }
@@ -382,6 +425,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        FixtureState.shared.record([
+            "alert": "", "alertResult": "", "sheet": "", "sheetResult": "",
+            "menuCount": 0, "window": "", "rightCount": 0, "mainScroll": 0,
+            "scroll": 0, "lazyScroll": 0, "scheduleAppear": 0, "scheduleEnable": 0
+        ])
         if let frame = FixtureLaunchFrame.requested() {
             FixtureLaunchFrame.keepFramesOutOfDefaults()
             FixtureLaunchFrame.apply(frame)

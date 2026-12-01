@@ -25,7 +25,11 @@ struct ScrollCard: View {
                 }
             }
             .coordinateSpace(name: "scroll-space")
-            .onPreferenceChange(ScrollOffsetKey.self) { scrollOffset = Int(-$0) }
+            .onPreferenceChange(ScrollOffsetKey.self) {
+                scrollOffset = Int(-$0)
+                FixtureState.shared.record(["scroll": scrollOffset])
+            }
+            .onAppear { FixtureState.shared.record(["scroll": scrollOffset]) }
             .frame(width: 220, height: 160)
             .accessibilityLabel("scroll-area")
         }

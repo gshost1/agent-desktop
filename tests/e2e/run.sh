@@ -108,6 +108,7 @@ run_suite() {
     for engine in "${engines[@]}"; do
         local base="$out/$engine"
         mkdir "$base" || return 2
+        # shellcheck disable=SC2031
         export DESKREF_ENGINE="$engine"
         if [ "$engine" = resident ]; then
             DESKREF_HOME="$base/probe" DESKREF_SESSION=probe \
@@ -121,6 +122,7 @@ run_suite() {
         fi
         if ! probe_engine; then
             printf '%s\tprobes\t-\tprobe setup\tok\tfailed\t2\tFAIL\tsee run.log\n' "$engine" >> "$results"
+            printf '%s: %s\n' "$engine" "$(summary "$engine")"
             continue
         fi
         text_view="$(cat "$base/probes/text_view")"
