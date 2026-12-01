@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
 
 # Deny all permissions at workflow level; each job declares only what it needs.
 permissions: {}
@@ -449,7 +449,7 @@ jobs:
           - \`include/agent_desktop.h\` — committed C ABI header
           - \`LICENSE\` — Apache-2.0
 
-          Docs: https://github.com/gshost1/agent-desktop/tree/main/skills/agent-desktop-ffi
+          Docs: https://github.com/gshost1/agent-desktop/tree/release/1.x/skills/agent-desktop-ffi
           EOF
           if [ "$RUNNER_OS" = "macOS" ]; then
             cat >> "$STAGE/README.md" <<'MACEOF'

@@ -3,8 +3,21 @@ set -euo pipefail
 bash scripts/check-release-consistency.sh
 VERSION=$(node "$(dirname "${BASH_SOURCE[0]}")/release-version.js")
 TAG_NAME="v${VERSION}"
-PUBLISHED=$(npm view "deskref@${VERSION}" version 2>/dev/null || true)
-LATEST=$(npm view deskref@latest version 2>/dev/null || echo "0.0.0")
+NPM_ERR=$(mktemp)
+trap 'rm -f "$NPM_ERR"' EXIT
+if ! PUBLISHED=$(npm view "deskref@${VERSION}" version 2>"$NPM_ERR"); then
+  if ! grep -q E404 "$NPM_ERR"; then
+    cat "$NPM_ERR" >&2
+    echo "npm lookup of deskref@${VERSION} failed; refusing to guess whether it is published" >&2
+    exit 1
+  fi
+  PUBLISHED=""
+fi
+if ! LATEST=$(npm view deskref@latest version 2>"$NPM_ERR"); then
+  cat "$NPM_ERR" >&2
+  echo "npm lookup of deskref@latest failed; refusing to pick a dist-tag" >&2
+  exit 1
+fi
 NPM_TAG=latest
 if [ "${LATEST%%.*}" -gt "${VERSION%%.*}" ] 2>/dev/null; then
   NPM_TAG=release-1x
