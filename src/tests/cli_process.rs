@@ -1,6 +1,9 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+
+#[path = "reply_golden_cases.rs"]
+mod reply_golden_cases;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};

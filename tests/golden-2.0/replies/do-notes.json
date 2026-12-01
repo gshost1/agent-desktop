@@ -1,0 +1,1 @@
+{"command":["deskref","do"],"session":{"current_app":null,"refs":[],"notes":[]},"recording":{"contract_version":18,"calls":[]},"stdin":"note \"one\"\nnote --clear\n"}

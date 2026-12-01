@@ -1,0 +1,119 @@
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use agent_desktop_core::SessionState;
+use serde::Deserialize;
+use serde_json::Value;
+
+#[derive(Deserialize)]
+struct ReplyFixture {
+    command: Vec<String>,
+    #[serde(default)]
+    stdin: Option<String>,
+    #[serde(default)]
+    exit: Option<i32>,
+    session: ReplySession,
+    recording: Value,
+}
+
+#[derive(Deserialize)]
+struct ReplySession {
+    current_app: Option<agent_desktop_core::AppId>,
+    #[serde(default)]
+    refs: Vec<agent_desktop_core::RefOwner>,
+    #[serde(default)]
+    notes: Vec<String>,
+    #[serde(default)]
+    cursor: Option<u64>,
+}
+
+fn fresh_home() -> PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "deskref-reply-golden-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&path).unwrap();
+    path
+}
+
+fn run(path: &Path) -> (Output, Option<i32>) {
+    let fixture: ReplyFixture =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let home = fresh_home();
+    {
+        let mut session = agent_desktop_core::DiskSessionState::open(
+            &home,
+            "default",
+            agent_desktop_core::Deadline::standard().unwrap(),
+        )
+        .unwrap();
+        if let Some(app) = &fixture.session.current_app {
+            session.set_current_app(app);
+            if let Some(cursor) = fixture.session.cursor {
+                session.set_cursor(app, cursor);
+            }
+        }
+        for owner in &fixture.session.refs {
+            session.number(owner);
+        }
+        for note in &fixture.session.notes {
+            session.add_note(note).unwrap();
+        }
+        session.commit().unwrap();
+    }
+    let recording = home.join("recording.json");
+    std::fs::write(&recording, fixture.recording.to_string()).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_agent-desktop"));
+    command
+        .env("DESKREF_HOME", &home)
+        .env("DESKREF_ENGINE", format!("replay:{}", recording.display()))
+        .args(&fixture.command[1..]);
+    let output = if let Some(stdin) = fixture.stdin {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(stdin.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    } else {
+        command.output().unwrap()
+    };
+    (output, fixture.exit)
+}
+
+#[test]
+fn reply_goldens_match_process_stdout_byte_for_byte() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/golden-2.0/replies");
+    let mut paths: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .collect();
+    paths.sort_unstable();
+    assert!(!paths.is_empty());
+    for path in paths {
+        let (output, exit) = run(&path);
+        assert_eq!(output.status.code(), exit.or(Some(0)), "{}", path.display());
+        assert_eq!(
+            output.stdout,
+            std::fs::read(path.with_extension("txt")).unwrap(),
+            "{}",
+            path.display()
+        );
+        assert!(output.stderr.is_empty(), "{}", path.display());
+    }
+}
