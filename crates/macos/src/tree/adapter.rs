@@ -39,6 +39,14 @@ impl ObservationOps for MacOSAdapter {
         crate::tree::native_menu::is_native_menu(ax_element(handle)?, deadline)
     }
 
+    fn renderer_kind(
+        &self,
+        pid: agent_desktop_core::ProcessId,
+    ) -> Option<agent_desktop_core::RendererKind> {
+        let pid = i32::try_from(pid.get()).ok().filter(|pid| *pid > 0)?;
+        crate::system::renderer_kind::detect_chromium(pid)
+    }
+
     fn process_started_ms(
         &self,
         pid: agent_desktop_core::ProcessId,
