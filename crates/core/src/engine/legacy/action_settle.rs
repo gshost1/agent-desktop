@@ -6,6 +6,7 @@ use super::{
     read_retry, read_window, window_inventory,
     window_read::WindowRead,
 };
+use crate::adapter::accessibility_window::AccessibilityWindow;
 use crate::engine::model::{
     diff::diff, item_walk::item_id, model_history::ModelHistory, model_index::ModelIndex,
 };
@@ -132,7 +133,7 @@ fn final_accessibility_windows(
     adapter: &dyn PlatformAdapter,
     app: &LiveApp,
     deadline: Deadline,
-) -> Vec<crate::WindowInfo> {
+) -> Vec<AccessibilityWindow> {
     adapter
         .list_accessibility_windows(&app.info, before_verification(deadline))
         .ok()

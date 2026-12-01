@@ -1,5 +1,6 @@
 use super::fake_action_seams::FakeActionSeams;
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
+use crate::adapter::accessibility_window::AccessibilityWindow;
 use crate::adapter::{
     ActionOps, InputOps, ObservationOps, minimal_accessibility_node, observed_tree,
 };
@@ -102,18 +103,13 @@ impl ObservationOps for FakeAdapter {
         &self,
         _app: &AppInfo,
         deadline: Deadline,
-    ) -> Result<Vec<WindowInfo>, AdapterError> {
+    ) -> Result<Vec<AccessibilityWindow>, AdapterError> {
         let mut seams = self.seams.lock().unwrap();
-        let ax = &mut seams.effects.reads.ax;
-        crate::wait::deadline::sleep(ax.delay.min(deadline.remaining()));
-        deadline.ensure_remaining()?;
-        if ax.process_exits {
-            *self.started_ms.lock().unwrap() = None;
-        }
-        if let Some(error) = ax.errors.pop_front() {
-            return Err(error);
-        }
-        Ok(ax.windows.clone())
+        seams
+            .effects
+            .reads
+            .ax
+            .list_with_kinds(&self.started_ms, deadline)
     }
 
     fn list_surfaces(

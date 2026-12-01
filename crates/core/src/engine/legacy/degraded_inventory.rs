@@ -2,6 +2,7 @@ use super::{
     app_state::LegacyAppState, inventory_model::empty_window, live_app::LiveApp,
     window_binding::WindowBinding, window_inventory,
 };
+use crate::adapter::accessibility_window::AccessibilityWindow;
 use crate::{
     AdapterError, AppModel, EngineError, NodeId, PlatformAdapter, Truncation,
     WINDOW_INVENTORY_TIMEOUT_KIND, WindowInfo, WindowKind, WindowSummary,
@@ -57,16 +58,22 @@ pub(super) fn retain_known(
 pub(super) fn bind_after_action(
     app: &LiveApp,
     state: &mut LegacyAppState,
-    windows: Vec<WindowInfo>,
+    windows: Vec<AccessibilityWindow>,
 ) -> Result<AppModel, EngineError> {
     let mut model = partial_model(app, state.history.latest());
-    for info in windows
-        .into_iter()
-        .filter(|info| window_inventory::belongs_to(info, &app.info) && !info.id.is_empty())
-    {
+    for AccessibilityWindow { info, surface_kind } in windows.into_iter().filter(|window| {
+        window_inventory::belongs_to(&window.info, &app.info) && !window.info.id.is_empty()
+    }) {
         let id = window_inventory::assign_window(&mut state.table, app.id.pid, &info.id)?;
         if !model.windows.iter().any(|window| window.id == id) {
-            model.windows.push(empty_window(&summarize(id, &info)));
+            let mut summary = summarize(id, &info);
+            if let Some(kind) = surface_kind
+                .as_deref()
+                .and_then(window_inventory::kind_from_role)
+            {
+                summary.kind = kind;
+            }
+            model.windows.push(empty_window(&summary));
         }
         if !state.windows.iter().any(|binding| binding.id == id) {
             state.windows.push(WindowBinding {

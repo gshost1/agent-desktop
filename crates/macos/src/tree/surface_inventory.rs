@@ -12,6 +12,15 @@ pub(crate) fn list_surfaces_for_process(
     list_surfaces_with_window_evidence(identity, deadline, |_| None)
 }
 
+pub(crate) fn list_engine_window_surfaces(
+    identity: ProcessIdentity,
+    deadline: Instant,
+) -> Result<Vec<SurfaceInfo>, AdapterError> {
+    super::app_menu::observe(identity, deadline, || {
+        window_surfaces_with(identity.pid(), deadline, engine_window_kind)
+    })
+}
+
 pub(crate) fn list_raised_surfaces_for_process(
     identity: ProcessIdentity,
     deadline: Instant,
@@ -50,6 +59,16 @@ fn finish_surface_inventory(
 /// Reads every window the application publishes, plus its focused window,
 /// which is where a sheet that is not listed among the windows shows up.
 fn window_surfaces(pid: i32, deadline: Instant) -> Result<Vec<SurfaceInfo>, AdapterError> {
+    window_surfaces_with(pid, deadline, legacy_surface_kind)
+}
+
+type ClassifySurface = fn(Option<&str>, Option<&str>) -> Option<&'static str>;
+
+fn window_surfaces_with(
+    pid: i32,
+    deadline: Instant,
+    classify: ClassifySurface,
+) -> Result<Vec<SurfaceInfo>, AdapterError> {
     let app = element_for_pid(pid);
     let mut windows = read_array(&app, "AXWindows", deadline)?.unwrap_or_default();
     if let Some(focused) = read_element(&app, "AXFocusedWindow", deadline)? {
@@ -57,16 +76,20 @@ fn window_surfaces(pid: i32, deadline: Instant) -> Result<Vec<SurfaceInfo>, Adap
     }
     let mut reads = Vec::with_capacity(windows.len());
     for window in &windows {
-        reads.push(read_window(window, deadline)?);
+        reads.push(read_window(window, deadline, classify)?);
     }
     Ok(surfaces_from_windows(reads))
 }
 
-fn read_window(window: &AXElement, deadline: Instant) -> Result<WindowSurfaces, AdapterError> {
-    let own = read_surface(window, deadline)?;
+fn read_window(
+    window: &AXElement,
+    deadline: Instant,
+    classify: ClassifySurface,
+) -> Result<WindowSurfaces, AdapterError> {
+    let own = read_surface(window, deadline, classify)?;
     let mut children = Vec::new();
     for child in read_array(window, "AXChildren", deadline)?.unwrap_or_default() {
-        if let Some(surface) = read_surface(&child, deadline)? {
+        if let Some(surface) = read_surface(&child, deadline, classify)? {
             children.push(surface);
         }
     }
@@ -85,8 +108,9 @@ fn read_window(window: &AXElement, deadline: Instant) -> Result<WindowSurfaces, 
 fn read_surface(
     element: &AXElement,
     deadline: Instant,
+    classify: ClassifySurface,
 ) -> Result<Option<SurfaceRead>, AdapterError> {
-    let Some(kind) = surface_kind(element, deadline)? else {
+    let Some(kind) = surface_kind(element, deadline, classify)? else {
         return Ok(None);
     };
     Ok(Some(SurfaceRead {
@@ -189,13 +213,38 @@ fn push_menu_surface(
 fn surface_kind(
     element: &AXElement,
     deadline: Instant,
+    classify: ClassifySurface,
 ) -> Result<Option<&'static str>, AdapterError> {
     let role = read_string(element, "AXRole", deadline)?;
     let subrole = read_string(element, "AXSubrole", deadline)?;
-    Ok(crate::tree::roles::ax_surface_kind(
-        role.as_deref(),
-        subrole.as_deref(),
-    ))
+    Ok(classify(role.as_deref(), subrole.as_deref()))
+}
+
+fn legacy_surface_kind(role: Option<&str>, subrole: Option<&str>) -> Option<&'static str> {
+    match subrole {
+        Some("AXSheet") => Some("sheet"),
+        Some("AXPopover") => Some("popover"),
+        Some("AXDialog" | "AXAlert") => Some("alert"),
+        _ => match role {
+            Some("AXSheet") => Some("sheet"),
+            Some("AXPopover") => Some("popover"),
+            _ => None,
+        },
+    }
+}
+
+pub(crate) fn engine_window_kind(
+    role: Option<&str>,
+    subrole: Option<&str>,
+) -> Option<&'static str> {
+    if subrole == Some("AXSystemDialog") {
+        return Some("dialog");
+    }
+    legacy_surface_kind(role, subrole).or(match role {
+        Some("AXDialog") => Some("dialog"),
+        Some("AXAlert") => Some("alert"),
+        _ => None,
+    })
 }
 
 fn read_title(element: &AXElement, deadline: Instant) -> Result<Option<String>, AdapterError> {

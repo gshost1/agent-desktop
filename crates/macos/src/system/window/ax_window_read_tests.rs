@@ -59,6 +59,10 @@ impl AxWindows for FakeAxWindows {
         self.windows[*window].2
     }
 
+    fn surface_kind(&self, window: &Self::Element, _: Instant) -> Option<&'static str> {
+        known_window_kind(Some("AXWindow"), (*window == 0).then_some("AXDialog"))
+    }
+
     fn title_and_minimized(&self, _: &Self::Element, _: Instant) -> (Option<String>, Option<bool>) {
         (None, None)
     }
@@ -75,16 +79,40 @@ fn app() -> AppInfo {
 }
 
 #[test]
+fn native_surface_inventory_and_snapshot_roles_agree() {
+    use crate::tree::surface_inventory::engine_window_kind;
+
+    for (role, subrole, expected) in [
+        ("AXWindow", Some("AXDialog"), "alert"),
+        ("AXWindow", Some("AXAlert"), "alert"),
+        ("AXWindow", Some("AXSystemDialog"), "dialog"),
+        ("AXDialog", None, "dialog"),
+        ("AXAlert", None, "alert"),
+        ("AXWindow", Some("AXSheet"), "sheet"),
+        ("AXSheet", None, "sheet"),
+        ("AXWindow", Some("AXPopover"), "popover"),
+    ] {
+        assert_eq!(engine_window_kind(Some(role), subrole), Some(expected));
+        assert_eq!(known_window_kind(Some(role), subrole), Some(expected));
+    }
+    let role = Some("AXWindow");
+    let subrole = Some("AXStandardWindow");
+    assert_eq!(engine_window_kind(role, subrole), None);
+    assert_eq!(known_window_kind(role, subrole), Some("window"));
+}
+
+#[test]
 fn list_prefers_the_main_window_when_focus_is_unknown() {
     let source = FakeAxWindows::default();
     let budget = Duration::from_millis(800);
     let before = Instant::now();
     let windows = list_with(&source, &app(), before + budget).unwrap();
-    assert_eq!(windows[0].id, "w-1");
-    assert!(!windows[0].state.is_focused);
-    assert_eq!(windows[1].id, "w-2");
-    assert!(windows[1].state.is_focused);
-    assert_eq!(windows[1].process_instance.as_deref(), Some("current"));
+    assert_eq!(windows[0].info.id, "w-1");
+    assert_eq!(windows[0].surface_kind.as_deref(), Some("alert"));
+    assert!(!windows[0].info.state.is_focused);
+    assert_eq!(windows[1].info.id, "w-2");
+    assert!(windows[1].info.state.is_focused);
+    assert_eq!(windows[1].info.process_instance.as_deref(), Some("current"));
     assert!(source.focus_deadline.get().unwrap() > before + Duration::from_millis(50));
     assert!(source.main_deadline.get().unwrap() <= Instant::now() + budget / 4);
 }
@@ -96,8 +124,8 @@ fn list_prefers_a_verified_focus_over_the_main_window() {
         ..FakeAxWindows::default()
     };
     let windows = list_with(&source, &app(), Instant::now() + Duration::from_secs(5)).unwrap();
-    assert!(windows[0].state.is_focused);
-    assert!(!windows[1].state.is_focused);
+    assert!(windows[0].info.state.is_focused);
+    assert!(!windows[1].info.state.is_focused);
     assert!(source.main_deadline.get().is_none());
 }
 
@@ -107,8 +135,8 @@ fn list_skips_a_window_whose_number_read_failed() {
     source.windows[0].0 = None;
     let windows = list_with(&source, &app(), Instant::now() + Duration::from_secs(5)).unwrap();
     assert_eq!(windows.len(), 1);
-    assert_eq!(windows[0].id, "w-2");
-    assert!(windows[0].state.is_focused);
+    assert_eq!(windows[0].info.id, "w-2");
+    assert!(windows[0].info.state.is_focused);
 }
 
 #[test]

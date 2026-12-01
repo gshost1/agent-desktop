@@ -48,7 +48,8 @@ pub(super) fn reconcile(
     let mut incomplete = false;
     let previous = state.history.latest();
     for (summary, window_id, snapshot) in &snapshots.captured {
-        let kind = if inventory.accessibility_only {
+        let kind = if inventory.accessibility_only && !inventory.native_kinds.contains(&summary.id)
+        {
             kind_from_role(&snapshot.tree.role)
                 .filter(|kind| *kind != WindowKind::Window)
                 .or_else(|| {

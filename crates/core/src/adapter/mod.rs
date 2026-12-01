@@ -1,3 +1,4 @@
+pub mod accessibility_window;
 pub(crate) mod actions;
 pub(crate) mod adapter_session;
 pub mod hit_test;

@@ -223,6 +223,36 @@ fn ax_snapshot_roles_preserve_dialog_and_sheet_kinds() {
         .unwrap();
 }
 
+#[test]
+fn native_window_kind_is_independent_of_the_snapshot_role() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .get_mut("w-1")
+        .unwrap()
+        .role = "dialog".into();
+    stall_inventory(&engine.adapter);
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .ax
+        .surface_kinds
+        .insert("w-1".into(), "alert".into());
+    let observed = engine.observe(&app, None, None, &deadline).unwrap();
+    assert_eq!(observed.model.windows[0].kind, WindowKind::Alert);
+}
+
 fn assert_invalid_ax_window(change: impl FnOnce(&mut WindowInfo)) {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();

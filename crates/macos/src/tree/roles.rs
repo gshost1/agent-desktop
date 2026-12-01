@@ -64,26 +64,7 @@ pub(crate) fn ax_role_to_str(ax_role: &str) -> &'static str {
     }
 }
 
-pub(crate) fn ax_surface_kind(role: Option<&str>, subrole: Option<&str>) -> Option<&'static str> {
-    match subrole {
-        Some("AXSheet") => Some("sheet"),
-        Some("AXPopover") => Some("popover"),
-        Some("AXDialog" | "AXAlert") => Some("alert"),
-        Some("AXSystemDialog") => Some("dialog"),
-        _ => match role {
-            Some("AXSheet") => Some("sheet"),
-            Some("AXPopover") => Some("popover"),
-            Some("AXDialog") => Some("dialog"),
-            Some("AXAlert") => Some("alert"),
-            _ => None,
-        },
-    }
-}
-
 pub(crate) fn ax_role_and_subrole_to_str(ax_role: &str, ax_subrole: Option<&str>) -> &'static str {
-    if let Some(kind) = ax_surface_kind(Some(ax_role), ax_subrole) {
-        return kind;
-    }
     match ax_subrole {
         Some("AXApplicationAlert") => "alert",
         Some("AXApplicationAlertDialog") => "alertdialog",
@@ -114,6 +95,7 @@ pub(crate) fn ax_role_and_subrole_to_str(ax_role: &str, ax_subrole: Option<&str>
         Some("AXOutlineRow") => "treeitem",
         Some("AXTableRow") => "row",
         Some("AXSecureTextField" | "AXSearchField") => "textfield",
+        Some("AXDialog" | "AXSystemDialog") => "dialog",
         Some(
             "AXCloseButton" | "AXMinimizeButton" | "AXZoomButton" | "AXToolbarButton"
             | "AXFullScreenButton" | "AXSortButton",
@@ -139,9 +121,7 @@ pub(crate) fn accessible_name_from_subrole(subrole: Option<&str>) -> Option<&'st
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        accessible_name_from_subrole, ax_role_and_subrole_to_str, ax_role_to_str, ax_surface_kind,
-    };
+    use super::{accessible_name_from_subrole, ax_role_and_subrole_to_str, ax_role_to_str};
 
     #[test]
     fn interactive_ax_roles_map_to_exact_normalized_roles() {
@@ -289,36 +269,16 @@ mod tests {
             "row"
         );
         assert_eq!(
+            ax_role_and_subrole_to_str("AXWindow", Some("AXDialog")),
+            "dialog"
+        );
+        assert_eq!(
             ax_role_and_subrole_to_str("AXTextField", Some("AXSecureTextField")),
             "textfield"
         );
         assert_eq!(
             ax_role_and_subrole_to_str("AXDockItem", Some("AXSeparatorDockItem")),
             "separator"
-        );
-    }
-
-    #[test]
-    fn native_surface_inventory_and_snapshot_roles_agree() {
-        for (role, subrole, expected) in [
-            ("AXWindow", Some("AXDialog"), "alert"),
-            ("AXWindow", Some("AXAlert"), "alert"),
-            ("AXWindow", Some("AXSystemDialog"), "dialog"),
-            ("AXDialog", None, "dialog"),
-            ("AXWindow", Some("AXSheet"), "sheet"),
-            ("AXSheet", None, "sheet"),
-            ("AXWindow", Some("AXPopover"), "popover"),
-        ] {
-            assert_eq!(ax_surface_kind(Some(role), subrole), Some(expected));
-            assert_eq!(ax_role_and_subrole_to_str(role, subrole), expected);
-        }
-        assert_eq!(
-            ax_surface_kind(Some("AXWindow"), Some("AXStandardWindow")),
-            None
-        );
-        assert_eq!(
-            ax_role_and_subrole_to_str("AXWindow", Some("AXStandardWindow")),
-            "window"
         );
     }
 

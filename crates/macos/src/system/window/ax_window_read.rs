@@ -1,3 +1,4 @@
+use agent_desktop_core::adapter::accessibility_window::AccessibilityWindow;
 use agent_desktop_core::{AdapterError, AppInfo, WindowInfo, WindowState};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -19,6 +20,7 @@ trait AxWindows {
     fn pid(&self, window: &Self::Element, deadline: Instant) -> Option<i32>;
     fn focused_number(&self, pid: i32, deadline: Instant) -> Option<i64>;
     fn is_main(&self, window: &Self::Element, deadline: Instant) -> bool;
+    fn surface_kind(&self, window: &Self::Element, deadline: Instant) -> Option<&'static str>;
     fn title_and_minimized(
         &self,
         window: &Self::Element,
@@ -61,6 +63,12 @@ impl AxWindows for LiveAxWindows {
             == Some(true)
     }
 
+    fn surface_kind(&self, window: &AXElement, deadline: Instant) -> Option<&'static str> {
+        let role = surface_read::string(window, "AXRole", deadline).ok()?;
+        let subrole = surface_read::string(window, "AXSubrole", deadline).ok()?;
+        known_window_kind(role.as_deref(), subrole.as_deref())
+    }
+
     fn title_and_minimized(
         &self,
         window: &AXElement,
@@ -70,7 +78,14 @@ impl AxWindows for LiveAxWindows {
     }
 }
 
-pub(crate) fn list(app: &AppInfo, deadline: Instant) -> Result<Vec<WindowInfo>, AdapterError> {
+fn known_window_kind(role: Option<&str>, subrole: Option<&str>) -> Option<&'static str> {
+    crate::tree::surface_inventory::engine_window_kind(role, subrole).or(role.map(|_| "window"))
+}
+
+pub(crate) fn list(
+    app: &AppInfo,
+    deadline: Instant,
+) -> Result<Vec<AccessibilityWindow>, AdapterError> {
     list_with(&LiveAxWindows, app, deadline)
 }
 
@@ -78,7 +93,7 @@ fn list_with<S: AxWindows>(
     source: &S,
     app: &AppInfo,
     deadline: Instant,
-) -> Result<Vec<WindowInfo>, AdapterError> {
+) -> Result<Vec<AccessibilityWindow>, AdapterError> {
     let pid = to_pid_t(app.pid)?;
     let instance = app
         .process_instance
@@ -100,7 +115,8 @@ fn list_with<S: AxWindows>(
         .map(|(number, window)| {
             let attempt = deadline.min(Instant::now() + Duration::from_millis(50));
             let (title, minimized) = source.title_and_minimized(&window, attempt);
-            WindowInfo {
+            let surface_kind = source.surface_kind(&window, attempt).map(str::to_owned);
+            let info = WindowInfo {
                 id: format!("w-{number}"),
                 title: title.unwrap_or_default(),
                 app: app.name.clone(),
@@ -113,7 +129,8 @@ fn list_with<S: AxWindows>(
                     minimized,
                     visible: None,
                 },
-            }
+            };
+            AccessibilityWindow { info, surface_kind }
         })
         .collect();
     if !source.instance_is_current(pid, instance)? {
