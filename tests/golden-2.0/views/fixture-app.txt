@@ -1,0 +1,138 @@
+app "AgentDeskFixture" window "AgentDesk Fixture"
+fixture-title
+Clicks & Mouse · Text Input · State Controls · [e1 button primary-button] [e2 textbox text-input (focused)]
+[e3 checkbox toggle-box = "0"] · idle · text-echo · off · [e4 button double-target]
+[e5 textbox silent-text-input] [e6 slider value-slider = "0"] · idle · 0 · [e7 textbox secure-input = ""]
+[e8 button triple-target]
+[e9 stepper value-stepper = "0" (readonly)]
+empty
+idle
+0
+[e10 button context-target]
+idle
+[e11 textbox multiline-input = "line one⏎line two"]
+[e12 item = "0" (disabled)]
+[e13 disclosure disclosure-section = "false"]
+[e14 button hover-target] [e15 link example-link]
+idle
+[e16 button twin-control] [e17 button twin-control]
+idle
+Choices
+Collections
+Async & Dynamic
+[e18 select Option Picker = "Alpha" (readonly)]
+Alpha
+Radio Group
+Radio Group:
+  [e19 radio One = "1" (selected) (checked)]
+  [e20 radio Two = "0"] [e21 radio Three = "0"]
+list "item-list" 5 items:
+- [e22 row list-item-1]
+- [e23 row list-item-2]
+- [e24 row list-item-3]
+- [e25 row list-item-4]
+- [e26 row list-item-5]
+[e27 item = "0"] [e28 button] [e29 button] [e30 button enable-later] [e31 button delayed-button (disabled)]
+waiting
+0
+One
+[e32 button reset-delayed-button]
+none
+tabs "tab-view": [e33 radio Tab One = "1" (checked)] [e34 radio Tab Two = "0"] · tab-one-body
+[e35 disclosure outline-parent = "false"]
+[e36 button permanently-disabled (disabled)]
+0
+list "short-item-list" 2 items:
+- [e37 row short-item-1]
+- [e38 row short-item-2]
+[e39 button open-duplicate-windows] [e40 button close-duplicate-windows]
+Drag & Drop
+Surfaces
+Scroll
+Lazy List
+drag-canvas:
+0
+none
+idle
+idle
+image-drag-source
+off
+300
+none
+scroll-area:
+  scroll-row-1
+  scroll-row-2
+  scroll-row-3
+  scroll-row-4
+  scroll-row-5
+  scroll-row-6
+  scroll-row-7
+  scroll-row-8
+  scroll-row-9
+  scroll-row-10
+  scroll-row-11
+  scroll-row-12
+  scroll-row-13
+  scroll-row-14
+  scroll-row-15
+  scroll-row-16
+  scroll-row-17
+  scroll-row-18
+  scroll-row-19
+  scroll-row-20
+  scroll-row-21
+  scroll-row-22
+  scroll-row-23
+  scroll-row-24
+  scroll-row-25
+  scroll-row-26
+  scroll-row-27
+  scroll-row-28
+  scroll-row-29
+  scroll-row-30
+  scroll-row-31
+  scroll-row-32
+  scroll-row-33
+  scroll-row-34
+  scroll-row-35
+  scroll-row-36
+  scroll-row-37
+  scroll-row-38
+  scroll-row-39
+  scroll-row-40
+  scroll-row-41
+  scroll-row-42
+  scroll-row-43
+  scroll-row-44
+  scroll-row-45
+  scroll-row-46
+  scroll-row-47
+  scroll-row-48
+  scroll-row-49
+  scroll-row-50
+  scroll-row-51
+  scroll-row-52
+  scroll-row-53
+  scroll-row-54
+  scroll-row-55
+  scroll-row-56
+  scroll-row-57
+  scroll-row-58
+  scroll-row-59
+  scroll-row-60
+lazy-list:
+first
+drop-zone:
+first text
+empty
+row-drop-zone:
+0
+empty
+0
+0
+plain
+0
+0
+[e41 item = "0"] [e42 button] [e43 button] [e44 button] [e45 button] [e46 item = "0"] [e47 button]
+[e48 button] [e49 button Close] [e50 button Full Screen] [e51 button Minimize]
+-- 136 lines, 2.8k chars, all shown

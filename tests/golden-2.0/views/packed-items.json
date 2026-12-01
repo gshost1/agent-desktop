@@ -1,0 +1,186 @@
+{
+  "command": [
+    "deskref",
+    "snap"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 18,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "Fixture",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "text",
+                      "id": 2,
+                      "text": "Status"
+                    },
+                    {
+                      "type": "control",
+                      "id": 3,
+                      "role": "select",
+                      "name": "Status",
+                      "stable": {
+                        "key": "node 3"
+                      },
+                      "state": {
+                        "visible": true
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": 4,
+                      "text": "Across"
+                    },
+                    {
+                      "type": "block",
+                      "id": 5,
+                      "kind": "group",
+                      "label": "Panel",
+                      "items": [
+                        {
+                          "type": "control",
+                          "id": 6,
+                          "role": "button",
+                          "name": "Across",
+                          "stable": {
+                            "key": "node 6"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "block",
+                      "id": 7,
+                      "kind": "toolbar",
+                      "items": [
+                        {
+                          "type": "text",
+                          "id": 8,
+                          "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                        },
+                        {
+                          "type": "text",
+                          "id": 9,
+                          "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["
+                        },
+                        {
+                          "type": "text",
+                          "id": 10,
+                          "text": "ok"
+                        },
+                        {
+                          "type": "text",
+                          "id": 11,
+                          "text": "wrap"
+                        },
+                        {
+                          "type": "text",
+                          "id": 12,
+                          "text": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "control",
+                      "id": 13,
+                      "role": "disclosure",
+                      "name": "Details",
+                      "stable": {
+                        "key": "node 13"
+                      },
+                      "state": {
+                        "visible": true
+                      }
+                    },
+                    {
+                      "type": "block",
+                      "id": 14,
+                    "kind": {
+                      "held": {
+                        "owner": 13
+                      }
+                    },
+                      "items": [
+                        {
+                          "type": "text",
+                          "id": 15,
+                          "text": "Message"
+                        },
+                        {
+                          "type": "control",
+                          "id": 16,
+                          "role": "button",
+                          "name": "Child",
+                          "stable": {
+                            "key": "node 16"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        },
+                        {
+                          "type": "text",
+                          "id": 17,
+                          "text": "Child"
+                        },
+                        {
+                          "type": "control",
+                          "id": 18,
+                          "role": "button",
+                          "name": "Other",
+                          "stable": {
+                            "key": "node 18"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

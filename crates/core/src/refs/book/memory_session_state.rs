@@ -28,16 +28,20 @@ impl MemorySessionState {
 }
 
 impl SessionState for MemorySessionState {
+    fn next_number(&self) -> RefNumber {
+        RefNumber(self.last_number.checked_add(1).unwrap_or_default())
+    }
+
     fn number(&mut self, owner: &RefOwner) -> RefNumber {
         if let Some(number) = self.existing(owner) {
             return number;
         }
-        let Some(next) = self.last_number.checked_add(1) else {
+        let number = self.next_number();
+        if number.0 == 0 {
             self.exhausted = true;
-            return RefNumber(0);
-        };
-        self.last_number = next;
-        let number = RefNumber(next);
+            return number;
+        }
+        self.last_number = number.0;
         self.numbers.insert((owner.app.pid, owner.id), number);
         self.owners.insert(number, owner.clone());
         number

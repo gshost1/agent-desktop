@@ -1,0 +1,4 @@
+app "Editor" window "Fixture"
+[e1 textbox Filled = "••••••••" (required)]
+[e2 textbox Empty = "" (required)]
+-- 2 lines, 79 chars, all shown

@@ -1,0 +1,18 @@
+app "Editor" window "Fixture"
+list "Files" 15 items:
+- [e1 button Item 1]
+- [e2 button Item 2]
+- [e3 button Item 3]
+- [e4 button Item 4]
+- [e5 button Item 5]
+- [e6 button Item 6]
+- [e7 button Item 7]
+- [e8 button Item 8]
+- [e9 button Item 9]
+- [e10 button Item 10]
+- [e11 button Item 11]
+- [e12 button Item 12]
+- [e13 button Item 13]
+- [e14 button Item 14]
+- [e15 button Item 15]
+-- 16 lines, 350 chars, all shown

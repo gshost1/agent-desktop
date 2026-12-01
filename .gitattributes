@@ -1,3 +1,5 @@
 apps/docs/pnpm-lock.yaml linguist-generated=true
 docs/*.md text eol=lf
 tests/fixtures/*.txt text eol=lf
+tests/golden-2.0/**/*.txt text eol=lf
+src/cli/*.txt text eol=lf

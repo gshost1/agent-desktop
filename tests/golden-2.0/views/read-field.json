@@ -1,0 +1,42 @@
+{
+  "command": [
+    "deskref",
+    "read",
+    "e1"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    },
+    "refs": [
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1
+        },
+        "id": 3
+      }
+    ]
+  },
+  "recording": {
+    "contract_version": 18,
+    "calls": [
+      {
+        "call": {
+          "method": "read",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "scope": 3
+        },
+        "result": "ok",
+        "value": "Name: [mine]"
+      }
+    ]
+  }
+}

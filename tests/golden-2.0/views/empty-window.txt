@@ -1,0 +1,2 @@
+app "Editor" window (untitled)
+-- 0 lines, 0 chars, all shown

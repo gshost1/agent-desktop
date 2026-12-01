@@ -1,0 +1,427 @@
+{
+  "command": [
+    "deskref",
+    "find",
+    "Match",
+    "--role",
+    "button"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 18,
+    "calls": [
+      {
+        "call": {
+          "method": "search",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "text": "Match",
+          "role": "button"
+        },
+        "result": "ok",
+        "value": [
+          {
+            "id": 50,
+            "text": "Match 1",
+            "visible": true
+          },
+          {
+            "id": 51,
+            "text": "Match 2",
+            "visible": true
+          },
+          {
+            "id": 52,
+            "text": "Match 3",
+            "visible": true
+          },
+          {
+            "id": 53,
+            "text": "Match 4",
+            "visible": true
+          },
+          {
+            "id": 54,
+            "text": "Match 5",
+            "visible": true
+          },
+          {
+            "id": 55,
+            "text": "Match 6",
+            "visible": true
+          },
+          {
+            "id": 56,
+            "text": "Match 7",
+            "visible": true
+          },
+          {
+            "id": 57,
+            "text": "Match 8",
+            "visible": true
+          },
+          {
+            "id": 58,
+            "text": "Match 9",
+            "visible": true
+          },
+          {
+            "id": 59,
+            "text": "Match 10",
+            "visible": true
+          },
+          {
+            "id": 60,
+            "text": "Match 11",
+            "visible": true
+          },
+          {
+            "id": 61,
+            "text": "Match 12",
+            "visible": true
+          },
+          {
+            "id": 62,
+            "text": "Match 13",
+            "visible": true
+          },
+          {
+            "id": 63,
+            "text": "Match 14",
+            "visible": true
+          },
+          {
+            "id": 64,
+            "text": "Match 15",
+            "visible": true
+          },
+          {
+            "id": 65,
+            "text": "Match 16",
+            "visible": true
+          },
+          {
+            "id": 66,
+            "text": "Match 17",
+            "visible": true
+          },
+          {
+            "id": 67,
+            "text": "Match 18",
+            "visible": true
+          },
+          {
+            "id": 68,
+            "text": "Match 19",
+            "visible": true
+          },
+          {
+            "id": 69,
+            "text": "Match 20",
+            "visible": true
+          },
+          {
+            "id": 70,
+            "text": "Match 21",
+            "visible": true
+          }
+        ]
+      },
+      {
+        "call": {
+          "method": "model",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null
+        },
+        "result": "ok",
+        "value": {
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "version": 7,
+          "windows": [
+            {
+              "id": 1,
+              "title": "Fixture",
+              "kind": "window",
+              "on_screen": true,
+              "body": {
+                "id": 1,
+                "kind": "group",
+                "items": [
+                  {
+                    "type": "control",
+                    "id": 50,
+                    "role": "button",
+                    "name": "Match 1",
+                    "stable": {
+                      "key": "node 50"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 51,
+                    "role": "button",
+                    "name": "Match 2",
+                    "stable": {
+                      "key": "node 51"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 52,
+                    "role": "button",
+                    "name": "Match 3",
+                    "stable": {
+                      "key": "node 52"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 53,
+                    "role": "button",
+                    "name": "Match 4",
+                    "stable": {
+                      "key": "node 53"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 54,
+                    "role": "button",
+                    "name": "Match 5",
+                    "stable": {
+                      "key": "node 54"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 55,
+                    "role": "button",
+                    "name": "Match 6",
+                    "stable": {
+                      "key": "node 55"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 56,
+                    "role": "button",
+                    "name": "Match 7",
+                    "stable": {
+                      "key": "node 56"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 57,
+                    "role": "button",
+                    "name": "Match 8",
+                    "stable": {
+                      "key": "node 57"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 58,
+                    "role": "button",
+                    "name": "Match 9",
+                    "stable": {
+                      "key": "node 58"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 59,
+                    "role": "button",
+                    "name": "Match 10",
+                    "stable": {
+                      "key": "node 59"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 60,
+                    "role": "button",
+                    "name": "Match 11",
+                    "stable": {
+                      "key": "node 60"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 61,
+                    "role": "button",
+                    "name": "Match 12",
+                    "stable": {
+                      "key": "node 61"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 62,
+                    "role": "button",
+                    "name": "Match 13",
+                    "stable": {
+                      "key": "node 62"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 63,
+                    "role": "button",
+                    "name": "Match 14",
+                    "stable": {
+                      "key": "node 63"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 64,
+                    "role": "button",
+                    "name": "Match 15",
+                    "stable": {
+                      "key": "node 64"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 65,
+                    "role": "button",
+                    "name": "Match 16",
+                    "stable": {
+                      "key": "node 65"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 66,
+                    "role": "button",
+                    "name": "Match 17",
+                    "stable": {
+                      "key": "node 66"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 67,
+                    "role": "button",
+                    "name": "Match 18",
+                    "stable": {
+                      "key": "node 67"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 68,
+                    "role": "button",
+                    "name": "Match 19",
+                    "stable": {
+                      "key": "node 68"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 69,
+                    "role": "button",
+                    "name": "Match 20",
+                    "stable": {
+                      "key": "node 69"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "type": "control",
+                    "id": 70,
+                    "role": "button",
+                    "name": "Match 21",
+                    "stable": {
+                      "key": "node 70"
+                    },
+                    "state": {
+                      "visible": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

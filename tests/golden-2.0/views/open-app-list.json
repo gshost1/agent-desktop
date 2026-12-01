@@ -1,0 +1,120 @@
+{
+  "command": [
+    "deskref",
+    "open"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 18,
+    "calls": [
+      {
+        "call": {
+          "method": "apps"
+        },
+        "result": "ok",
+        "value": [
+          {
+            "pid": 43,
+            "name": "TextEdit",
+            "started_ms": 1
+          },
+          {
+            "pid": 44,
+            "name": "Finder",
+            "started_ms": 1
+          },
+          {
+            "pid": 45,
+            "name": "Safari",
+            "started_ms": 1
+          },
+          {
+            "pid": 46,
+            "name": "Mail",
+            "started_ms": 1
+          }
+        ]
+      },
+      {
+        "call": {
+          "method": "windows",
+          "app": {
+            "pid": 43,
+            "name": "TextEdit",
+            "started_ms": 1
+          }
+        },
+        "result": "ok",
+        "value": [
+          {
+            "id": 1,
+            "kind": "window",
+            "title": "deskref fixture.txt",
+            "focused": true,
+            "on_screen": true
+          },
+          {
+            "id": 2,
+            "kind": "window",
+            "title": "Untitled",
+            "focused": false,
+            "on_screen": true
+          }
+        ]
+      },
+      {
+        "call": {
+          "method": "windows",
+          "app": {
+            "pid": 44,
+            "name": "Finder",
+            "started_ms": 1
+          }
+        },
+        "result": "ok",
+        "value": [
+          {
+            "id": 3,
+            "kind": "window",
+            "title": "Applications",
+            "focused": false,
+            "on_screen": true
+          }
+        ]
+      },
+      {
+        "call": {
+          "method": "windows",
+          "app": {
+            "pid": 45,
+            "name": "Safari",
+            "started_ms": 1
+          }
+        },
+        "result": "ok",
+        "value": []
+      },
+      {
+        "call": {
+          "method": "windows",
+          "app": {
+            "pid": 46,
+            "name": "Mail",
+            "started_ms": 1
+          }
+        },
+        "result": "err",
+        "error": {
+          "code": "app_unresponsive",
+          "message": "window lookup stalled"
+        }
+      }
+    ]
+  }
+}

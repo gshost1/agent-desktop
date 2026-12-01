@@ -1,6 +1,10 @@
-use crate::{RefusalCode, Reply, VerbError};
+use crate::{RefusalCode, Reply, VerbError, view::render::picture};
 
 use super::{context::VerbContext, model_target, snap_options::SnapOptions, target, view, window};
+
+#[cfg(test)]
+#[path = "snap_tests.rs"]
+mod tests;
 
 pub fn execute(ctx: &mut VerbContext<'_>, options: SnapOptions) -> Result<Reply, VerbError> {
     target::validate_ref(ctx, options.root.as_ref())?;
@@ -20,6 +24,8 @@ pub fn execute(ctx: &mut VerbContext<'_>, options: SnapOptions) -> Result<Reply,
     let root = root_target
         .map(|target| model_target::node_in(ctx, &app, target, selected))
         .transpose()?;
+    let render_options = options.render(selected, root);
+    picture::validate_root(&observation.model, render_options)?;
     if let Some(path) = &options.png {
         let result = ctx.engine.screenshot(&app, root.or(selected), ctx.deadline);
         let bytes = ctx.result(result, Some(&app))?;
@@ -30,5 +36,5 @@ pub fn execute(ctx: &mut VerbContext<'_>, options: SnapOptions) -> Result<Reply,
             )
         })?;
     }
-    Ok(view::reply(ctx, &app, observation, options, root))
+    Ok(view::reply(ctx, &app, observation, render_options))
 }

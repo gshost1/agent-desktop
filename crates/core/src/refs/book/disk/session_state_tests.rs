@@ -20,6 +20,8 @@ pub(super) fn owner(pid: i32, id: u64) -> RefOwner {
 }
 
 fn exercise_session(mut state: impl SessionState) {
+    assert_eq!(state.next_number(), RefNumber(1));
+    assert_eq!(state.next_number(), RefNumber(1));
     assert_eq!(state.owner(RefNumber(1)), None);
     assert_eq!(state.existing(&owner(1, 50)), None);
     assert_eq!(state.number(&owner(1, 50)).to_string(), "e1");
@@ -29,6 +31,7 @@ fn exercise_session(mut state: impl SessionState) {
     renamed.app.name = "Renamed".into();
     assert_eq!(state.existing(&renamed), Some(RefNumber(1)));
     assert_eq!(state.number(&renamed), RefNumber(1));
+    assert_eq!(state.next_number(), RefNumber(4));
     assert_eq!(state.owner(RefNumber(1)), Some(owner(1, 50)));
     assert_eq!(state.owner(RefNumber(2)), Some(owner(1, 7)));
     assert_eq!(state.owner(RefNumber(3)), Some(owner(2, 50)));
@@ -79,6 +82,21 @@ fn disk_implements_session_behavior() {
     exercise_session(
         DiskSessionState::open(&root, "shared", Deadline::standard().unwrap()).unwrap(),
     );
+}
+
+#[test]
+fn disk_previews_the_next_persisted_number_without_allocating() {
+    let root = TempDir::new();
+    let deadline = Deadline::standard().unwrap();
+    {
+        let mut state = DiskSessionState::open(&root, "preview", deadline).unwrap();
+        assert_eq!(state.number(&owner(1, 50)), RefNumber(1));
+        state.commit().unwrap();
+    }
+    let mut state = DiskSessionState::open(&root, "preview", deadline).unwrap();
+    assert_eq!(state.next_number(), RefNumber(2));
+    assert_eq!(state.owner(RefNumber(2)), None);
+    assert_eq!(state.number(&owner(2, 30)), RefNumber(2));
 }
 
 fn relaunched(app: AppId) -> AppId {

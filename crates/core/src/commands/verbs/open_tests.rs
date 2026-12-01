@@ -85,5 +85,5 @@ fn a_window_that_is_ready_prints_the_view_with_no_pending_flag() {
     let (data, _) = open(&app, vec![launched(&app), observed(&app, None, vec![])]);
     let data = data.unwrap();
     assert!(data.get("apps").is_none());
-    assert!(data.get("observation").is_some());
+    assert_eq!(data["view"]["app"]["name"], "Editor");
 }
