@@ -2,7 +2,7 @@ use super::{
     app_state::LegacyAppState,
     degraded_inventory,
     inventory_model::{self, empty_window},
-    live_app::LiveApp,
+    live_app::{LiveApp, before_verification},
     locate, locator_description, model_walk, read_menubar, read_retry,
     read_snapshots::{self, WindowSnapshots},
     ref_binding::RefBinding,
@@ -106,15 +106,20 @@ pub(super) fn read(
 ) -> Result<(AppModel, Option<NodeId>), EngineError> {
     let retain_known = matches!(selection, WindowRead::Observation(_));
     let can_degrade = retain_known || matches!(selection, WindowRead::AfterAction { .. });
+    let inventory_deadline = if retain_known {
+        before_verification(deadline)
+    } else {
+        deadline
+    };
     let infos = if can_degrade {
-        window_inventory::list_for_model(adapter, &app.info, deadline)
+        window_inventory::list_for_model(adapter, &app.info, inventory_deadline)
     } else {
         window_inventory::list(adapter, &app.info, deadline)
     };
     let infos = match infos {
         Err(error) if retain_known && read_retry::cg_stalled(&error) => {
             app.verify(adapter, deadline)?;
-            return Ok(degraded_inventory::retain_known(app, state, Vec::new()));
+            return Ok(degraded_inventory::retain_known(adapter, app, state));
         }
         result => result?,
     };
@@ -135,7 +140,7 @@ pub(super) fn read(
     ) {
         Err(error) if retain_known && read_retry::cg_stalled(&error) => {
             app.verify(adapter, deadline)?;
-            return Ok(degraded_inventory::retain_known(app, state, Vec::new()));
+            return Ok(degraded_inventory::retain_known(adapter, app, state));
         }
         result => result?,
     };

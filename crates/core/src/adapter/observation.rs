@@ -36,17 +36,11 @@ pub trait ObservationOps: Send + Sync {
         Err(AdapterError::not_supported("focused_app"))
     }
 
-    /// Starts opening what a window-inventory read needs, such as a
-    /// window-server connection, so its setup overlaps the permission
-    /// preflight. A best-effort hint: callers ignore the result and no
-    /// output depends on it.
     fn prepare_window_inventory(&self) -> Result<(), AdapterError> {
         Ok(())
     }
 
-    /// Starts opening the accessibility connection to one application process
-    /// a command is about to read, so its setup overlaps the permission
-    /// preflight. A best-effort hint like `prepare_window_inventory`.
+    /// Best-effort hint to open the app's accessibility connection before preflight.
     fn prepare_application_connection(&self, _pid: crate::ProcessId) -> Result<(), AdapterError> {
         Ok(())
     }
@@ -91,6 +85,19 @@ pub trait ObservationOps: Send + Sync {
         _deadline: Deadline,
     ) -> Result<Vec<WindowInfo>, AdapterError> {
         Err(AdapterError::not_supported("list_windows"))
+    }
+
+    /// Reads window identities from accessibility as a partial inventory.
+    fn list_accessibility_windows(
+        &self,
+        _app: &AppInfo,
+        _deadline: Deadline,
+    ) -> Result<Vec<WindowInfo>, AdapterError> {
+        Err(AdapterError::not_supported("list_accessibility_windows"))
+    }
+    /// Returns recent cached inventory without a native window read.
+    fn cached_windows(&self, _app: &AppInfo) -> Result<Vec<WindowInfo>, AdapterError> {
+        Err(AdapterError::not_supported("cached_windows"))
     }
 
     /// Whether `window` is auxiliary rather than a document window or a
@@ -381,11 +388,7 @@ pub trait ObservationOps: Send + Sync {
         Err(AdapterError::not_supported("menu_open"))
     }
 
-    /// How long a closed-direction menu wait with no sign of an open menu
-    /// holds before a closed read counts: the longest an opener's menu takes
-    /// to appear after the opener returns on this platform. The default is
-    /// [`crate::MENU_OPENER_GRACE`]; an adapter that measured its menus
-    /// appearing sooner returns its own value.
+    /// Grace period to let an asynchronously opening menu appear before a closed read counts.
     fn menu_opener_grace(&self) -> std::time::Duration {
         crate::MENU_OPENER_GRACE
     }

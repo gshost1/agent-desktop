@@ -151,7 +151,10 @@ impl ModalWatch {
         deadline: Deadline,
     ) -> Result<Option<&'static str>, AdapterError> {
         if let Some(window) = self.window
-            && !window_on_screen(window)?
+            && !window_on_screen(
+                window,
+                crate::tree::locator_deadline::from_operation(deadline)?,
+            )?
         {
             return Ok(Some(SURFACE_WINDOW_CLOSED));
         }

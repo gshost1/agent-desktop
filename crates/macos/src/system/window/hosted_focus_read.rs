@@ -96,7 +96,10 @@ pub(crate) fn resolve(
     if candidates.is_empty() {
         return Ok(None);
     }
-    let windows = super::hosted_focus_process::window_owners(host)?;
+    let windows = super::hosted_focus_process::window_owners(
+        host,
+        crate::tree::locator_deadline::from_operation(deadline)?,
+    )?;
     let host_frame = frame(&host_focus, deadline)?;
     let mut frame_checks = 0;
     for candidate in &mut candidates {

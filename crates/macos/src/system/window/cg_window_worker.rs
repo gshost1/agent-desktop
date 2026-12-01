@@ -1,4 +1,4 @@
-use agent_desktop_core::{AdapterError, EngineTiming, WINDOW_INVENTORY_TIMEOUT_KIND};
+use agent_desktop_core::{AdapterError, EngineTiming, ErrorCode, WINDOW_INVENTORY_TIMEOUT_KIND};
 use std::collections::HashMap;
 use std::sync::{
     Arc, Mutex, OnceLock,
@@ -9,9 +9,12 @@ use std::time::{Duration, Instant};
 
 use super::WindowRecord;
 
-const CG_CALL_CAP: Duration = Duration::from_secs(1);
-#[cfg(test)]
+/// g6 recorded 213 native calls with a 64 ms p99 and cold stalls over 7 s.
+pub(in crate::system::window) const CG_CALL_CAP: Duration = Duration::from_secs(1);
+/// Keep up to two caller caps of inventory history. Older records can span a
+/// window transition and are unsuitable even for retaining known windows.
 const MAX_CACHE_AGE: Duration = Duration::from_secs(2);
+const SOURCE: &str = "core_graphics_worker";
 
 type Job = Box<dyn FnOnce(&WorkerState) + Send>;
 
@@ -25,6 +28,19 @@ struct WorkerState {
 pub(in crate::system::window) struct CgWorker {
     jobs: Sender<Job>,
     state: Arc<WorkerState>,
+}
+
+pub(in crate::system::window) enum CacheScope {
+    All,
+    Onscreen,
+    Window(i64),
+}
+
+pub(in crate::system::window) fn is_stall(error: &AdapterError) -> bool {
+    error.code == ErrorCode::Timeout
+        && error.details.as_ref().is_some_and(|details| {
+            details["kind"] == WINDOW_INVENTORY_TIMEOUT_KIND && details["source"] == SOURCE
+        })
 }
 
 pub(in crate::system::window) fn worker() -> Result<&'static CgWorker, AdapterError> {
@@ -62,19 +78,25 @@ impl CgWorker {
         &self,
         deadline: Instant,
         read: impl FnOnce() -> Result<(T, Option<Vec<WindowRecord>>), AdapterError> + Send + 'static,
-        window: Option<i64>,
+        scope: CacheScope,
     ) -> Result<T, AdapterError> {
         self.run(deadline, CG_CALL_CAP, move |state| {
             let (result, records) = read()?;
             if let Some(records) = records {
                 let captured = Instant::now();
                 if let Ok(mut cache) = state.records.lock() {
-                    match window {
-                        Some(number) => {
+                    match scope {
+                        CacheScope::Window(number) => {
                             cache.remove(&number);
                         }
-                        None => cache.clear(),
+                        CacheScope::Onscreen => {
+                            cache.retain(|_, (_, record)| !record.presence.is_onscreen());
+                        }
+                        CacheScope::All => cache.clear(),
                     }
+                    cache.retain(|_, (at, _)| {
+                        captured.saturating_duration_since(*at) < MAX_CACHE_AGE
+                    });
                     cache.extend(
                         records
                             .into_iter()
@@ -129,20 +151,19 @@ impl CgWorker {
             .map_err(|_| self.timeout())?
     }
 
-    #[cfg(test)]
-    fn cached(&self, pid: i32, instance: &str) -> Vec<WindowRecord> {
+    pub(super) fn cached(&self, pid: i32, instance: &str) -> Vec<WindowRecord> {
         let now = Instant::now();
         let Ok(records) = self.state.records.try_lock() else {
             return Vec::new();
         };
         records
             .values()
-            .filter_map(|(captured, record)| {
-                (now.saturating_duration_since(*captured) < MAX_CACHE_AGE
+            .filter(|(captured, record)| {
+                now.saturating_duration_since(*captured) < MAX_CACHE_AGE
                     && record.pid == pid
-                    && record.process_instance.as_deref() == Some(instance))
-                .then(|| record.clone())
+                    && record.process_instance.as_deref() == Some(instance)
             })
+            .map(|(_, record)| record.clone())
             .collect()
     }
 
@@ -158,7 +179,7 @@ impl CgWorker {
         AdapterError::timeout("CoreGraphics window inventory stalled").with_details(
             serde_json::json!({
                 "kind": WINDOW_INVENTORY_TIMEOUT_KIND,
-                "source": "core_graphics_worker",
+                "source": SOURCE,
                 "retryable": true,
                 "last_good_age_ms": age,
             }),

@@ -12,8 +12,9 @@
 //! screen there, so they are passed over rather than read as occluders.
 
 use agent_desktop_core::{AdapterError, Point, Rect, adapter::hit_test::HitTestResult};
+use std::time::Instant;
 
-use super::cg_window::{WindowDictionary, int_field, int_or_float_field, rect_field};
+use super::cg_window::{WindowDictionary, capture, int_field, int_or_float_field, rect_field};
 
 /// `kCGDockWindowLevel`. Normal, floating, modal-panel and utility windows sit
 /// below it.
@@ -22,8 +23,12 @@ pub(crate) const DOCK_WINDOW_LEVEL: i64 = 20;
 /// The window server's answer for a hit test accessibility could not decide:
 /// the covering window as the interceptor, or `None` when there is no
 /// evidence or the window list cannot be read.
-pub(crate) fn intercepting_window(point: &Point, target_pid: i32) -> Option<HitTestResult> {
-    let bounds = foreign_window_at(point, target_pid).ok()??;
+pub(crate) fn intercepting_window(
+    point: &Point,
+    target_pid: i32,
+    deadline: Instant,
+) -> Option<HitTestResult> {
+    let bounds = foreign_window_at(point, target_pid, deadline).ok()??;
     Some(HitTestResult::InterceptedBy {
         role: Some("window".to_string()),
         name: None,
@@ -34,10 +39,14 @@ pub(crate) fn intercepting_window(point: &Point, target_pid: i32) -> Option<HitT
 /// The bounds of the window that covers `point` in front of every window of
 /// `target_pid`, when another process owns it. `None` means the window server
 /// gives no such evidence.
-fn foreign_window_at(point: &Point, target_pid: i32) -> Result<Option<Rect>, AdapterError> {
-    let dictionaries = super::popup_menu_window::on_screen_dictionaries()?;
+fn foreign_window_at(
+    point: &Point,
+    target_pid: i32,
+    deadline: Instant,
+) -> Result<Option<Rect>, AdapterError> {
+    let stack = capture::onscreen(deadline, |dictionaries| Ok(stack_from(&dictionaries)))?;
     Ok(front_foreign_window(
-        &stack_from(&dictionaries),
+        &stack,
         point,
         target_pid,
         crate::system::process::legacy_host::is_agent_desktop,

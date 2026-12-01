@@ -137,6 +137,21 @@ impl ObservationOps for MacOSAdapter {
         crate::system::window::window_subrole::is_auxiliary_window(window, deadline)
     }
 
+    fn list_accessibility_windows(
+        &self,
+        app: &AppInfo,
+        deadline: Deadline,
+    ) -> Result<Vec<WindowInfo>, AdapterError> {
+        crate::system::window::cg_window::ax::list(
+            app,
+            crate::tree::locator_deadline::from_operation(deadline)?,
+        )
+    }
+
+    fn cached_windows(&self, app: &AppInfo) -> Result<Vec<WindowInfo>, AdapterError> {
+        crate::system::window::cg_window::capture::cached_windows(app)
+    }
+
     fn main_window(&self, windows: &[WindowInfo], deadline: Deadline) -> Option<String> {
         crate::system::window::window_main::main_window(windows, deadline)
     }

@@ -1,5 +1,6 @@
 use super::legacy_engine::refusal;
 use crate::{AdapterError, AppId, AppInfo, Deadline, EngineError, PlatformAdapter, RefusalCode};
+use std::time::Duration;
 
 pub(super) struct LiveApp {
     pub(super) info: AppInfo,
@@ -29,6 +30,11 @@ impl LiveApp {
             Err(not_running(&self.id.name))
         }
     }
+}
+
+pub(super) fn before_verification(deadline: Deadline) -> Deadline {
+    let remaining = deadline.remaining();
+    deadline.capped(remaining - Duration::from_millis(25).min(remaining / 4))
 }
 
 pub(super) fn started_ms(

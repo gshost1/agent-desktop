@@ -112,24 +112,24 @@ fn a_cg_stall_never_reports_a_previously_known_window_closed() {
     let _home = LegacyHome::new();
     let clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
-    let deadline = Deadline::after(5_000).unwrap();
+    let deadline = Deadline::after(400).unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
     let before = engine.model(&app, None, &deadline).unwrap();
     engine.adapter.windows.lock().unwrap().clear();
-    engine
-        .adapter
-        .seams
-        .lock()
-        .unwrap()
-        .effects
-        .reads
-        .inventory_errors
-        .push_back((cg_stall(), true));
+    {
+        let mut seams = engine.adapter.seams.lock().unwrap();
+        let reads = &mut seams.effects.reads;
+        reads.cached_windows = vec![
+            window("w-1", "Main", true),
+            window("w-3", "Unknown to the engine", false),
+        ];
+        reads.inventory_errors.push_back((cg_stall(), true));
+    }
 
     let observation = engine
         .observe(&app, None, Some(before.version), &deadline)
         .unwrap();
-    assert_eq!(clock.elapsed().as_millis(), 1_000);
+    assert_eq!(clock.elapsed().as_millis(), 375);
     assert_eq!(observation.model.windows, before.windows);
     assert_eq!(
         observation.model.truncated.unwrap().reason,
@@ -143,30 +143,28 @@ fn a_cg_stall_never_reports_a_previously_known_window_closed() {
 }
 
 #[test]
-fn a_cg_stall_after_dispatch_keeps_delivery_and_a_truncated_model() {
+fn a_cg_stall_after_menu_dispatch_binds_a_new_ax_window_within_the_deadline() {
     let _home = LegacyHome::new();
     let clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::after(400).unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
+    engine.model(&app, None, &deadline).unwrap();
     engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
-        fake.seams.lock().unwrap().effects.reads.inventory_errors =
-            vec![(cg_stall(), true); 2].into();
+        let mut seams = fake.seams.lock().unwrap();
+        let reads = &mut seams.effects.reads;
+        reads.inventory_errors = vec![(cg_stall(), true); 2].into();
+        reads.accessibility_windows = vec![window("w-3", "New document", false)];
+        reads.accessibility_read_time = std::time::Duration::from_millis(20);
     });
-    let target = Target::Locate {
-        locator: EngineLocator::Match {
-            name: Some("Run".into()),
-            role: None,
-            text: None,
-            within: None,
-            nth: None,
-            after: None,
-        },
-    };
     let outcome = engine
         .act(
             &app,
-            &target,
+            &Target::Locate {
+                locator: EngineLocator::MenuPath {
+                    segments: vec!["File".into(), "New".into()],
+                },
+            },
             &EngineAction::Click {
                 count: 1,
                 button: PointerButton::Left,
@@ -188,7 +186,32 @@ fn a_cg_stall_after_dispatch_keeps_delivery_and_a_truncated_model() {
             .iter()
             .any(|change| matches!(change, crate::Change::Truncated { .. }))
     );
-    assert_eq!(clock.elapsed().as_millis(), 350);
+    let id = outcome
+        .changes
+        .records
+        .iter()
+        .find_map(|change| match change {
+            crate::Change::WindowOpened { window } if window.title == "New document" => {
+                Some(window.id)
+            }
+            _ => None,
+        })
+        .expect("AX discovers the new document window");
+    assert!(
+        !outcome
+            .changes
+            .records
+            .iter()
+            .any(|change| matches!(change, crate::Change::WindowClosed { .. }))
+    );
+    assert_eq!(clock.elapsed().as_millis(), 370);
+    assert_eq!(engine.adapter.seams.lock().unwrap().menus.len(), 1);
+    let binding = engine
+        .with_state(&app, deadline, |_, state, _| {
+            Ok(state.window_id(id).map(str::to_owned))
+        })
+        .unwrap();
+    assert_eq!(binding.as_deref(), Some("w-3"));
 
     sleep(deadline.remaining());
     let changes = engine

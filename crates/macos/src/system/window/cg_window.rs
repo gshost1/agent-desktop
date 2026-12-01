@@ -6,8 +6,10 @@ use std::time::Instant;
 
 use crate::system::window::window_presence::WindowPresence;
 
+#[path = "cg_window_ax.rs"]
+pub(crate) mod ax;
 #[path = "cg_window_capture.rs"]
-pub(super) mod capture;
+pub(crate) mod capture;
 #[path = "cg_window_worker.rs"]
 pub(super) mod worker;
 
@@ -191,19 +193,14 @@ pub(in crate::system) fn records_from_dictionaries(
     Ok(records)
 }
 
-pub(in crate::system) fn window_dictionaries() -> Result<Vec<WindowDictionary>, AdapterError> {
-    window_dictionaries_with_deadline(None)
-}
-
 fn window_dictionaries_with_deadline(
-    deadline: Option<Instant>,
+    options: core_graphics::window::CGWindowListOption,
+    deadline: Instant,
 ) -> Result<Vec<WindowDictionary>, AdapterError> {
     use crate::tree::properties::cf_type::borrowed_cf_dictionary;
     use core_graphics::display::CGDisplay;
-    let options = window_list_options();
     let array = {
-        let _timing =
-            deadline.map(|end| agent_desktop_core::EngineTiming::until("cg_window_list", end));
+        let _timing = agent_desktop_core::EngineTiming::until("cg_window_list", deadline);
         CGDisplay::window_list_info(options, None)
     }
     .ok_or_else(|| {

@@ -8,24 +8,28 @@
 //! are not menus.
 
 use agent_desktop_core::AdapterError;
+use std::time::Instant;
 
-use super::cg_window::{WindowDictionary, int_field};
+use super::cg_window::{WindowDictionary, capture, int_field};
 
 /// `kCGPopUpMenuWindowLevel`, the window level the window server gives a menu.
 pub(crate) const POPUP_MENU_WINDOW_LEVEL: i64 = 101;
 
 /// Window numbers of the on-screen pop-up menu windows that `pid` owns.
-pub(crate) fn menu_window_numbers(pid: i32) -> Result<Vec<i64>, AdapterError> {
-    Ok(menu_numbers_from(&on_screen_dictionaries()?, pid))
+pub(crate) fn menu_window_numbers(pid: i32, deadline: Instant) -> Result<Vec<i64>, AdapterError> {
+    capture::onscreen(deadline, move |dictionaries| {
+        Ok(menu_numbers_from(&dictionaries, pid))
+    })
 }
 
 /// Whether `pid` shows a menu, from the window server and then accessibility.
 /// See [`menu_shown_from`].
 pub(crate) fn menu_shown(
     pid: i32,
+    deadline: Instant,
     accessibility: impl FnOnce() -> Result<bool, AdapterError>,
 ) -> Result<bool, AdapterError> {
-    menu_shown_from(menu_window_numbers(pid), accessibility)
+    menu_shown_from(menu_window_numbers(pid, deadline), accessibility)
 }
 
 /// Answers from two reads. The window server goes first: it never waits on
@@ -73,30 +77,6 @@ pub(in crate::system) fn menu_numbers_from(
             int_field(dictionary, "kCGWindowLayer") == Some(POPUP_MENU_WINDOW_LEVEL)
         })
         .filter_map(|dictionary| int_field(dictionary, "kCGWindowNumber"))
-        .collect()
-}
-
-pub(in crate::system) fn on_screen_dictionaries() -> Result<Vec<WindowDictionary>, AdapterError> {
-    use crate::tree::properties::cf_type::borrowed_cf_dictionary;
-    use core_graphics::display::CGDisplay;
-    use core_graphics::window::{
-        kCGWindowListExcludeDesktopElements, kCGWindowListOptionOnScreenOnly,
-    };
-
-    let options = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements;
-    let array = CGDisplay::window_list_info(options, None).ok_or_else(|| {
-        super::cg_window::inventory_error(
-            "CGWindowListCopyWindowInfo returned null instead of an on-screen window list",
-        )
-    })?;
-    array
-        .get_all_values()
-        .into_iter()
-        .map(|raw| {
-            borrowed_cf_dictionary(raw as core_foundation::base::CFTypeRef).ok_or_else(|| {
-                super::cg_window::inventory_error("CoreGraphics returned a non-dictionary window")
-            })
-        })
         .collect()
 }
 

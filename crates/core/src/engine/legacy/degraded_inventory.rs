@@ -3,7 +3,8 @@ use super::{
     window_binding::WindowBinding, window_inventory,
 };
 use crate::{
-    AdapterError, AppModel, EngineError, NodeId, Truncation, WindowInfo, WindowKind, WindowSummary,
+    AdapterError, AppModel, EngineError, NodeId, PlatformAdapter, Truncation, WindowInfo,
+    WindowKind, WindowSummary,
 };
 
 pub(super) const CG_STALL_REASON: &str = "core_graphics_window_inventory_stalled";
@@ -16,13 +17,14 @@ pub(super) fn cg_truncated(model: &AppModel) -> bool {
 }
 
 pub(super) fn retain_known(
+    adapter: &dyn PlatformAdapter,
     app: &LiveApp,
     state: &mut LegacyAppState,
-    cached: Vec<WindowInfo>,
 ) -> (AppModel, Option<NodeId>) {
     let mut model = partial_model(app, state.history.latest());
-    for info in cached
-        .into_iter()
+    let windows = adapter.cached_windows(&app.info).unwrap_or_default();
+    for info in windows
+        .iter()
         .filter(|info| window_inventory::belongs_to(info, &app.info))
     {
         let Some(binding) = state
@@ -35,7 +37,7 @@ pub(super) fn retain_known(
         if !model.windows.iter().any(|window| window.id == binding.id) {
             model
                 .windows
-                .push(empty_window(&summarize(binding.id, &info)));
+                .push(empty_window(&summarize(binding.id, info)));
         }
     }
     state.observation_busy = true;

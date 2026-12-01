@@ -1,6 +1,10 @@
 use super::{
-    app_state::LegacyAppState, legacy_engine::LegacyEngine, live_app::LiveApp, read_retry,
-    read_window, window_read::WindowRead,
+    app_state::LegacyAppState,
+    degraded_inventory,
+    legacy_engine::LegacyEngine,
+    live_app::{LiveApp, before_verification},
+    read_retry, read_window,
+    window_read::WindowRead,
 };
 use crate::engine::model::{
     diff::diff, item_walk::item_id, model_history::ModelHistory, model_index::ModelIndex,
@@ -84,9 +88,9 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             Err(error) => {
                 failed = true;
                 if cg_stalled || read_retry::cg_stalled(&error) {
-                    if let Ok(model) =
-                        super::degraded_inventory::bind_after_action(live, state, Vec::new())
-                    {
+                    let windows =
+                        final_accessibility_windows(&self.adapter, live, request.deadline);
+                    if let Ok(model) = degraded_inventory::bind_after_action(live, state, windows) {
                         latest = Some(model);
                     }
                 }
@@ -112,6 +116,18 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             None,
         )
     }
+}
+
+fn final_accessibility_windows(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    deadline: Deadline,
+) -> Vec<crate::WindowInfo> {
+    adapter
+        .list_accessibility_windows(&app.info, before_verification(deadline))
+        .ok()
+        .filter(|_| app.verify(adapter, deadline).is_ok())
+        .unwrap_or_default()
 }
 
 fn settle_deadline(deadline: Deadline) -> Deadline {

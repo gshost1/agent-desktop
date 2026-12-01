@@ -80,7 +80,28 @@ fn run_child(steps: &str) -> bool {
     if !keep_inherited_lock() {
         return false;
     }
-    unsafe { agent_desktop_permission_guide_run(steps, host.as_ptr(), granted) == 0 }
+    unsafe { agent_desktop_permission_guide_run(steps, host.as_ptr(), granted, find_window) == 0 }
+}
+
+#[repr(C)]
+struct GuideWindow {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+extern "C" fn find_window(pid: libc::pid_t, window: &mut GuideWindow) -> bool {
+    let Ok(Some(bounds)) = crate::system::window::cg_window::capture::largest_onscreen(pid) else {
+        return false;
+    };
+    *window = GuideWindow {
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+    };
+    true
 }
 
 /// Each poll runs in a fresh process, because a long-lived process keeps the
@@ -224,6 +245,7 @@ unsafe extern "C" {
         steps: u8,
         host_path: *const c_char,
         granted: extern "C" fn(u8) -> bool,
+        find_window: extern "C" fn(libc::pid_t, &mut GuideWindow) -> bool,
     ) -> i32;
 }
 

@@ -21,7 +21,7 @@ pub(crate) fn exact_window_record_until(
                     .then(|| cg_window::capture::cache_records(records.clone()));
                 Ok((records, cached))
             },
-            Some(window_number),
+            cg_window::worker::CacheScope::Window(window_number),
         )?;
         cg_window::capture_process_instances(&mut records, deadline)?;
         Ok(records)
