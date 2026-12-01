@@ -1,6 +1,5 @@
 use crate::{
-    ActionOutcome, ActionReply, AppId, EngineAction, Readback, RefusalCode, Reply, ReplyRefs,
-    ScrollTo, Target, VerbError,
+    ActionOutcome, AppId, EngineAction, Readback, RefusalCode, Reply, ScrollTo, Target, VerbError,
 };
 
 use super::{
@@ -46,10 +45,8 @@ pub fn execute(
     } else {
         1
     };
-    let mut reply = ActionReply {
-        outcomes: Vec::new(),
-        refs: ReplyRefs::default(),
-    };
+    let before = act::before(ctx, &app);
+    let mut outcomes = Vec::new();
     for _ in 0..steps {
         let outcome = perform(ctx, &app, &target, &action)?;
         let end = matches!(
@@ -57,7 +54,7 @@ pub fn execute(
             Some(Readback::Scroll { at_end: true, .. })
         );
         let moved = matches!(outcome.readback, Some(Readback::Scroll { moved: true, .. }));
-        act::record(ctx, &app, &mut reply, outcome);
+        outcomes.push(outcome);
         let stop = if let Some(text) = until {
             let result = ctx.engine.search(&app, text, None, ctx.deadline);
             let hits = ctx.result(result, Some(&app))?;
@@ -69,7 +66,7 @@ pub fn execute(
             break;
         }
     }
-    Ok(Reply::Action(reply))
+    Ok(act::reply(ctx, &app, &action, outcomes, (before, false)))
 }
 
 fn window_target(ctx: &mut VerbContext<'_>, app: &AppId) -> Result<Target, VerbError> {

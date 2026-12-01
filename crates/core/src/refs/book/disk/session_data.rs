@@ -10,7 +10,7 @@ use crate::refs::book::ref_number::RefNumber;
 use crate::refs::book::ref_owner::RefOwner;
 use crate::refs::book::session_error::SessionError;
 
-const FORMAT_VERSION: u64 = 2;
+const FORMAT_VERSION: u64 = 3;
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct SessionData {
@@ -21,6 +21,8 @@ pub(super) struct SessionData {
     pub(super) cursors: VecDeque<(i32, u64, u64)>,
     pub(super) current_app: Option<AppId>,
     pub(super) notes: VecDeque<String>,
+    #[serde(default)]
+    pub(super) identities: BTreeMap<RefNumber, String>,
 }
 
 impl Default for SessionData {
@@ -32,6 +34,7 @@ impl Default for SessionData {
             cursors: VecDeque::new(),
             current_app: None,
             notes: VecDeque::new(),
+            identities: BTreeMap::new(),
         }
     }
 }
@@ -43,7 +46,7 @@ impl SessionData {
         let version = value
             .get("format_version")
             .and_then(serde_json::Value::as_u64);
-        if version != Some(FORMAT_VERSION) {
+        if !matches!(version, Some(2 | FORMAT_VERSION)) {
             let found = version.map_or_else(|| "none".to_string(), |v| v.to_string());
             return Err(storage_error(
                 "read",
@@ -51,8 +54,9 @@ impl SessionData {
                 format!("unsupported format version {found}"),
             ));
         }
-        let data: Self =
+        let mut data: Self =
             serde_json::from_value(value).map_err(|error| storage_error("decode", path, error))?;
+        data.format_version = FORMAT_VERSION;
         if data.notes.len() > MAX_NOTES
             || data
                 .notes

@@ -178,13 +178,13 @@ fn corrupt_and_unsupported_state_is_refused_without_overwriting() {
     state.commit().unwrap();
     drop(state);
     let original: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    assert_eq!(original["format_version"], 2);
+    assert_eq!(original["format_version"], 3);
     let mut future = original.clone();
     future["format_version"] = 99.into();
     let mut older = original.clone();
     older["format_version"] = 1.into();
     let mut future_shape = original.clone();
-    future_shape["format_version"] = 3.into();
+    future_shape["format_version"] = 4.into();
     future_shape["owners"] = "a new shape".into();
     let mut invalid_owners = original.clone();
     invalid_owners["last_number"] = 0.into();
@@ -216,7 +216,7 @@ fn corrupt_and_unsupported_state_is_refused_without_overwriting() {
         ),
         (
             serde_json::to_vec(&future_shape).unwrap(),
-            "unsupported format version 3",
+            "unsupported format version 4",
         ),
         (
             serde_json::to_vec(&invalid_owners).unwrap(),
@@ -249,6 +249,40 @@ fn corrupt_and_unsupported_state_is_refused_without_overwriting() {
         assert!(message.contains(reason), "{message}");
         assert_eq!(fs::read(&path).unwrap(), bytes);
     }
+}
+
+#[test]
+fn reads_previous_state_without_identity_and_persists_new_identity_and_app_clear() {
+    let root = TempDir::new();
+    let path = state_path(&root, "caller");
+    let mut state = open(&root, "caller");
+    let owner = owner(1, 50);
+    let number = state.number(&owner);
+    state.set_current_app(&owner.app);
+    state.commit().unwrap();
+    drop(state);
+    let mut previous: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    previous["format_version"] = 2.into();
+    previous.as_object_mut().unwrap().remove("identities");
+    fs::write(&path, serde_json::to_vec(&previous).unwrap()).unwrap();
+
+    let mut state = open(&root, "caller");
+    assert_eq!(state.owner(number), Some(owner));
+    assert_eq!(state.ref_identity(number), None);
+    state.remember_ref_identity(number, "[e1 button Save]".into());
+    state.clear_current_app();
+    state.commit().unwrap();
+    drop(state);
+
+    let state = open(&root, "caller");
+    assert_eq!(
+        state.ref_identity(number).as_deref(),
+        Some("[e1 button Save]")
+    );
+    assert_eq!(state.current_app(), None);
+    let current: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(current["format_version"], 3);
 }
 
 #[test]

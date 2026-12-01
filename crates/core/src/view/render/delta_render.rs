@@ -1,0 +1,142 @@
+use std::{collections::HashSet, fmt::Write};
+
+use crate::{Change, ChangeSet};
+
+use super::{delta::Delta, delta_cap::DeltaCap, literal};
+
+impl<'a> Delta<'a, '_> {
+    pub(super) fn render(&mut self, changes: &'a ChangeSet) -> String {
+        let mut out = String::new();
+        let mut cap = DeltaCap::default();
+        for change in &changes.records {
+            if let Some(line) = self.opened(change) {
+                let _ = writeln!(out, "{line}");
+            }
+        }
+        let ordered: Vec<_> = changes
+            .records
+            .iter()
+            .filter(|change| !opened(change))
+            .collect();
+        let ordered: Vec<_> = ordered
+            .iter()
+            .copied()
+            .filter(|change| self.own(change))
+            .chain(ordered.iter().copied().filter(|change| !self.own(change)))
+            .collect();
+        let mut index = 0;
+        let mut reordered = HashSet::new();
+        let mut consumed = HashSet::new();
+        let mut hidden = Vec::new();
+        while let Some(&record) = ordered.get(index) {
+            let current = index;
+            index += 1;
+            if consumed.contains(&current) {
+                continue;
+            }
+            if let Some(command) = self.hidden(record) {
+                hidden.push((command, categories(record)));
+                continue;
+            }
+            if let Change::Moved { parent, .. } = record {
+                if reordered.contains(parent) {
+                    continue;
+                }
+                if let Some(line) = self.reorder(&ordered, *parent) {
+                    reordered.insert(*parent);
+                    let _ = writeln!(out, "{line}");
+                    continue;
+                }
+            }
+            let mut staged = self.clone_for_line();
+            let (line, mut counts) =
+                if let Some((other, line)) = staged.fold_move(&ordered, current, &consumed) {
+                    consumed.insert(other);
+                    (Some(line), [0, 0, 0, 0, 1])
+                } else {
+                    (staged.record(record), categories(record))
+                };
+            let Some(line) = line else {
+                continue;
+            };
+            let mut repeats = 1;
+            while let Some(&next) = ordered.get(index) {
+                let mut following = staged.clone_for_line();
+                if !consumed.contains(&index)
+                    && categories(next) == counts
+                    && following.record(next).as_ref() == Some(&line)
+                {
+                    index += 1;
+                    repeats += 1;
+                } else {
+                    break;
+                }
+            }
+            for count in &mut counts {
+                *count *= repeats;
+            }
+            let line = if repeats == 1 {
+                line
+            } else {
+                format!("{line} ×{repeats}")
+            };
+            if !line.starts_with(['+', '-', '~']) || cap.accept(&line, counts) {
+                self.merge(staged);
+                let _ = writeln!(out, "{line}");
+            }
+        }
+        if let Some((command, _)) = hidden.first() {
+            let command = if hidden.iter().all(|(other, _)| command == other) {
+                command.as_str()
+            } else {
+                "deskref snap"
+            };
+            let line = format!(
+                "… {} in parts not shown: {command}",
+                literal::count(hidden.len(), "change")
+            );
+            let mut counts = [0; 5];
+            for (_, categories) in &hidden {
+                for (total, count) in counts.iter_mut().zip(categories) {
+                    *total += count;
+                }
+            }
+            if cap.accept(&line, counts) {
+                let _ = writeln!(out, "{line}");
+            }
+        }
+        if !changes.churn.is_empty() {
+            let line = format!(
+                "~ also changing on its own: {} (not listed)",
+                literal::count(changes.churn.len(), "place")
+            );
+            if cap.accept(&line, [0; 5]) {
+                let _ = writeln!(out, "{line}");
+            }
+        }
+        if let Some(summary) = cap.summary() {
+            let _ = writeln!(out, "{summary}");
+        }
+        if out.is_empty() {
+            out.push_str("no visible page change\n");
+        }
+        out
+    }
+}
+
+fn opened(change: &Change) -> bool {
+    matches!(
+        change,
+        Change::WindowOpened { .. } | Change::MenuOpened { .. }
+    )
+}
+
+fn categories(change: &Change) -> [usize; 5] {
+    match change {
+        Change::Text { .. } => [1, 0, 0, 0, 0],
+        Change::Added { .. } => [0, 1, 0, 0, 0],
+        Change::Removed { .. } => [0, 0, 1, 0, 0],
+        Change::Moved { .. } => [0, 0, 0, 0, 1],
+        _ => [0, 0, 0, 1, 0],
+    }
+}

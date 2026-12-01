@@ -47,12 +47,13 @@ fn main() -> ExitCode {
         args.timeout,
         args.pointer,
     ) {
-        Ok(reply) => emit_reply(name, args.json, &reply),
+        Ok(mut reply) => emit_reply(name, args.json, &mut reply, args.timeout.is_some()),
         Err(error) => emit_error(name, args.json, &error),
     }
 }
 
-fn emit_reply(command: &str, json: bool, reply: &Reply) -> ExitCode {
+fn emit_reply(command: &str, json: bool, reply: &mut Reply, caller_deadline: bool) -> ExitCode {
+    reply.set_caller_deadline(caller_deadline);
     if json {
         println!("{}", reply.json_line(command));
     } else if let Some(text) = reply.text() {

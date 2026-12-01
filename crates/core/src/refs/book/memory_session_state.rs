@@ -14,7 +14,7 @@ use crate::contract::node_id::NodeId;
 pub struct MemorySessionState {
     last_number: u64,
     numbers: BTreeMap<(i32, NodeId), RefNumber>,
-    owners: BTreeMap<RefNumber, RefOwner>,
+    owners: BTreeMap<RefNumber, (RefOwner, Option<String>)>,
     cursors: BTreeMap<(i32, u64), u64>,
     current_app: Option<AppId>,
     notes: VecDeque<String>,
@@ -43,7 +43,7 @@ impl SessionState for MemorySessionState {
         }
         self.last_number = number.0;
         self.numbers.insert((owner.app.pid, owner.id), number);
-        self.owners.insert(number, owner.clone());
+        self.owners.insert(number, (owner.clone(), None));
         number
     }
 
@@ -52,7 +52,17 @@ impl SessionState for MemorySessionState {
     }
 
     fn owner(&self, number: RefNumber) -> Option<RefOwner> {
-        self.owners.get(&number).cloned()
+        self.owners.get(&number).map(|(owner, _)| owner.clone())
+    }
+
+    fn ref_identity(&self, number: RefNumber) -> Option<String> {
+        self.owners.get(&number)?.1.clone()
+    }
+
+    fn remember_ref_identity(&mut self, number: RefNumber, identity: String) {
+        if let Some((_, entry)) = self.owners.get_mut(&number) {
+            *entry = Some(identity);
+        }
     }
 
     fn cursor(&self, app: &AppId) -> Option<u64> {
@@ -69,6 +79,10 @@ impl SessionState for MemorySessionState {
 
     fn set_current_app(&mut self, app: &AppId) {
         self.current_app = Some(app.clone());
+    }
+
+    fn clear_current_app(&mut self) {
+        self.current_app = None;
     }
 
     fn notes(&self) -> Vec<String> {

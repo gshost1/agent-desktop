@@ -15,7 +15,7 @@ use super::{
 #[derive(Debug)]
 pub enum Reply {
     View(Box<ViewReply>),
-    Action(ActionReply),
+    Action(Box<ActionReply>),
     Find(Vec<SearchHit>, String, Vec<Option<RefNumber>>),
     Read(String),
     Apps(Vec<AppWindows>),
@@ -25,6 +25,20 @@ pub enum Reply {
 }
 
 impl Reply {
+    pub fn set_caller_deadline(&mut self, caller_deadline: bool) {
+        match self {
+            Self::Action(action) => action.caller_deadline = caller_deadline,
+            Self::Steps(steps) => {
+                for step in steps {
+                    if let Ok(reply) = &mut step.result {
+                        reply.set_caller_deadline(caller_deadline);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub fn envelope(&self, command: &str) -> Value {
         if let Some(error) = self.error() {
             let mut envelope = Self::error_envelope(command, error);
@@ -39,6 +53,9 @@ impl Reply {
         if let Some(text) = self.text() {
             envelope["text"] = json!(text);
         }
+        if let Self::Action(action) = self {
+            envelope["digest"] = json!(action.digest());
+        }
         envelope
     }
 
@@ -47,8 +64,11 @@ impl Reply {
         if envelope.get("text").is_none() {
             return envelope.to_string();
         }
+        let digest = envelope
+            .get("digest")
+            .map_or_else(String::new, |digest| format!(r#","digest":{digest}"#));
         format!(
-            r#"{{"version":{},"ok":{},"command":{},"text":{},"data":{}}}"#,
+            r#"{{"version":{},"ok":{},"command":{},"text":{}{digest},"data":{}}}"#,
             envelope["version"],
             envelope["ok"],
             envelope["command"],
@@ -63,6 +83,7 @@ impl Reply {
             Self::Find(_, text, _) => Some(Cow::Borrowed(text)),
             Self::Read(text) => Some(Cow::Owned(read::render(text))),
             Self::Apps(entries) => Some(Cow::Owned(apps::render(entries))),
+            Self::Action(action) => Some(Cow::Owned(action.text())),
             _ => None,
         }
     }
@@ -95,6 +116,20 @@ impl Reply {
                 let mut data = json!({"outcome": action.outcomes.last()});
                 if action.outcomes.len() > 1 {
                     data["outcomes"] = json!(action.outcomes);
+                }
+                if let Some(view) = &action.view {
+                    data["view"] = json!(view);
+                    action.refs.annotate_view(&mut data["view"]);
+                }
+                for (index, outcome) in action.outcomes.iter().enumerate() {
+                    if let Some(number) = action.refs.0.get(&outcome.target) {
+                        if index + 1 == action.outcomes.len() {
+                            data["outcome"]["target_ref"] = json!(number.to_string());
+                        }
+                        if action.outcomes.len() > 1 {
+                            data["outcomes"][index]["target_ref"] = json!(number.to_string());
+                        }
+                    }
                 }
                 action.refs.annotate(&mut data);
                 data

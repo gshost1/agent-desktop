@@ -1,4 +1,8 @@
-use crate::{ActionOutcome, ActionReply, AppId, EngineAction, Reply, ReplyRefs, Target, VerbError};
+use crate::{
+    ActionOutcome, AppId, AppModel, Change, ChangeSet, ChangesSince, EngineAction, RefusalCode,
+    Reply, Target, VerbError,
+    view::render::action::{self, Picture},
+};
 
 use super::{
     context::VerbContext,
@@ -23,13 +27,9 @@ pub(crate) fn single(
     target: &Target,
     action: &EngineAction,
 ) -> Result<Reply, VerbError> {
+    let before = before(ctx, app);
     let outcome = perform(ctx, app, target, action)?;
-    let mut reply = ActionReply {
-        outcomes: Vec::new(),
-        refs: ReplyRefs::default(),
-    };
-    record(ctx, app, &mut reply, outcome);
-    Ok(Reply::Action(reply))
+    Ok(reply(ctx, app, action, vec![outcome], (before, false)))
 }
 
 pub(crate) fn perform(
@@ -42,20 +42,114 @@ pub(crate) fn perform(
     ctx.result(result, Some(app))
 }
 
-pub(crate) fn record(
+pub(crate) fn before(ctx: &VerbContext<'_>, app: &AppId) -> Option<AppModel> {
+    ctx.engine.model(app, None, ctx.deadline).ok()
+}
+
+pub(crate) fn reply(
     ctx: &mut VerbContext<'_>,
     app: &AppId,
-    reply: &mut ActionReply,
-    outcome: ActionOutcome,
-) {
-    ctx.session.set_current_app(app);
-    ctx.session.set_cursor(app, outcome.changes.to);
-    if let Some(number) = ctx.session.existing(&crate::RefOwner {
-        app: app.clone(),
-        id: outcome.target,
-    }) {
-        reply.refs.0.insert(outcome.target, number);
+    action: &EngineAction,
+    outcomes: Vec<ActionOutcome>,
+    (before, implicit_type): (Option<AppModel>, bool),
+) -> Reply {
+    let cursor = ctx.session.cursor(app);
+    let mut changes = combine(&outcomes);
+    let observation = ctx.engine.observe(app, None, cursor, ctx.deadline);
+    let quit = observation
+        .as_ref()
+        .err()
+        .is_some_and(|error| error.code == RefusalCode::AppNotFound)
+        && outcomes.last().is_some_and(|outcome| {
+            !matches!(outcome.delivery, crate::Delivery::NotDelivered { .. })
+        });
+    let after = observation.ok();
+    let mut full = None;
+    if let Some(observation) = &after {
+        if cursor.is_none() {
+            full = Some("first look: full view");
+        } else if matches!(observation.changes, Some(ChangesSince::Gone)) {
+            full = Some("page changed: full view");
+        } else {
+            if let Some(ChangesSince::Changes(since)) = &observation.changes
+                && (cursor != Some(changes.from) || since.to != changes.to)
+            {
+                changes = since.clone();
+            }
+            if closed_current(before.as_ref(), &observation.model, &changes) {
+                full = Some("page changed: full view");
+            } else if changes.overflow {
+                full = Some("too many changes: full view");
+            }
+        }
+    } else if !quit && changes.overflow {
+        full = Some("page changed: view unavailable");
     }
-    reply.refs.changes(ctx.session, app, &outcome.changes);
-    reply.outcomes.push(outcome);
+    if quit {
+        if ctx.session.current_app().as_ref() == Some(app) {
+            ctx.session.clear_current_app();
+        }
+    } else if full != Some("page changed: view unavailable") {
+        ctx.session.set_current_app(app);
+        ctx.session.set_cursor(
+            app,
+            after
+                .as_ref()
+                .map_or(changes.to, |after| after.model.version),
+        );
+    }
+    let before = before
+        .as_ref()
+        .filter(|model| model.version == changes.from);
+    Reply::Action(Box::new(action::render(
+        ctx.session,
+        app,
+        outcomes,
+        action,
+        Picture {
+            before,
+            after: after.as_ref().map(|after| &after.model),
+            changes: &changes,
+            full,
+            quit,
+            implicit_type,
+        },
+    )))
+}
+
+fn combine(outcomes: &[ActionOutcome]) -> ChangeSet {
+    let mut changes = outcomes
+        .first()
+        .map(|outcome| outcome.changes.clone())
+        .unwrap_or(ChangeSet {
+            from: 0,
+            to: 0,
+            records: Vec::new(),
+            churn: Vec::new(),
+            overflow: false,
+        });
+    for outcome in outcomes.iter().skip(1) {
+        changes.to = outcome.changes.to;
+        changes.overflow |= outcome.changes.overflow;
+        changes
+            .records
+            .extend(outcome.changes.records.iter().cloned());
+        for &id in &outcome.changes.churn {
+            if !changes.churn.contains(&id) {
+                changes.churn.push(id);
+            }
+        }
+    }
+    changes
+}
+
+fn closed_current(before: Option<&AppModel>, after: &AppModel, changes: &ChangeSet) -> bool {
+    let Some((_, window)) = before.and_then(action::current_window) else {
+        return false;
+    };
+    action::current_window(after).is_some()
+        && changes
+            .records
+            .iter()
+            .any(|record| matches!(record, Change::WindowClosed { id } if *id == window.id))
 }

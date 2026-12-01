@@ -17,5 +17,12 @@ pub fn execute(
     let id = model
         .focused
         .ok_or_else(|| VerbError::new("locate_not_found", "no focused control"))?;
-    act::single(ctx, &app, &Target::Id { id }, &action)
+    let outcome = act::perform(ctx, &app, &Target::Id { id }, &action)?;
+    Ok(act::reply(
+        ctx,
+        &app,
+        &action,
+        vec![outcome],
+        (Some(model), true),
+    ))
 }

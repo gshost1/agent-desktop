@@ -1,6 +1,8 @@
 use std::fmt::Write;
 
-use crate::{AppModel, NodeId, RefusalCode, ReplyRefs, SessionState, VerbError, WindowKind};
+use crate::{
+    AppModel, NodeId, RefusalCode, ReplyRefs, SessionState, Truncation, VerbError, WindowKind,
+};
 
 use super::{
     body::Body,
@@ -9,7 +11,7 @@ use super::{
     index::Index,
     line::Line,
     literal,
-    numbers::{Numbers, assign},
+    numbers::{Numbers, assign, remember},
     options::Options,
 };
 
@@ -112,16 +114,25 @@ pub(crate) fn render(
         ));
     }
     if let Some(truncated) = &model.truncated {
-        let _ = writeln!(
-            out,
-            "not read: part of the app past the engine budget ({} nodes read); deskref find <text> searches all of it",
-            grouped(truncated.nodes_read)
-        );
+        out.push_str(&truncation(truncated));
     }
     out.push_str(&footer(printed.lines, printed.chars, &printed.cuts));
     let ordered = printed.ordered;
     let refs = assign(session, &model.app, &ordered);
+    let index = Index::view(model, window.map(|(_, window)| window));
+    for (id, number) in &refs.0 {
+        if let Some(control) = index.controls.get(id) {
+            remember(session, *number, control);
+        }
+    }
     (out, refs)
+}
+
+pub(super) fn truncation(truncated: &Truncation) -> String {
+    format!(
+        "not read: part of the app past the engine budget ({} nodes read); deskref find <text> searches all of it\n",
+        grouped(truncated.nodes_read)
+    )
 }
 
 struct Printed<'a> {

@@ -73,14 +73,20 @@ pub(super) fn print(
             let _ = writeln!(out, "menubar: {}", titles.join(" · "));
         }
     }
-    if !notes.is_empty() {
+    out.push_str(&render_notes(notes));
+    out
+}
+
+pub(crate) fn render_notes(notes: &[String]) -> String {
+    if notes.is_empty() {
+        String::new()
+    } else {
         let notes: Vec<_> = notes
             .iter()
             .map(|note| literal::brackets(&literal::one_line(note)))
             .collect();
-        let _ = writeln!(out, "notes: {}", notes.join(" · "));
+        format!("notes: {}\n", notes.join(" · "))
     }
-    out
 }
 
 fn contains(block: &Block, id: NodeId) -> bool {

@@ -111,9 +111,10 @@ impl SessionState for DiskSessionState {
         self.data.owners.push_back((number, owner.clone()));
         self.numbers.insert((owner.app.pid, owner.id), number);
         if self.data.owners.len() > MAX_OWNERS
-            && let Some((_, evicted)) = self.data.owners.pop_front()
+            && let Some((previous, evicted)) = self.data.owners.pop_front()
         {
             self.numbers.remove(&(evicted.app.pid, evicted.id));
+            self.data.identities.remove(&previous);
         }
         number
     }
@@ -126,6 +127,21 @@ impl SessionState for DiskSessionState {
         let owners = &self.data.owners;
         let index = owners.binary_search_by_key(&number, |entry| entry.0).ok()?;
         owners.get(index).map(|entry| entry.1.clone())
+    }
+
+    fn ref_identity(&self, number: RefNumber) -> Option<String> {
+        self.data.identities.get(&number).cloned()
+    }
+
+    fn remember_ref_identity(&mut self, number: RefNumber, identity: String) {
+        if self
+            .data
+            .owners
+            .binary_search_by_key(&number, |entry| entry.0)
+            .is_ok()
+        {
+            self.data.identities.insert(number, identity);
+        }
     }
 
     fn cursor(&self, app: &AppId) -> Option<u64> {
@@ -154,6 +170,10 @@ impl SessionState for DiskSessionState {
 
     fn set_current_app(&mut self, app: &AppId) {
         self.data.current_app = Some(app.clone());
+    }
+
+    fn clear_current_app(&mut self) {
+        self.data.current_app = None;
     }
 
     fn notes(&self) -> Vec<String> {

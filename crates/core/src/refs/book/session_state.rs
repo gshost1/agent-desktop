@@ -24,12 +24,18 @@ pub trait SessionState {
     fn existing(&self, owner: &RefOwner) -> Option<RefNumber>;
     /// The node a ref names, or `None` for a number this session never gave.
     fn owner(&self, number: RefNumber) -> Option<RefOwner>;
+    /// The most recent role and name printed for a ref, without mutable control state.
+    fn ref_identity(&self, _number: RefNumber) -> Option<String> {
+        None
+    }
+    fn remember_ref_identity(&mut self, _number: RefNumber, _identity: String) {}
     /// The model version this caller last saw of this app.
     fn cursor(&self, app: &AppId) -> Option<u64>;
     fn set_cursor(&mut self, app: &AppId, version: u64);
     /// The app of the last view printed to this caller.
     fn current_app(&self) -> Option<AppId>;
     fn set_current_app(&mut self, app: &AppId);
+    fn clear_current_app(&mut self) {}
     /// Pinned notes, oldest first.
     fn notes(&self) -> Vec<String>;
     /// Pins a note and returns how many are now kept; the oldest go while there are already `MAX_NOTES`.
