@@ -3,165 +3,160 @@ set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
+[ "$(uname -s)" = Darwin ] || { echo "macOS is required for deskref E2E" >&2; exit 2; }
+
 # shellcheck source=tests/e2e/python.sh
 source "$here/python.sh"
-if [ "${1:-}" = "--list-skipped" ]; then
+require_e2e_python || exit 2
+if [ "${DESKREF_E2E_EXCLUSIVE:-0}" = 1 ]; then
+    if [ -z "${AGENT_DESKTOP_INTERACTION_LEASE_FD:-}" ]; then
+        exec "$e2e_python" "$here/interaction_lock.py" run /bin/bash "$here/run.sh" "$@"
+    fi
+    "$e2e_python" "$here/interaction_lock.py" verify "$AGENT_DESKTOP_INTERACTION_LEASE_FD" || exit 2
+fi
+
+umask 077
+DESKREF_E2E_OUT="${DESKREF_E2E_OUT:-${TMPDIR:-/tmp}/deskref-e2e-$(date +%Y%m%d-%H%M%S)-$$}"
+if [ -L "$DESKREF_E2E_OUT" ] || { [ -d "$DESKREF_E2E_OUT" ] && [ -n "$(ls -A "$DESKREF_E2E_OUT")" ]; }; then
+    echo "refusing to use a symlink or nonempty output directory: $DESKREF_E2E_OUT" >&2
+    exit 2
+fi
+mkdir -p "$DESKREF_E2E_OUT" || exit 2
+DESKREF_E2E_OUT="$(cd "$DESKREF_E2E_OUT" && pwd -P)"
+export DESKREF_E2E_OUT
+export PYTHONDONTWRITEBYTECODE=1
+unset DESKREF_POINTER DESKREF_RESIDENT
+out="$DESKREF_E2E_OUT"
+log="$out/run.log"
+results="$out/results.tsv"
+printf 'engine\tscenario\tstep\tcommand\texpected\tactual\texit\tresult\tdiagnostic\n' > "$results"
+
+archive() {
+    tar -czf "$out.tar.gz" -C "$(dirname "$out")" "$(basename "$out")" &&
+        printf 'Archived: %s.tar.gz\n' "$out" >&2
+}
+
+summary() {
+    awk -F '\t' -v engine="${1:-}" '
+        NR > 1 && (engine == "" || $1 == engine) {
+            if ($8 == "PASS") passed++
+            if ($8 == "FAIL") failed++
+            if ($8 == "PENDING text_view") { pending++; view = 1 }
+            if ($8 == "PENDING text_replies") { pending++; replies = 1 }
+            if ($8 == "PENDING scroll_in") { pending++; scroll = 1 }
+        }
+        END {
+            if (view) features = "text_view"
+            if (replies) features = features (features ? ", " : "") "text_replies"
+            if (scroll) features = features (features ? ", " : "") "scroll_in"
+            printf "%d passed, %d failed, %d pending (%s)\n", passed, failed, pending, features
+        }' "$results"
+}
+
+set_scope() {
+    export DESKREF_HOME="$work/home" DESKREF_SESSION="$1" DESKREF_E2E_STATE="$work/fixture.json"
+}
+
+probe_engine() (
+    local scenario=probes step_number=0 work="$base/probes" step_dir="$out/steps/$engine/probes"
+    mkdir -p "$work" "$step_dir" || exit 2
+    set_scope probe
     # shellcheck source=tests/e2e/lib.sh
     source "$here/lib.sh"
-    print_private_skip_plan
-    exit 0
-fi
-if [ -z "${AGENT_DESKTOP_INTERACTION_LEASE_FD:-}" ]; then
-    if [ "$(uname -s)" != "Darwin" ]; then
-        echo "macOS is required for the native accessibility E2E suite" >&2
-        exit 2
+    launch_fixture_window || exit 2
+    probe text_view snap --app "$fixture"
+    probe text_replies check toggle-box --app "$fixture"
+    probe scroll_in scroll down in X --app "$fixture"
+)
+
+run_suite() {
+    cd "$repo" || return 2
+    export DESKREF_E2E_BIN="${DESKREF_E2E_BIN:-$repo/target/release/agent-desktop}"
+    export AGENT_DESKTOP_E2E_PYTHON="$e2e_python"
+    local helper=agent-desktop-macos-helper
+    local fixture_dir="$out/build"
+    if [ "${DESKREF_E2E_SKIP_BUILD:-0}" = 1 ]; then
+        fixture_dir="${DESKREF_E2E_FIXTURE_DIR:-$repo/tests/fixture-app/build}"
+    else
+        cargo build --locked --release -p agent-desktop &&
+            cargo build --locked --release -p agent-desktop-macos --bin "$helper" &&
+            bash "$repo/tests/fixture-app/build.sh" "$fixture_dir" || return 2
     fi
-    require_e2e_python || exit 2
-    if [ "${AGENT_DESKTOP_E2E_EXCLUSIVE:-}" != "1" ]; then
-        echo "SKIP (blocked): native E2E requires an exclusive desktop" >&2
-        exit 2
+    fixture_bundle="$fixture_dir/AgentDeskFixture.app"
+    fixture_bin="$fixture_bundle/Contents/MacOS/AgentDeskFixture"
+    ax_bin="$out/ax-oracle"
+    [ -x "$DESKREF_E2E_BIN" ] || { echo "not executable: $DESKREF_E2E_BIN"; return 2; }
+    [ -x "$fixture_bin" ] || { echo "not executable: $fixture_bin"; return 2; }
+    swiftc -O -framework AppKit -framework ApplicationServices "$here/oracle/ax_oracle.swift" -o "$ax_bin" || return 2
+    "$ax_bin" trusted || return 2
+
+    local all="usage open snap act keys scroll_find_read menus_sheets wait do errors refs secure background textedit_calc_finder resident"
+    local -a selected engines
+    read -r -a selected <<< "${SCENARIOS:-$all}"
+    read -r -a engines <<< "${ENGINES:-legacy}"
+    if [ "${#selected[@]}" -eq 0 ] || [ "${#engines[@]}" -eq 0 ]; then
+        echo 'empty ENGINES or SCENARIOS selection'
+        return 2
     fi
-    CARGO_TARGET_DIR="$repo/target" cargo build --locked --release -p agent-desktop || exit 2
-    CARGO_TARGET_DIR="$repo/target" cargo build --locked --release \
-        -p agent-desktop-macos --bin agent-desktop-macos-helper || exit 2
-    CARGO_TARGET_DIR="$repo/target" cargo build --locked --profile release-ffi \
-        -p agent-desktop-ffi || exit 2
-    CARGO_TARGET_DIR="$repo/target" cargo test --locked --no-run --lib \
-        -p agent-desktop-macos || exit 2
-    export AGENT_DESKTOP_E2E_CARGO_TARGET_DIR="$repo/target"
-    export AGENT_DESKTOP_E2E_RELEASE_BIN="$repo/target/release/agent-desktop"
-    export AGENT_DESKTOP_E2E_RELEASE_FFI="$repo/target/release-ffi/libagent_desktop_ffi.dylib"
-    export AGENT_DESKTOP_E2E_RELEASE_FFI_HELPER="$repo/target/release/agent-desktop-macos-helper"
-    exec "$e2e_python" "$here/interaction_lock.py" run "$0" "$@"
-fi
-# shellcheck source=tests/e2e/lib.sh
-source "$here/lib.sh"
-trap cleanup EXIT
-
-if private_skip_enabled; then
-    print_private_skip_plan
-fi
-note "Global prerequisite gate"
-if [ "$(uname -s)" != "Darwin" ]; then
-    echo "macOS is required for the native accessibility E2E suite" >&2
-    exit 2
-fi
-if [ ! -x "$release_bin" ]; then
-    echo "release binary missing at $release_bin; run 'cargo build --release'" >&2
-    exit 2
-fi
-if [ ! -f "$release_ffi" ] || [ ! -x "$release_ffi_helper" ]; then
-    echo "release FFI bundle missing; build agent-desktop-ffi with release-ffi and the agent-desktop-macos-helper binary with release" >&2
-    exit 2
-fi
-require_display_fits_fixture "$release_bin" || exit 2
-note "Strict headless non-interference gate"
-AGENT_DESKTOP_E2E_RELEASE_BIN="$release_bin" bash "$here/safe-semantic.sh"
-safe_semantic_status=$?
-if [ "$safe_semantic_status" -ne 0 ]; then
-    exit "$safe_semantic_status"
-fi
-if ! prepare_native_harness; then
-    exit 2
-fi
-permission_json="$("$bin" permissions 2>/dev/null)"
-ax_state="$(json_field "$permission_json" data.accessibility.state)"
-if [ "$ax_state" != "granted" ]; then
-    echo "accessibility permission not granted (state='${ax_state:-unknown}')." >&2
-    echo "Grant trust to this terminal/runner in System Settings > Privacy & Security > Accessibility." >&2
-    exit 2
-fi
-guard_exec 120 4194304 "$repo/tests/fixture-app/build.sh" "$suite_root/fixture" >/dev/null || {
-    echo "fixture build failed; cannot run E2E" >&2
-    exit 2
-}
-"$bin" --headed mouse-move --xy 20,20 >/dev/null 2>&1 || {
-    echo "fixture cursor precondition could not be established" >&2
-    exit 2
-}
-
-launch_fixture
-launch_status=$?
-if [ "$launch_status" -eq 2 ]; then
-    echo "fixture could not be opened" >&2
-    exit 2
-fi
-if [ "$launch_status" -ne 0 ]; then
-    finish
-    exit 1
-fi
-
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/observation.sh
-source "$here/scenarios/observation.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/interaction.sh
-source "$here/scenarios/interaction.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/scroll_search.sh
-source "$here/scenarios/scroll_search.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/acceptance.sh
-source "$here/scenarios/acceptance.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/reliability.sh
-source "$here/scenarios/reliability.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/surfaces.sh
-source "$here/scenarios/surfaces.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/panels.sh
-source "$here/scenarios/panels.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/sheet_focus.sh
-source "$here/scenarios/sheet_focus.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/error_contract.sh
-source "$here/scenarios/error_contract.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/keyboard.sh
-source "$here/scenarios/keyboard.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/trace_performance.sh
-source "$here/scenarios/trace_performance.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/wide_window.sh
-source "$here/scenarios/wide_window.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/notifications.sh
-source "$here/scenarios/notifications.sh"
-check_fixture_contention || { finish; exit 1; }
-# shellcheck source=tests/e2e/scenarios/os_surfaces.sh
-source "$here/scenarios/os_surfaces.sh"
-
-note "Multi-agent cursor probe"
-if [ "$fixture_owned" -eq 0 ] || "$bin" close-app "$app" --force >/dev/null 2>&1; then
-    fixture_owned=0
-    for mode in headless headed; do
-        cursor_flags=()
-        if [[ "$mode" == headed ]]; then cursor_flags=(--headed); fi
-        if "$e2e_python" "$repo/scripts/cursor-multi-agent-probe.py" \
-            --bin "$raw_bin" \
-            --fixture "$fixture_app/Contents/MacOS/AgentDeskFixture" \
-            --out "$suite_root/multi-agent-cursor-$mode" ${cursor_flags[@]+"${cursor_flags[@]}"}; then
-            okmsg "$mode multi-agent cursors share session state and preserve renderer isolation"
-        else
-            badmsg "$mode multi-agent cursor probe failed"
-        fi
+    local scenario engine
+    for scenario in "${selected[@]}"; do
+        case " $all " in *" $scenario "*) ;; *) echo "unknown scenario: $scenario"; return 2 ;; esac
     done
-else
-    badmsg "fixture could not be restarted for the multi-agent cursor probe"
-fi
+    for engine in "${engines[@]}"; do
+        case "$engine" in ""|*[!a-zA-Z0-9_-]*) echo "invalid engine name: $engine"; return 2 ;; esac
+    done
+    for engine in "${engines[@]}"; do
+        local base="$out/$engine"
+        mkdir "$base" || return 2
+        export DESKREF_ENGINE="$engine"
+        if [ "$engine" = resident ]; then
+            DESKREF_HOME="$base/probe" DESKREF_SESSION=probe \
+                bash "$here/guard-command.sh" open > "$base/probe.out" 2> "$base/probe.err"
+            local probe_status=$?
+            if [ "$probe_status" -eq 2 ] && grep -Eq '^error usage: .*resident.*not built' "$base/probe.err" "$base/probe.out"; then
+                echo "SKIP resident: not built yet"
+                printf 'resident: %s\n' "$(summary "$engine")"
+                continue
+            fi
+        fi
+        if ! probe_engine; then
+            printf '%s\tprobes\t-\tprobe setup\tok\tfailed\t2\tFAIL\tsee run.log\n' "$engine" >> "$results"
+            continue
+        fi
+        text_view="$(cat "$base/probes/text_view")"
+        text_replies="$(cat "$base/probes/text_replies")"
+        scroll_in="$(cat "$base/probes/scroll_in")"
+        for scenario in "${selected[@]}"; do
+            local scenario_path="$scenario"
+            [ "${#engines[@]}" -eq 1 ] || scenario_path="$engine/$scenario"
+            local step_dir="$out/steps/$scenario_path"
+            local work="$base/$scenario"
+            mkdir -p "$step_dir" "$work" || return 2
+            (
+                set_scope "e2e-$$-$scenario"
+                step_number=0
+                if [ -f "$here/scenarios/$scenario.sh" ]; then
+                    # shellcheck source=/dev/null
+                    source "$here/scenarios/$scenario.sh"
+                else
+                    # shellcheck source=tests/e2e/lib.sh
+                    source "$here/lib.sh"
+                    check "scenario not implemented at this checkpoint: $scenario" false
+                fi
+            )
+            local scenario_status=$?
+            if [ "$scenario_status" -ne 0 ]; then
+                printf '%s\t%s\t-\tscenario setup/cleanup\tok\tfailed\t%s\tFAIL\tsee scenario log and oracle files\n' \
+                    "$engine" "$scenario" "$scenario_status" >> "$results"
+            fi
+        done
+        printf '%s: %s\n' "$engine" "$(summary "$engine")"
+    done
+    ! grep -q $'\tFAIL\t' "$results"
+}
 
-note "Renamed binary cursor probe"
-if "$e2e_python" "$repo/scripts/cursor-renamed-binary-probe.py" \
-    --bin "$raw_bin" --out "$suite_root/renamed-binary-cursor"; then
-    okmsg "a renamed CLI binary starts the cursor overlay renderer and ends it with the session"
-else
-    badmsg "renamed binary cursor probe failed"
-fi
-
-# shellcheck source=tests/e2e/scenarios/ref_churn.sh
-source "$here/scenarios/ref_churn.sh"
-
-finish
+run_suite 2>&1 | tee "$log"
+status=${PIPESTATUS[0]}
+summary | tee -a "$log"
+archive || exit 2
+exit "$status"

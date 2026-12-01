@@ -4,6 +4,7 @@ import resource
 import selectors
 import signal
 import subprocess
+import sys
 import time
 
 
@@ -210,3 +211,16 @@ def run_bounded(
         wall_ms=(time.perf_counter() - started) * 1000,
         cpu_ms=max(0.0, (cpu_after - cpu_before) * 1000),
     )
+
+
+if __name__ == "__main__":
+    result = run_bounded(sys.argv[1:])
+    sys.stdout.write(result.stdout)
+    sys.stderr.write(result.stderr)
+    if result.timed_out or result.output_limited or result.termination_error:
+        print(f"bounded command: timeout={result.timed_out}, output_limit={result.output_limited}, "
+              f"termination={result.termination_error}", file=sys.stderr)
+    if elapsed := os.environ.get("DESKREF_E2E_ELAPSED"):
+        with open(elapsed, "w", encoding="utf-8") as file:
+            print(round(result.wall_ms), file=file)
+    raise SystemExit(result.returncode if result.returncode >= 0 else 128 - result.returncode)

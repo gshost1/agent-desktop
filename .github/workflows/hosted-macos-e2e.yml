@@ -81,19 +81,20 @@ jobs:
 
       - name: Run the native E2E suite
         env:
-          AGENT_DESKTOP_E2E_SKIP_PRIVATE: "1"
-          AGENT_DESKTOP_E2E_EXCLUSIVE: "1"
+          DESKREF_E2E_EXCLUSIVE: "1"
+          DESKREF_E2E_OUT: ${{ runner.temp }}/deskref-e2e
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/e2e-logs"
-          bash tests/e2e/run.sh 2>&1 | tee "$RUNNER_TEMP/e2e-logs/e2e.log"
+          bash tests/e2e/run.sh
 
-      - name: Upload the E2E log
+      - name: Upload the E2E artifacts
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: hosted-macos-e2e-${{ matrix.image }}
-          path: ${{ runner.temp }}/e2e-logs
+          path: |
+            ${{ runner.temp }}/deskref-e2e
+            ${{ runner.temp }}/deskref-e2e.tar.gz
           if-no-files-found: warn
 
   bench-local-dry-run:
