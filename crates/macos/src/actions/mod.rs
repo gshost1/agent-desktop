@@ -10,6 +10,7 @@ pub(crate) mod dispatch;
 pub(crate) mod edit_commit;
 pub(crate) mod extras;
 pub(crate) mod inline_editor_target;
+pub(crate) mod menu_path;
 mod native_menu;
 mod physical_click;
 mod physical_keyboard;
@@ -17,6 +18,7 @@ mod physical_target;
 pub(crate) mod post_state;
 pub(crate) mod scroll;
 pub(crate) mod select;
+pub(crate) mod select_text;
 pub(crate) mod toggle_state;
 pub(crate) mod type_text;
 
