@@ -4,6 +4,13 @@ use crate::{
     AppId, EngineError, NodeId, RefNumber, RefOwner, RefusalCode, SessionError, SessionState,
 };
 
+const POINTER_HINT: &str = "add --pointer to let this command move it";
+
+/// An engine refusal names what it needs in `details.needs`; the hint keys on that, never on message text.
+fn needs_pointer(details: Option<&Value>) -> bool {
+    details.and_then(|details| details.get("needs")) == Some(&Value::from("pointer"))
+}
+
 #[derive(Debug)]
 pub struct VerbError {
     pub code: String,
@@ -48,6 +55,9 @@ impl VerbError {
         app: Option<&AppId>,
     ) -> Self {
         let mut result = Self::refusal(error.code, error.message);
+        if error.code == RefusalCode::PolicyDenied && needs_pointer(error.details.as_ref()) {
+            result.hint = Some(POINTER_HINT.into());
+        }
         result.details = error.details;
         if let Some(app) = app {
             result.add_candidates(state, app, error.candidates);

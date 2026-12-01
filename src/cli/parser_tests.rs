@@ -324,3 +324,26 @@ fn script_refuses_bad_lines_with_original_line_numbers() {
         assert!(error.message.starts_with("line 4:"), "{}", error.message);
     }
 }
+
+#[test]
+fn pointer_is_a_global_flag_even_after_typed_text() {
+    for words in [
+        ["type", "--pointer", "textbox", "Password", "secret"],
+        ["type", "textbox", "Password", "secret", "--pointer"],
+        ["fill", "--pointer", "textbox", "Password", "secret"],
+        ["--pointer", "fill", "textbox", "Password", "secret"],
+    ] {
+        let (verb, _) = error_context(&words);
+        let args =
+            Cli::try_parse_from(std::iter::once("deskref".into()).chain(text_args(&words, verb)))
+                .unwrap();
+        assert!(args.pointer, "{words:?}");
+        let typed = match args.command.verb().unwrap() {
+            Verb::Type { text, .. } | Verb::Fill { text, .. } => text,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(typed, "secret", "{words:?}");
+    }
+    let plain = Cli::try_parse_from(["deskref", "type", "secret"]).unwrap();
+    assert!(!plain.pointer);
+}

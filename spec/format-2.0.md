@@ -79,7 +79,7 @@ the whole command, waiting for the session lock included), `--session ID`.
 
 | Verb | Arguments | Reply (§A1) |
 |---|---|---|
-| `open` | `[APP] [--window N]` | no APP: the app list (§D6). APP: starts or brings it forward, then its view (as `snap`) |
+| `open` | `[APP] [--window N]` | no APP: the app list (§D6). APP: starts or brings it forward, then its view (as `snap`), or `window pending` (§D6) |
 | `snap` | `[--window N] [--from N] [--to N] [--rows A-B] [--root T] [--all]` | view; `--from`/`--to` print only those body lines, `--rows` picks list or table rows (§A4), `--root T` prints control T and the items of its `held` block (contract v18), or control T alone when it holds nothing |
 | `click` | `T [--double] [--right]` | action |
 | `fill` | `T TEXT` | action; replaces the value |
@@ -103,8 +103,9 @@ Not in 2.0: tabref's `upload`, `js`, `connect`, `tabs`, `tab`; agent-desktop 1.6
 deskref acts through accessibility actions and never moves the real pointer unless the command allows it. `hover`,
 `drag`, and `click --double` / `click --right` on an element that offers no accessibility action for them need the
 pointer: by default they fail before anything is sent, with
-`error policy_denied: hover moves the real pointer` + `hint: add --pointer to let this command move it`.
-The global flag `--pointer` (or `DESKREF_POINTER=1`) allows it for that command only; the pointer is not put back
+`error policy_denied: hover moves the real pointer` + `hint: add --pointer to let this command move it`; the JSON
+error carries `"details": {"needs": "pointer"}` (`details.cause.needs` when a `do` step failed), and the hint keys on
+that, never on the message. The global flag `--pointer` (or `DESKREF_POINTER=1`) allows it for that command only; the pointer is not put back
 afterwards.
 
 ### D3.1 Names
@@ -221,6 +222,10 @@ apps (frontmost first):
 
 An app whose windows could not be read prints `Mail: windows not read (app_unresponsive)`.
 
+`open APP` that started the app or brought it forward but ran out of time reading its window prints that app's line,
+`TextEdit: window pending; next: deskref snap` (JSON: the app list with `"window_pending": true`), and makes it the
+current app: the open itself succeeded, so it is not a `timeout`. Any other refusal of that first read is the error.
+
 ## D7. Action replies and errors: desktop rows
 
 Receipts (§A7.1), settle lines (§A7.2), delta lines (§A8), the cap (§A9) and full-view reasons (§A6) are the core's,
@@ -303,9 +308,8 @@ The binary on `feat/deskref-2` does not yet do these; each lands with the view r
 text output (the binary prints JSON in both modes until the renderer), `do STEP` as arguments, the §D7 texts of
 `target_kind` and the menu-path refusals, `scroll down|up eN` and
 `scroll down|up in "<label>"` (`Target::Block`), `snap --all`, `deskref --stop-resident` and
-`DESKREF_RESIDENT`, the resident process itself, `--pointer` / `DESKREF_POINTER` (§D3.0), the 8-bullet mask (the
-engine still sends `"••••"`; contract and engine follow the core), and a failed `do`'s `--json` details as §A11 pins
-them (`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
+`DESKREF_RESIDENT`, the resident process itself, and a failed `do`'s `--json` details as §A11 pins them
+(`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
 
 ## D12. Settled points
 
