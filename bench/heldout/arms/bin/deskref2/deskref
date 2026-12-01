@@ -1,0 +1,4 @@
+#!/bin/zsh
+# Local-model arm deskref2: a deskref 2.0 build named by DESKREF2_BIN (a release build of feat/deskref-2).
+[[ -x ${DESKREF2_BIN:-} ]] || { print -u2 "bench: set DESKREF2_BIN to a deskref 2.0 build"; exit 70; }
+exec /bin/zsh "${0:A:h:h:h}/logwrap.zsh" "$DESKREF2_BIN" "$@"
