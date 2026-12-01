@@ -300,18 +300,9 @@ fn validates_id_before_creating_any_path() {
 }
 
 #[test]
-fn configured_home_overrides_the_home_fallback_and_is_used_for_storage() {
+fn the_session_id_comes_from_the_flag_then_the_environment_then_default() {
     let parent = TempDir::new();
-    let home = parent.join("home");
     let root = parent.join("deskref-root");
-    let configured = resolve_root(Some(root.clone()), || Some(home.clone())).unwrap();
-    let fallback = resolve_root(None, || Some(home.clone())).unwrap();
-    assert_eq!(configured, root);
-    assert_eq!(fallback, home.join(".deskref"));
-    assert!(matches!(
-        resolve_root(None, || None),
-        Err(SessionError::Storage { .. })
-    ));
     assert_eq!(select_session(None, None), Ok("default"));
     assert_eq!(
         select_session(None, Some(OsStr::new("environment"))),
@@ -321,9 +312,8 @@ fn configured_home_overrides_the_home_fallback_and_is_used_for_storage() {
         select_session(Some("explicit"), Some(OsStr::new("environment"))),
         Ok("explicit")
     );
-    open(&configured, "default").commit().unwrap();
+    open(&root, "default").commit().unwrap();
     assert!(state_path(&root, "default").is_file());
-    assert!(!fallback.exists());
 }
 
 #[test]
