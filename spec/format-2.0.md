@@ -1,6 +1,6 @@
 # deskref output format 2.0: desktop appendix
 
-Status: 2.0 draft 6 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
+Status: 2.0 draft 7 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
 orchestrator.
 
 deskref prints the shared core of tabref's format spec, Part A of `spec/format-0.3.md` in gshost1/tabref, and this
@@ -8,7 +8,7 @@ appendix. The appendix plays the role tabref's Part B plays for the web: it fill
 what the desktop adds and lists the desktop's own codes. Where this file and Part A disagree, Part A wins and this
 file is the defect.
 
-Core pin: `gshost1/tabref spec/format-0.3.md @ 6bf70273` (feat/mirror-0.3, PR #197 merged, DRAFT 19). Later core
+Core pin: `gshost1/tabref spec/format-0.3.md @ 04ffb6a0` (feat/mirror-0.3, PR #202 merged, DRAFT 20). Later core
 changes arrive as separate tabref PRs and are re-pinned here. References below as §A<n> are to that file; `[C§n]`
 points to `spec/engine-contract-2.0.md`.
 
@@ -134,14 +134,21 @@ toolbar:
 - **Header line 2:** `menubar: ` and the top-level menu titles joined by ` · `, no refs, no Apple menu. An app with no
   menubar prints no line. Menu items are reached with a menu target (§D5); menubar titles never take refs.
 - **Notes line** (§A10) follows the header.
+- **Short items share a line** (§A4): the 40-character limit is per item, a whole control token or a text item,
+  and the 110-character line counts the indent. A text item equal to the name of the control printed immediately
+  before or after it in the same block does not print. Below, `e30` (45 characters) and `e32` print alone, so `e31`
+  does too; the `menu "Format"` line wraps before `e43` at 110. Header lines are not items and never share a line; a
+  block line (`toolbar:`, `sheet "Save":`) takes its items only when all of them fit on it (§A4). Above, `toolbar:`
+  and its items would be 112 characters, so they go on the next line.
 - **Modal blocks** (§A4) print before the body. Kinds come from the window's `WindowKind` [C§3]: `sheet`, `alert`,
-  `dialog`, `popover`, `menu`; an untitled one prints `<kind>:`. An alert's message prints as text lines in its block.
+  `dialog`, `popover`, `menu`; an untitled one prints `<kind>:`. An alert's message prints as text items in its block (§A4).
   An open menu prints its items as `menuitem` controls in menu order, with no shortcut or submenu mark (the contract
   carries neither); a submenu item shows `(collapsed)`/`(expanded)`; separators print nothing.
 
 ```
 sheet "Save":
-  [e30 textbox Save As = "deskref fixture.txt"] [e31 textbox Tags]
+  [e30 textbox Save As = "deskref fixture.txt"]
+  [e31 textbox Tags]
   [e32 select Where = "Documents" options: Desktop | Documents | Downloads]
   [e33 select File Format = "Plain Text"] [e34 button Cancel] [e35 button Save]
 ```
@@ -165,7 +172,7 @@ menu "Format":
   | `tab_group` | `tabs "<label>":` / `tabs:` |
   | `web_area` | `web "<label>":` / `web:` |
   | `menu` | a modal block, above |
-  | `held` (contract v18, `owner`) | no line of its own and its label never prints; the owning control ends its line, and the held items print on their own lines directly under it, indented two more spaces |
+  | `held` (contract v18, `owner`) | no line of its own and its label never prints; the owning control ends its line, and the held items print on the lines directly under it, indented two more spaces, sharing lines as the items of one block (§A4) |
   | `other(<word>)` | `<word> "<label>":` / `<word>:` |
 
 - **Unloaded rows** (`Block.rows_below` [C§3]) print §A5's marker: by label, by the last addressable control printed
@@ -311,9 +318,8 @@ menu, an alert and an Electron app.
 The binary on `feat/deskref-2` does not yet do these; each lands with the view renderer or the resident process:
 text output (the binary prints JSON in both modes until the renderer), `do STEP` as arguments, the §D7 texts of
 `target_kind` and the menu-path refusals, the role check before `select`, `check` and `uncheck` send (today a wrong
-kind ends in the engine's refusal, such as `action_not_supported`, not `target_kind`), `scroll down|up eN` and
-`scroll down|up in "<label>"` (`Target::Block`), `snap --all`, `deskref --stop-resident` and
-`DESKREF_RESIDENT`, the resident process itself, and a failed `do`'s `--json` details as §A11 pins them
+kind ends in the engine's refusal, such as `action_not_supported`, not `target_kind`), `scroll down|up eN`,
+`snap --all`, `deskref --stop-resident` and `DESKREF_RESIDENT`, the resident process itself, and a failed `do`'s `--json` details as §A11 pins them
 (`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
 
 ## D12. Settled points
