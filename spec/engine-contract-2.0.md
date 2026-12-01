@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v16.2 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v17 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -154,7 +154,9 @@ Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item }
 ```
 act(app, Target, Action, Deadline) -> ActionOutcome
 Target  = Id(NodeId) | Locate(Locator) | Block(label)   (a list or region with no ref, by its label)
-Locator = { name, role, text, within: Option<NodeId>, nth: Option<u32>, after: Option<NodeId> } | MenuPath(Vec<String>)
+Locator = { name, role, text, within: Option<Anchor>, nth: Option<u32>, after: Option<Anchor> } | MenuPath(Vec<String>)
+Anchor  = Id(NodeId) | Text(String)   (text anchors resolve in the engine with tabref's scope ranking:
+          whole > words > substring over name or value; none -> locate_scope_not_found, a tie -> locate_ambiguous)
 Action  = Click { count: u8, button } | Fill { text } | Type { text } | Select { option }
         | SetChecked(bool) | Expand(bool) | Press { key, in_target: bool } | Focus | Hover
         | Scroll(ScrollTo) | SelectText { text, before: Option<String>, after: Option<String> }
