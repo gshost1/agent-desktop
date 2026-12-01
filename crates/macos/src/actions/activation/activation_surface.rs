@@ -60,7 +60,7 @@ impl PressedSurface {
             .flatten()
             .and_then(|host| window_id(&host, end).ok().flatten());
         let window = window_surface_watch::distinct_window(own, host)
-            .filter(|window| window_surface_watch::window_on_screen(*window).unwrap_or(false));
+            .filter(|window| window_surface_watch::window_on_screen(*window, end).unwrap_or(false));
         Some(Self { kind, window })
     }
 
@@ -75,7 +75,12 @@ impl PressedSurface {
             return self.report(result, Effect::Unobservable);
         };
         let settled = window_surface_watch::settle_with(
-            || window_surface_watch::closed_signal(window),
+            || {
+                window_surface_watch::closed_signal(
+                    window,
+                    crate::tree::locator_deadline::from_operation(deadline)?,
+                )
+            },
             SETTLE_LIMIT,
             deadline,
         );

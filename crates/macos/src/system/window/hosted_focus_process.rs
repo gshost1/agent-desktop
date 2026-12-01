@@ -37,10 +37,20 @@ pub(crate) fn responsible_children(host: i32) -> Vec<i32> {
     .collect()
 }
 
-pub(crate) fn window_owners(host: i32) -> Result<WindowOwners, AdapterError> {
-    use super::cg_window::{WindowRecordScope, records_from_dictionaries, window_dictionaries};
+pub(crate) fn window_owners(
+    host: i32,
+    deadline: std::time::Instant,
+) -> Result<WindowOwners, AdapterError> {
+    super::cg_window::capture::all(deadline, move |dictionaries| {
+        window_owners_from(host, dictionaries)
+    })
+}
 
-    let dictionaries = window_dictionaries()?;
+fn window_owners_from(
+    host: i32,
+    dictionaries: Vec<super::cg_window::WindowDictionary>,
+) -> Result<WindowOwners, AdapterError> {
+    use super::cg_window::{WindowRecordScope, records_from_dictionaries};
     let owners = dictionaries
         .iter()
         .filter_map(|dictionary| super::cg_window::int_field(dictionary, "kCGWindowOwnerPID"))

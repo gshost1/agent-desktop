@@ -1,5 +1,9 @@
 use super::{
-    app_state::LegacyAppState, legacy_engine::LegacyEngine, live_app::LiveApp, read_window,
+    app_state::LegacyAppState,
+    degraded_inventory,
+    legacy_engine::LegacyEngine,
+    live_app::{LiveApp, before_verification},
+    read_retry, read_window,
     window_read::WindowRead,
 };
 use crate::engine::model::{
@@ -16,6 +20,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
+const FINAL_READ_RESERVE: Duration = Duration::from_millis(1_500);
 
 pub(super) struct ActionSettle<'a> {
     pub(super) before: &'a AppModel,
@@ -34,8 +39,9 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         request: ActionSettle<'_>,
     ) -> (Settle, ChangeSet, Option<AppModel>) {
         let started = now();
-        let deadline = request.deadline.capped(HARD_CAP);
-        let _timing = EngineTiming::start("settle", deadline);
+        let reserve = final_read_reserve(request.deadline);
+        let deadline = settle_deadline(request.deadline, reserve);
+        let timing = EngineTiming::start("settle", deadline);
         let mut machine = SettleMachine::new(
             self.quiet,
             deadline.expires_at().saturating_duration_since(started),
@@ -43,21 +49,17 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         .with_target(request.target);
         machine.observe(Duration::ZERO, HashSet::new(), request.verified);
         let mut latest = None;
-        let mut failed = false;
+        let mut loop_failed = false;
+        let mut cg_stalled = false;
+        let selection = || WindowRead::AfterAction {
+            target: request.window,
+            before: request.before,
+        };
         let settle = loop {
             if let Some(settle) = machine.capped(now().saturating_duration_since(started)) {
                 break settle;
             }
-            match read_window::read(
-                &self.adapter,
-                live,
-                state,
-                WindowRead::AfterAction {
-                    target: request.window,
-                    before: request.before,
-                },
-                deadline,
-            ) {
+            match read_window::read(&self.adapter, live, state, selection(), deadline) {
                 Ok((model, focused)) => {
                     let previous = latest.as_ref().unwrap_or(request.before);
                     let changed =
@@ -72,17 +74,40 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         break settle;
                     }
                 }
-                Err(_) => {
-                    failed = true;
+                Err(error) => {
+                    loop_failed = true;
+                    cg_stalled |= read_retry::cg_stalled(&error);
                 }
             }
             sleep(deadline.remaining().min(POLL_INTERVAL));
         };
+        drop(timing);
+        let clean = matches!(settle, Settle::Quiet { .. }) && !state.observation_busy;
+        let mut final_read_failed = false;
+        if !clean || cg_stalled {
+            let deadline = request.deadline.capped(reserve);
+            let final_probe = deadline.capped(deadline.remaining() / 2);
+            match read_window::read(&self.adapter, live, state, selection(), final_probe) {
+                Ok((model, _)) => latest = Some(model),
+                Err(error) if !clean => {
+                    final_read_failed = true;
+                    if cg_stalled || read_retry::cg_stalled(&error) {
+                        let windows = final_accessibility_windows(&self.adapter, live, deadline);
+                        if let Ok(model) =
+                            degraded_inventory::bind_after_action(live, state, windows)
+                        {
+                            latest = Some(model);
+                        }
+                    }
+                }
+                Err(_) => {}
+            }
+        }
         if let Some(model) = latest
             && state.save(file).is_ok()
         {
             let mut changes = changes(state, request.before, &model);
-            changes.overflow |= failed || state.observation_busy;
+            changes.overflow |= loop_failed || final_read_failed || state.observation_busy;
             return (settle, changes, Some(model));
         }
         let version = request.before.version;
@@ -99,6 +124,32 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         )
     }
 }
+
+fn final_accessibility_windows(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    deadline: Deadline,
+) -> Vec<crate::WindowInfo> {
+    adapter
+        .list_accessibility_windows(&app.info, before_verification(deadline))
+        .ok()
+        .filter(|_| app.verify(adapter, deadline).is_ok())
+        .unwrap_or_default()
+}
+
+fn final_read_reserve(deadline: Deadline) -> Duration {
+    FINAL_READ_RESERVE.min(deadline.remaining().saturating_add(deadline.elapsed()) / 4)
+}
+
+fn settle_deadline(deadline: Deadline, reserve: Duration) -> Deadline {
+    deadline
+        .capped(deadline.remaining().saturating_sub(reserve))
+        .capped(HARD_CAP)
+}
+
+#[cfg(test)]
+#[path = "action_settle_tests.rs"]
+mod tests;
 
 fn changes(state: &LegacyAppState, before: &AppModel, after: &AppModel) -> ChangeSet {
     if let ChangesSince::Changes(changes) = state.history.changes_since(before.version) {

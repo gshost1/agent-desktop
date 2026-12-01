@@ -1,6 +1,6 @@
 use crate::{
-    AccessibilityNode, AdapterError, AppInfo, Deadline, ErrorCode, Rect, SnapshotSurface,
-    SurfaceInfo, WindowInfo,
+    AccessibilityNode, AdapterError, AppInfo, Deadline, Rect, SnapshotSurface, SurfaceInfo,
+    WindowInfo,
     adapter::live_element::LiveElement,
     adapter::native_handle::NativeHandle,
     locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree},
@@ -10,22 +10,7 @@ use crate::{
     tree::tree_options::TreeOptions,
 };
 
-pub(crate) fn optional_live_read<T>(
-    result: Result<Option<T>, AdapterError>,
-) -> Result<Option<T>, AdapterError> {
-    match result {
-        Ok(value) => Ok(value),
-        Err(err) if is_live_read_unsupported(&err) => Ok(None),
-        Err(err) => Err(err),
-    }
-}
-
-fn is_live_read_unsupported(err: &AdapterError) -> bool {
-    matches!(
-        err.code,
-        ErrorCode::PlatformNotSupported | ErrorCode::ActionNotSupported
-    )
-}
+use super::optional_live_read;
 
 pub trait ObservationOps: Send + Sync {
     fn is_application_surface(&self, _surface: SnapshotSurface) -> bool {
@@ -91,6 +76,20 @@ pub trait ObservationOps: Send + Sync {
         _deadline: Deadline,
     ) -> Result<Vec<WindowInfo>, AdapterError> {
         Err(AdapterError::not_supported("list_windows"))
+    }
+
+    /// Reads window identities from accessibility as a partial inventory.
+    fn list_accessibility_windows(
+        &self,
+        _app: &AppInfo,
+        _deadline: Deadline,
+    ) -> Result<Vec<WindowInfo>, AdapterError> {
+        Err(AdapterError::not_supported("list_accessibility_windows"))
+    }
+
+    /// Returns recent cached inventory without a native window read.
+    fn cached_windows(&self, _app: &AppInfo) -> Result<Vec<WindowInfo>, AdapterError> {
+        Err(AdapterError::not_supported("cached_windows"))
     }
 
     /// Whether `window` is auxiliary rather than a document window or a

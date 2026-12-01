@@ -21,21 +21,43 @@ pub(super) fn list(
     app: &AppInfo,
     deadline: Deadline,
 ) -> Result<Vec<WindowInfo>, EngineError> {
+    list_with_retry_budget(adapter, app, deadline, |budget, _| budget)
+}
+
+pub(super) fn list_for_model(
+    adapter: &dyn PlatformAdapter,
+    app: &AppInfo,
+    deadline: Deadline,
+) -> Result<Vec<WindowInfo>, EngineError> {
+    list_with_retry_budget(adapter, app, deadline, read_retry::stop_on_cg_stall)
+}
+
+fn list_with_retry_budget(
+    adapter: &dyn PlatformAdapter,
+    app: &AppInfo,
+    deadline: Deadline,
+    retry_budget: impl FnMut(Deadline, &crate::AdapterError) -> Deadline,
+) -> Result<Vec<WindowInfo>, EngineError> {
     let filter = WindowFilter {
         focused_only: false,
         app: Some(app.name.clone()),
     };
     let mut cap = INVENTORY_ATTEMPT;
-    let mut windows = read_retry::until(deadline, "inventory_retry", |budget| {
-        let attempt = if budget.remaining() <= cap.saturating_add(read_retry::RETRY_INTERVAL) {
-            budget
-        } else {
-            budget.capped(cap)
-        };
-        cap = cap.saturating_mul(2);
-        let _timing = EngineTiming::start("inventory", attempt);
-        adapter.list_windows(&filter, attempt)
-    })?;
+    let mut windows = read_retry::until_with_retry_budget(
+        deadline,
+        "inventory_retry",
+        |budget| {
+            let attempt = if budget.remaining() <= cap.saturating_add(read_retry::RETRY_INTERVAL) {
+                budget
+            } else {
+                budget.capped(cap)
+            };
+            cap = cap.saturating_mul(2);
+            let _timing = EngineTiming::start("inventory", attempt);
+            adapter.list_windows(&filter, attempt)
+        },
+        retry_budget,
+    )?;
     windows.retain(|info| belongs_to(info, app) && !info.id.is_empty());
     Ok(windows)
 }

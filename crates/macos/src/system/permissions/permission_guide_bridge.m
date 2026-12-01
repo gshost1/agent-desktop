@@ -4,6 +4,8 @@
 #import <stdint.h>
 
 typedef bool (*ADGuideGranted)(uint8_t step);
+typedef struct { double x, y, width, height; } ADGuideWindow;
+typedef bool (*ADGuideFindWindow)(pid_t pid, ADGuideWindow *window);
 
 static const uint8_t ADGuideAccessibility = 1;
 static const uint8_t ADGuideScreenRecording = 2;
@@ -18,40 +20,18 @@ static const CGFloat ADGuideIconSize = 48;
 static const CGFloat ADGuideTileSize = 76;
 static const CGFloat ADGuideGhostSize = 48;
 
-static NSRect ADGuideSettingsFrame(void) {
+static NSRect ADGuideSettingsFrame(ADGuideFindWindow findWindow) {
     NSArray<NSRunningApplication *> *apps =
         [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.systempreferences"];
     if (apps.count == 0) {
         return NSZeroRect;
     }
-    pid_t pid = apps.firstObject.processIdentifier;
-    CFArrayRef list = CGWindowListCopyWindowInfo(
-        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
-    if (list == NULL) {
-        return NSZeroRect;
-    }
-    NSRect best = NSZeroRect;
-    for (NSDictionary *window in (__bridge NSArray *)list) {
-        if ([window[(id)kCGWindowOwnerPID] intValue] != pid ||
-            [window[(id)kCGWindowLayer] intValue] != 0) {
-            continue;
-        }
-        CGRect bounds;
-        if (!CGRectMakeWithDictionaryRepresentation(
-                (__bridge CFDictionaryRef)window[(id)kCGWindowBounds], &bounds)) {
-            continue;
-        }
-        if (bounds.size.width * bounds.size.height > best.size.width * best.size.height) {
-            best = bounds;
-        }
-    }
-    CFRelease(list);
-    if (NSIsEmptyRect(best)) {
+    ADGuideWindow best = {0};
+    if (!findWindow(apps.firstObject.processIdentifier, &best)) {
         return NSZeroRect;
     }
     CGFloat primaryHeight = NSScreen.screens.firstObject.frame.size.height;
-    best.origin.y = primaryHeight - best.origin.y - best.size.height;
-    return best;
+    return NSMakeRect(best.x, primaryHeight - best.y - best.height, best.width, best.height);
 }
 
 static NSScreen *ADGuideScreenFor(NSRect frame) {
@@ -261,6 +241,7 @@ static NSColor *ADGuideGray(CGFloat white) {
 @property(nonatomic, strong) NSDate *deadline;
 @property(nonatomic, strong) NSDate *droppedAt;
 @property(nonatomic) ADGuideGranted granted;
+@property(nonatomic) ADGuideFindWindow findWindow;
 @property(nonatomic) uint8_t remaining;
 @property(nonatomic) uint8_t current;
 @property(nonatomic) int total;
@@ -428,7 +409,7 @@ static NSColor *ADGuideGray(CGFloat white) {
 - (void)start {
     [self beginStep];
     [self.panel center];
-    [self follow:ADGuideSettingsFrame()];
+    [self follow:ADGuideSettingsFrame(self.findWindow)];
     [self.panel orderFrontRegardless];
     [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidMoveNotification
                                                     object:self.panel
@@ -499,7 +480,7 @@ static NSColor *ADGuideGray(CGFloat white) {
         [self finish];
         return;
     }
-    [self follow:ADGuideSettingsFrame()];
+    [self follow:ADGuideSettingsFrame(self.findWindow)];
     if (self.advancing || self.probing) {
         return;
     }
@@ -673,15 +654,17 @@ static NSColor *ADGuideGray(CGFloat white) {
 }
 @end
 
-int agent_desktop_permission_guide_run(uint8_t steps, const char *host_path, ADGuideGranted granted) {
+int agent_desktop_permission_guide_run(uint8_t steps, const char *host_path, ADGuideGranted granted,
+                                      ADGuideFindWindow findWindow) {
     @autoreleasepool {
         NSString *host = host_path == NULL ? nil : [NSString stringWithUTF8String:host_path];
-        if (steps == 0 || host.length == 0 || granted == NULL) {
+        if (steps == 0 || host.length == 0 || granted == NULL || findWindow == NULL) {
             return 1;
         }
         NSApplication *app = NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
         ADGuide *guide = [[ADGuide alloc] initWithSteps:steps host:host granted:granted];
+        guide.findWindow = findWindow;
         [guide start];
         [app run];
         return 0;

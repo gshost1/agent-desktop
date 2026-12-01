@@ -151,7 +151,8 @@ mod imp {
         let pid = crate::system::app::app_ops::pid_from_element(element, context.deadline);
         let baseline = pid.and_then(|pid| {
             baseline_from(ax_menu_open(pid, context.deadline), || {
-                menu_window_numbers(pid)
+                crate::tree::locator_deadline::from_operation(context.deadline)
+                    .and_then(|instant| menu_window_numbers(pid, instant))
             })
         });
         let (steps, finished) = run_steps(element, definition, context, policy, pid)?;
@@ -179,9 +180,9 @@ mod imp {
             deadline,
             std::time::Duration::from_millis(MENU_SETTLE_MS),
             move |baseline, read_deadline| {
-                read_from(baseline, menu_window_numbers(pid), || {
-                    ax_menu_open(pid, read_deadline)
-                })
+                let numbers = crate::tree::locator_deadline::from_operation(read_deadline)
+                    .and_then(|instant| menu_window_numbers(pid, instant));
+                read_from(baseline, numbers, || ax_menu_open(pid, read_deadline))
             },
         )
     }

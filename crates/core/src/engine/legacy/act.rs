@@ -1,15 +1,16 @@
 use super::{
-    action_for, action_settle::ActionSettle, app_state::LegacyAppState, delivery_for,
-    legacy_engine::LegacyEngine, live_app::LiveApp, locate, locate_read, model_walk, press,
-    read_window, scroll_target, window_inventory,
+    action_for, action_settle::ActionSettle, app_state::LegacyAppState, degraded_inventory,
+    delivery_for, legacy_engine::LegacyEngine, live_app::LiveApp, locate, locate_read, model_walk,
+    press, read_window, scroll_target, window_inventory,
 };
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::tree::state::{SECURE, SECURE_VALUE_MASK, has_state};
 use crate::wait::deadline::enter_scope;
 use crate::{
-    Action, ActionOutcome, ActionRequest, AppId, AppModel, CommandContext, Deadline, Delivery,
-    EngineAction, EngineError, EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback,
-    RefusalCode, ScrollTo, Target,
+    Action, ActionOutcome, ActionRequest, ActionResult, AdapterError, AppId, AppModel,
+    CommandContext, Deadline, Delivery, DeliverySemantics, EngineAction, EngineError,
+    EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback, RefusalCode,
+    SCROLL_ACTION_UNAVAILABLE_KIND, ScrollTo, Target,
 };
 
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
@@ -57,6 +58,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             };
             state.save(file)?;
             let _scope = enter_scope(Some(deadline));
+            let mut scroll_position = None;
             let (id, window, delivery) = if let Some(segments) = menu {
                 let id = before
                     .menubar
@@ -145,11 +147,15 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     let entry = action_for::entry(state, dispatch_id)?;
                     let window = model_walk::window_of(&before, dispatch_id);
                     live.verify(&self.adapter, deadline)?;
-                    let scroll = (block_target || window_scroll) && matches!(mapped, Action::Scroll(..));
+                    let mapped_is_scroll = matches!(mapped, Action::Scroll(..));
+                    let scroll = (block_target || window_scroll) && mapped_is_scroll;
                     let context = CommandContext::default().with_headed(self.pointer_input);
                     let request = action_for::request(&context, mapped, deadline);
                     let delivery = if scroll {
-                        scroll_block(&self.adapter, live, entry, request, deadline)?
+                        let (delivery, position) =
+                            scroll_block(&self.adapter, live, entry, request, deadline)?;
+                        scroll_position = position;
+                        delivery
                     } else {
                         let result = crate::ref_action::execute_entry_with_context(
                             &self.adapter,
@@ -165,7 +171,13 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         {
                             return Err(refusal);
                         }
-                        delivery_for::result(&live.info.name, result)?
+                        if mapped_is_scroll {
+                            let (delivery, position) = scroll_delivery(&live.info.name, result)?;
+                            scroll_position = position;
+                            delivery
+                        } else {
+                            delivery_for::result(&live.info.name, result)?
+                        }
                     };
                     (window, delivery)
                 };
@@ -187,7 +199,10 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     verified,
                 },
             );
-            let readback = after.as_ref().and_then(|after| readback(after, id, action));
+            let readback = after
+                .as_ref()
+                .filter(|model| !degraded_inventory::cg_truncated(model))
+                .and_then(|after| readback(after, id, action));
             let readback = match action {
                 EngineAction::SelectText { text, .. }
                     if matches!(delivery, Delivery::Verified { .. }) =>
@@ -196,6 +211,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         value: text.clone(),
                     })
                 }
+                EngineAction::Scroll { .. } => scroll_position.and_then(scroll_readback),
                 _ => readback,
             };
             Ok(ActionOutcome {
@@ -283,21 +299,61 @@ fn scroll_block(
     entry: &crate::RefEntry,
     request: ActionRequest,
     deadline: Deadline,
-) -> Result<Delivery, EngineError> {
+) -> Result<(Delivery, Option<ScrollPosition>), EngineError> {
     let lease = crate::ref_action::ref_action_wait::acquire_lease(adapter, deadline)?;
     live.verify(adapter, lease.deadline())?;
     let handle = adapter
         .resolve_element_strict(entry, lease.deadline())
         .map_err(|error| delivery_for::adapter_refusal(&live.info.name, error))?;
     lease.deadline().ensure_remaining()?;
-    delivery_for::result(
-        &live.info.name,
-        adapter.execute_action(
-            &handle,
-            request.with_timeout_ms(Some(lease.deadline().remaining_ms())),
-            &lease,
-        ),
-    )
+    let result = adapter.execute_action(
+        &handle,
+        request.with_timeout_ms(Some(lease.deadline().remaining_ms())),
+        &lease,
+    );
+    scroll_delivery(&live.info.name, result)
+}
+
+/// A scroll's delivery and position. A page scroll the area refused because it already sits at its end is no
+/// failure for the caller: nothing was sent, and the readback says the end is reached.
+fn scroll_delivery(
+    app: &str,
+    result: Result<ActionResult, AdapterError>,
+) -> Result<(Delivery, Option<ScrollPosition>), EngineError> {
+    if let Err(error) = &result
+        && error.disposition == DeliverySemantics::NotDelivered
+        && error
+            .details
+            .as_ref()
+            .is_some_and(|details| details["kind"] == SCROLL_ACTION_UNAVAILABLE_KIND)
+    {
+        return Ok((
+            Delivery::NotDelivered {
+                signal: "scroll_area_at_end".into(),
+            },
+            Some((Some(false), Some(true))),
+        ));
+    }
+    let position = result.as_ref().ok().and_then(ActionResult::scroll_position);
+    Ok((delivery_for::result(app, result)?, position))
+}
+
+type ScrollPosition = (Option<bool>, Option<bool>);
+
+/// What a scroll showed: an area that did not move is taken to be at its end unless the platform said otherwise,
+/// and an area whose movement is unknown reports only a known end.
+fn scroll_readback((moved, at_end): ScrollPosition) -> Option<Readback> {
+    match (moved, at_end) {
+        (Some(moved), at_end) => Some(Readback::Scroll {
+            moved,
+            at_end: at_end.unwrap_or(!moved),
+        }),
+        (None, Some(true)) => Some(Readback::Scroll {
+            moved: false,
+            at_end: true,
+        }),
+        (None, _) => None,
+    }
 }
 
 fn readback(model: &AppModel, id: NodeId, action: &EngineAction) -> Option<Readback> {
@@ -333,3 +389,7 @@ mod review_tests;
 #[cfg(test)]
 #[path = "act_secure_tests.rs"]
 mod secure_tests;
+
+#[cfg(test)]
+#[path = "act_scroll_tests.rs"]
+mod scroll_tests;

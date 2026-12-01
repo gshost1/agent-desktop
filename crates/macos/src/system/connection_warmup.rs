@@ -32,7 +32,7 @@ static WARMED_APPLICATIONS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 pub(crate) fn start_window_server() {
     WINDOW_SERVER.get_or_init(|| {
         spawn(|| {
-            let _ = crate::system::window::cg_window::window_dictionaries();
+            crate::system::window::cg_window::capture::warm();
         })
     });
 }
