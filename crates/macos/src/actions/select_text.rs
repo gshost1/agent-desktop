@@ -21,7 +21,7 @@ pub(crate) fn select_text(
     deadline: Deadline,
 ) -> Result<ActionResult, AdapterError> {
     let until = Instant::now() + deadline.remaining();
-    if is_secure(element, until) {
+    if may_be_secure(element, until) {
         return Err(no_text_value(
             "Text in a secure field cannot be selected by its content",
         ));
@@ -104,13 +104,13 @@ fn range_value(start: usize, length: usize) -> Result<CFType, AdapterError> {
 }
 
 /// A secure field's text never leaves the adapter, so matching against it would turn select-text into an oracle.
-fn is_secure(element: &AXElement, until: Instant) -> bool {
+/// The check fails closed: a role or subrole that cannot be read counts as secure.
+fn may_be_secure(element: &AXElement, until: Instant) -> bool {
     ["AXRole", "AXSubrole"].iter().any(|attribute| {
-        surface_read::string(element, attribute, until)
-            .ok()
-            .flatten()
-            .as_deref()
-            == Some("AXSecureTextField")
+        match surface_read::string(element, attribute, until) {
+            Ok(value) => value.as_deref() == Some("AXSecureTextField"),
+            Err(_) => true,
+        }
     })
 }
 

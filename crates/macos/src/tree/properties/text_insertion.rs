@@ -97,7 +97,9 @@ mod imp {
                 .map(|first| caret(first.x, &first));
         }
         let previous = bounds_for_range(element, at - 1, 1, deadline)?;
-        if string_for_range(element, at - 1, 1, deadline).as_deref() != Some("\n") {
+        if may_be_secure(element, deadline)
+            || string_for_range(element, at - 1, 1, deadline).as_deref() != Some("\n")
+        {
             return Some(caret(previous.x + previous.width, &previous));
         }
         let window = (at - 1).min(PARAGRAPH_WINDOW);
@@ -149,6 +151,17 @@ mod imp {
             y: rect.origin.y,
             width: rect.size.width,
             height: rect.size.height,
+        })
+    }
+
+    /// A secure field's characters are never read, not even one for caret geometry; an unreadable role counts
+    /// as secure.
+    fn may_be_secure(element: &AXElement, deadline: Deadline) -> bool {
+        ["AXRole", "AXSubrole"].iter().any(|attribute| {
+            match super::super::attributes::copy_string_attr_result(element, attribute, deadline) {
+                Ok(value) => value.as_deref() == Some("AXSecureTextField"),
+                Err(_) => true,
+            }
         })
     }
 
