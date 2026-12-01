@@ -1,0 +1,102 @@
+use super::{legacy_engine::LegacyEngine, locate, model_walk, query, read_window};
+use crate::wait::deadline::{now, sleep};
+use crate::{
+    AppId, AppModel, Deadline, EngineError, PlatformAdapter, RefusalCode, Target, WaitCondition,
+    WaitOutcome,
+};
+use std::time::Duration;
+
+impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
+    pub(super) fn wait_for(
+        &self,
+        app: &AppId,
+        condition: &WaitCondition,
+        deadline: Deadline,
+    ) -> Result<WaitOutcome, EngineError> {
+        let started = now();
+        let mut version = 0;
+        while !deadline.is_expired() {
+            let model = self.with_state(app, deadline, |live, state, file| {
+                let previous = state.history.latest();
+                version = previous.map_or(version, |model| model.version);
+                let window = match condition {
+                    WaitCondition::Gone { target }
+                    | WaitCondition::State { target, .. }
+                    | WaitCondition::Focus { target } => {
+                        previous.and_then(|model| locate::window_hint(model, target))
+                    }
+                    _ => None,
+                };
+                let model = match read_window::refresh(&self.adapter, live, state, window, deadline)
+                {
+                    Err(error) if window.is_some() && error.code == RefusalCode::WindowNotFound => {
+                        read_window::refresh(&self.adapter, live, state, None, deadline)?
+                    }
+                    result => result?,
+                };
+                state.save(file)?;
+                Ok(model)
+            });
+            match model {
+                Ok(model) => {
+                    version = model.version;
+                    if met(&model, condition)? {
+                        return Ok(outcome(true, version, started));
+                    }
+                }
+                Err(error) if error.code == RefusalCode::Timeout => {
+                    if deadline.is_expired() {
+                        break;
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+            sleep(deadline.remaining().min(Duration::from_millis(100)));
+        }
+        Ok(outcome(false, version, started))
+    }
+}
+
+fn met(model: &AppModel, condition: &WaitCondition) -> Result<bool, EngineError> {
+    Ok(match condition {
+        WaitCondition::Text { text } => !query::search(model, text, None).is_empty(),
+        WaitCondition::Gone { target } => resolve(model, target)?.is_none(),
+        WaitCondition::Window { title, kind } => model.windows.iter().any(|window| {
+            title
+                .as_ref()
+                .is_none_or(|title| window.title.to_lowercase().contains(&title.to_lowercase()))
+                && kind.is_none_or(|kind| window.kind == kind)
+        }),
+        WaitCondition::Focus { target } => {
+            resolve(model, target)?.is_some_and(|id| model.focused == Some(id))
+        }
+        WaitCondition::State { target, state } => resolve(model, target)?
+            .and_then(|id| model_walk::control(model, id))
+            .is_some_and(|control| control.state.states.contains(state)),
+    })
+}
+
+fn resolve(model: &AppModel, target: &Target) -> Result<Option<crate::NodeId>, EngineError> {
+    match locate::resolve(model, target) {
+        Ok(id) => Ok(Some(id)),
+        Err(error)
+            if matches!(
+                error.code,
+                RefusalCode::StaleRef | RefusalCode::ElementNotFound
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn outcome(met: bool, version: u64, started: std::time::Instant) -> WaitOutcome {
+    let elapsed_ms =
+        u64::try_from(now().saturating_duration_since(started).as_millis()).unwrap_or(u64::MAX);
+    WaitOutcome {
+        met,
+        version,
+        elapsed_ms,
+    }
+}

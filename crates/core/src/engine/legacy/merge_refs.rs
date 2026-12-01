@@ -1,0 +1,32 @@
+use super::{app_state::LegacyAppState, model_walk, ref_binding::RefBinding};
+use crate::{AppModel, Item, NodeId, WindowSummary};
+use std::collections::HashSet;
+
+pub(super) fn update(
+    state: &mut LegacyAppState,
+    model: &AppModel,
+    selected: Option<&WindowSummary>,
+    refs: Vec<RefBinding>,
+) {
+    let mut cached = HashSet::new();
+    model_walk::visit(model, |window, _, node| {
+        if window != selected.map(|summary| summary.id) {
+            cached.insert(node.id());
+        }
+    });
+    let refreshed: HashSet<_> = refs.iter().map(|binding| binding.id).collect();
+    state
+        .refs
+        .retain(|binding| cached.contains(&binding.id) && !refreshed.contains(&binding.id));
+    state.refs.extend(refs);
+}
+
+pub(super) fn preserve_rebound(items: &mut [Item], rebound: &HashSet<NodeId>) {
+    for item in items {
+        match item {
+            Item::Block(block) => preserve_rebound(&mut block.items, rebound),
+            Item::Control(control) => control.rebound |= rebound.contains(&control.id),
+            Item::Text(_) => {}
+        }
+    }
+}

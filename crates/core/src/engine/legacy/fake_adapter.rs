@@ -1,0 +1,213 @@
+use crate::adapter::{
+    ActionOps, InputOps, ObservationOps, SystemOps, minimal_accessibility_node, observed_tree,
+};
+use crate::locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree};
+use crate::{
+    AccessibilityNode, ActionRequest, ActionResult, AdapterError, AppInfo, Deadline, ElementState,
+    IdentifierEvidence, InteractionLease, LiveElement, LiveIdentity, LocatorField, NativeHandle,
+    ProcessId, ProcessIdentity, Rect, RefEntry, SurfaceInfo, WindowFilter, WindowInfo, WindowState,
+};
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+pub(super) struct FakeAdapter {
+    pub(super) windows: Mutex<Vec<WindowInfo>>,
+    pub(super) trees: Mutex<HashMap<String, AccessibilityNode>>,
+    pub(super) reads: Mutex<Vec<String>>,
+    pub(super) actions: Mutex<Vec<ActionRequest>>,
+    pub(super) next_action: Mutex<Option<Result<ActionResult, AdapterError>>>,
+}
+
+impl FakeAdapter {
+    pub(super) fn new() -> Self {
+        Self {
+            windows: Mutex::new(vec![
+                window("w-1", "Main", true),
+                window("w-2", "Extra", false),
+            ]),
+            trees: Mutex::new(HashMap::from([
+                ("w-1".into(), tree("Ready", "axtok1:run")),
+                ("w-2".into(), tree("Other", "axtok1:other")),
+            ])),
+            reads: Mutex::new(Vec::new()),
+            actions: Mutex::new(Vec::new()),
+            next_action: Mutex::new(None),
+        }
+    }
+}
+
+impl ObservationOps for FakeAdapter {
+    fn list_apps(&self, _deadline: Deadline) -> Result<Vec<AppInfo>, AdapterError> {
+        Ok(vec![app()])
+    }
+
+    fn list_windows(
+        &self,
+        _filter: &WindowFilter,
+        _deadline: Deadline,
+    ) -> Result<Vec<WindowInfo>, AdapterError> {
+        Ok(self.windows.lock().unwrap().clone())
+    }
+
+    fn list_surfaces(
+        &self,
+        _process: ProcessIdentity,
+        _deadline: Deadline,
+    ) -> Result<Vec<SurfaceInfo>, AdapterError> {
+        Ok(vec![SurfaceInfo {
+            id: "w-2".into(),
+            kind: "sheet".into(),
+            title: Some("Extra".into()),
+            item_count: None,
+            unclassified: Vec::new(),
+        }])
+    }
+
+    fn retains_element_tokens(&self) -> bool {
+        true
+    }
+
+    fn observe_tree(
+        &self,
+        root: ObservationRoot<'_>,
+        _request: &ObservationRequest,
+    ) -> Result<ObservedTree, AdapterError> {
+        match root {
+            ObservationRoot::Window(window) => {
+                self.reads.lock().unwrap().push(window.id.clone());
+                observed_tree(&root, self.trees.lock().unwrap()[&window.id].clone())
+            }
+            ObservationRoot::Element { .. } => observed_tree(&root, button("axtok1:run")),
+            _ => Err(AdapterError::not_supported("observe_tree")),
+        }
+    }
+
+    fn resolve_element_strict(
+        &self,
+        entry: &RefEntry,
+        _deadline: Deadline,
+    ) -> Result<NativeHandle, AdapterError> {
+        Ok(NativeHandle::new(entry.clone()))
+    }
+
+    fn get_live_element(
+        &self,
+        handle: &NativeHandle,
+        _deadline: Deadline,
+    ) -> Result<LiveElement, AdapterError> {
+        let entry = handle.downcast_ref::<RefEntry>().unwrap();
+        let mut identifiers = IdentifierEvidence::absent();
+        if let Some(token) = &entry.identity.retained_object {
+            identifiers = identifiers.with_retained_object(token.clone());
+        }
+        Ok(LiveElement {
+            identity: LiveIdentity {
+                name: field(entry.identity.name.clone()),
+                description: field(entry.identity.description.clone()),
+                identifiers,
+            },
+            state: ElementState {
+                role: entry.identity.role.clone(),
+                states: entry.capabilities.states.clone(),
+                value: entry.identity.value.clone(),
+                enabled: Some(true),
+                hidden: Some(false),
+                offscreen: Some(false),
+            },
+            states_complete: true,
+            bounds: entry.geometry.bounds,
+            available_actions: entry.capabilities.available_actions.clone(),
+        })
+    }
+
+    fn hit_test(
+        &self,
+        _handle: &NativeHandle,
+        _point: crate::Point,
+        _deadline: Deadline,
+    ) -> Result<crate::adapter::hit_test::HitTestResult, AdapterError> {
+        Ok(crate::adapter::hit_test::HitTestResult::ReachesTarget)
+    }
+}
+
+fn field(value: Option<String>) -> LocatorField<String> {
+    value.map_or(LocatorField::Absent, LocatorField::Known)
+}
+
+impl ActionOps for FakeAdapter {
+    fn execute_action(
+        &self,
+        _handle: &NativeHandle,
+        request: ActionRequest,
+        _lease: &InteractionLease,
+    ) -> Result<ActionResult, AdapterError> {
+        self.actions.lock().unwrap().push(request);
+        self.next_action
+            .lock()
+            .unwrap()
+            .take()
+            .unwrap_or_else(|| Ok(ActionResult::delivered_unverified("click")))
+    }
+}
+
+impl InputOps for FakeAdapter {}
+
+impl SystemOps for FakeAdapter {
+    crate::adapter::guarded_interaction_lease!();
+    crate::adapter::exact_window_focus!();
+}
+
+pub(super) fn app() -> AppInfo {
+    AppInfo {
+        name: "Fixture".into(),
+        pid: ProcessId::new(42),
+        bundle_id: Some("org.example.fixture".into()),
+        process_instance: Some("fixture-instance".into()),
+        presentation: None,
+    }
+}
+
+fn window(id: &str, title: &str, focused: bool) -> WindowInfo {
+    let app = app();
+    WindowInfo {
+        id: id.into(),
+        title: title.into(),
+        app: app.name,
+        pid: app.pid,
+        process_instance: app.process_instance,
+        bounds: Some(Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+        }),
+        state: WindowState {
+            is_focused: focused,
+            visible: Some(true),
+            ..WindowState::default()
+        },
+    }
+}
+
+pub(super) fn tree(text: &str, token: &str) -> AccessibilityNode {
+    let mut window = minimal_accessibility_node("window", "Fixture");
+    let mut group = minimal_accessibility_node("group", "Panel");
+    let mut label = minimal_accessibility_node("statictext", text);
+    label.identity.retained_object = Some(format!("{token}:text"));
+    group.children = vec![label, button(token)];
+    window.children = vec![group];
+    window
+}
+
+pub(super) fn button(token: &str) -> AccessibilityNode {
+    let mut node = minimal_accessibility_node("button", "Run");
+    node.identity.retained_object = Some(token.into());
+    node.presentation.bounds = Some(Rect {
+        x: 1.0,
+        y: 1.0,
+        width: 20.0,
+        height: 20.0,
+    });
+    node.presentation.available_actions = vec![crate::actions::capability::CLICK.into()];
+    node
+}
