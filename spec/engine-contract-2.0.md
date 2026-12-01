@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v18 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v18.1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -106,7 +106,8 @@ ControlState { states: Vec<String>, options: Option<Vec<String>>, actions: Vec<S
 - The engine maps platform roles to `RoleWord` (table in `spec/format-2.0.md`); no platform role name crosses
   the seam.
 - Secure fields (AXSecureTextField or the secure subrole): the engine never sends their real value. `value` is
-  `"••••"` when non-empty, `None` when empty or when the length can't be read (the value itself is never read to
+  the core format's fixed mask (`"••••••••"`, eight bullets whatever the length, tabref's format-0.3) when
+  non-empty, `None` when empty or when the length can't be read (the value itself is never read to
   find out), `states` carries `secure`, and a fill or type readback on one is
   masked the same way. Text and `--json` output therefore mask with no surface rule to get wrong.
 - `options` is `None` when reading them would mean opening a menu or popup.
