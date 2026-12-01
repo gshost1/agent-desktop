@@ -10,6 +10,7 @@ mod scroll_loaded_items;
 mod scroll_page;
 mod scroll_plan;
 mod scroll_read;
+pub(crate) mod scroll_report;
 mod scroll_reveal;
 pub(crate) mod scroll_search;
 mod scroll_search_step;

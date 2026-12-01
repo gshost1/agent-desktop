@@ -3,6 +3,18 @@ use crate::actions::capability::{SCROLL, contains};
 use crate::tree::state::{HIDDEN, has_state};
 use crate::{AppModel, Block, BlockKind, EngineError, Item, NodeId, Rect, RefEntry};
 
+/// The block kinds that scroll their content: collections, web areas, and the platform's scroll areas and
+/// regions. Both a labelled scroll target and the window's main scroll area are chosen from these; the main area
+/// counts a scroll area or region only when it scrolls itself, since a landmark region's bounds are its whole
+/// content and its first child is no scroll target.
+pub(super) fn is_scrollable_block(kind: &BlockKind) -> bool {
+    match kind {
+        BlockKind::List | BlockKind::Table | BlockKind::Outline | BlockKind::WebArea => true,
+        BlockKind::Other(role) => matches!(role.as_str(), "region" | "scrollarea"),
+        _ => false,
+    }
+}
+
 pub(super) fn main_area(
     model: &AppModel,
     state: &LegacyAppState,
@@ -79,10 +91,9 @@ fn visit(block: &Block, state: &LegacyAppState, areas: &mut ScrollAreas) -> Visi
     }
     content.bounds = own_bounds.or(content.bounds);
     content.first_ref = own_scroll.or(content.first_ref);
-    if matches!(
-        block.kind,
-        BlockKind::List | BlockKind::Table | BlockKind::Outline | BlockKind::WebArea
-    ) && let Some(target) = content.first_ref
+    if is_scrollable_block(&block.kind)
+        && (!matches!(block.kind, BlockKind::Other(_)) || own_scroll.is_some())
+        && let Some(target) = content.first_ref
     {
         let area = content.bounds.map_or(0.0, |rect| rect.width * rect.height);
         if areas.largest.is_none_or(|(largest, _)| area > largest) {
