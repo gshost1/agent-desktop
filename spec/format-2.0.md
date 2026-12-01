@@ -303,9 +303,9 @@ The binary on `feat/deskref-2` does not yet do these; each lands with the view r
 text output (the binary prints JSON in both modes until the renderer), `do STEP` as arguments, the §D7 texts of
 `target_kind` and the menu-path refusals, `scroll down|up eN` and
 `scroll down|up in "<label>"` (`Target::Block`), `snap --all`, `deskref --stop-resident` and
-`DESKREF_RESIDENT`, the resident process itself, `--pointer` / `DESKREF_POINTER` (§D3.0), the 8-bullet mask (the
-engine still sends `"••••"`; contract and engine follow the core), and a failed `do`'s `--json` details as §A11 pins
-them (`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
+`DESKREF_RESIDENT`, the resident process itself, §D3.0's pointer refusal text and hint (the flag and
+`DESKREF_POINTER` work; the refusal still carries the engine's own message), and a failed `do`'s `--json` details as
+§A11 pins them (`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
 
 ## D12. Settled points
 
