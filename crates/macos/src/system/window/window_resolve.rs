@@ -1,4 +1,4 @@
-use agent_desktop_core::{AdapterError, ErrorCode, WindowInfo};
+use agent_desktop_core::{AdapterError, ErrorCode, WINDOW_INVENTORY_TIMEOUT_KIND, WindowInfo};
 
 use crate::system::window::cg_window::WindowRecord;
 use crate::system::window::window_resolve_errors::{
@@ -19,17 +19,26 @@ pub(crate) fn window_element_for_info(
     win: &WindowInfo,
     deadline: agent_desktop_core::Deadline,
 ) -> Result<AXElement, AdapterError> {
-    window_element_for_info_with_deadline(
+    window_element_for_info_until(
         win,
         std::time::Instant::now()
             .checked_add(deadline.remaining())
             .ok_or_else(|| AdapterError::new(ErrorCode::InvalidArgs, "deadline is out of range"))?,
+        false,
     )
 }
 
 pub(crate) fn window_element_for_info_with_deadline(
     win: &WindowInfo,
     deadline: std::time::Instant,
+) -> Result<AXElement, AdapterError> {
+    window_element_for_info_until(win, deadline, true)
+}
+
+fn window_element_for_info_until(
+    win: &WindowInfo,
+    deadline: std::time::Instant,
+    allow_ax_fallback: bool,
 ) -> Result<AXElement, AdapterError> {
     if win.is_process_owner() && win.title.is_empty() {
         return Err(AdapterError::app_has_no_window(&win.app));
@@ -40,7 +49,7 @@ pub(crate) fn window_element_for_info_with_deadline(
             pid, &win.title, deadline,
         );
     }
-    resolve_window_element_strict(win, deadline, &LiveWindowSources)
+    resolve_window_element_strict(win, deadline, &LiveWindowSources, allow_ax_fallback)
 }
 
 pub(crate) fn resolve_capture_window(
@@ -168,9 +177,27 @@ fn resolve_window_element_strict(
     win: &WindowInfo,
     deadline: std::time::Instant,
     sources: &impl WindowSources,
+    allow_ax_fallback: bool,
 ) -> Result<AXElement, AdapterError> {
-    crate::tree::locator_deadline::remaining(deadline)?;
-    let (window_number, record) = locate_verified_record_until(win, deadline, sources)?;
+    let remaining = crate::tree::locator_deadline::remaining(deadline)?;
+    let reserve = if allow_ax_fallback {
+        crate::tree::locator_deadline::MAX_IPC_SLICE.min(remaining / 2)
+    } else {
+        std::time::Duration::ZERO
+    };
+    let (window_number, record) =
+        match locate_verified_record_until(win, deadline - reserve, sources) {
+            Err(error)
+                if allow_ax_fallback
+                    && error.code == ErrorCode::Timeout
+                    && error.details.as_ref().is_some_and(|details| {
+                        details["kind"] == WINDOW_INVENTORY_TIMEOUT_KIND
+                    }) =>
+            {
+                return resolve_element_by_ax_number(win, deadline, sources).ok_or(error);
+            }
+            result => result?,
+        };
     crate::tree::locator_deadline::remaining(deadline)?;
     let pid = crate::system::process::process_identity::to_pid_t(win.pid)?;
     if let Some(element) = sources.element(pid, window_number, record.title.as_deref(), deadline)? {
@@ -178,6 +205,33 @@ fn resolve_window_element_strict(
     }
     require_live_offscreen_window(win, &record, deadline, sources)?;
     Err(window_not_accessible(&win.id))
+}
+
+fn resolve_element_by_ax_number(
+    win: &WindowInfo,
+    deadline: std::time::Instant,
+    sources: &impl WindowSources,
+) -> Option<AXElement> {
+    let number = parse_window_number(&win.id)?;
+    let pid = crate::system::process::process_identity::to_pid_t(win.pid).ok()?;
+    let instance = win.process_instance.as_deref()?;
+    if !sources.matches_instance(pid, instance).ok()? {
+        return None;
+    }
+    let mut matches = sources
+        .numbered_ax_windows(pid, deadline)
+        .ok()?
+        .into_iter()
+        .filter(|(actual, _)| *actual == number);
+    let (_, element) = matches.next()?;
+    if matches.next().is_some()
+        || sources.element_pid(&element, deadline)? != pid
+        || !sources.matches_instance(pid, instance).ok()?
+        || std::time::Instant::now() >= deadline
+    {
+        return None;
+    }
+    Some(element)
 }
 
 fn require_live_offscreen_window(

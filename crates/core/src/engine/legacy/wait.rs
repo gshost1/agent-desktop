@@ -1,6 +1,7 @@
 use super::locator_description::LocatorDescription;
 use super::{
-    action_settle::net_changes, legacy_engine::LegacyEngine, locate, model_walk, read_window,
+    action_settle::net_changes, degraded_inventory, legacy_engine::LegacyEngine, locate,
+    model_walk, read_window,
 };
 use crate::wait::deadline::{now, sleep};
 use crate::{
@@ -127,7 +128,10 @@ fn met(
             });
             found
         }
-        WaitCondition::Gone { target } => resolve(model, descriptions, target)?.is_none(),
+        WaitCondition::Gone { target } => {
+            !degraded_inventory::cg_truncated(model)
+                && resolve(model, descriptions, target)?.is_none()
+        }
         WaitCondition::Window { title, kind } => model.windows.iter().any(|window| {
             title
                 .as_ref()

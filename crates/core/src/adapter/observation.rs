@@ -1,6 +1,7 @@
 use crate::{
     AccessibilityNode, AdapterError, AppInfo, Deadline, Rect, SnapshotSurface, SurfaceInfo,
     WindowInfo,
+    adapter::accessibility_window::AccessibilityWindow,
     adapter::live_element::LiveElement,
     adapter::native_handle::NativeHandle,
     locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree},
@@ -78,12 +79,12 @@ pub trait ObservationOps: Send + Sync {
         Err(AdapterError::not_supported("list_windows"))
     }
 
-    /// Reads window identities from accessibility as a partial inventory.
+    /// Reads the engine's partial inventory with native kind evidence when available.
     fn list_accessibility_windows(
         &self,
         _app: &AppInfo,
         _deadline: Deadline,
-    ) -> Result<Vec<WindowInfo>, AdapterError> {
+    ) -> Result<Vec<AccessibilityWindow>, AdapterError> {
         Err(AdapterError::not_supported("list_accessibility_windows"))
     }
 
@@ -221,6 +222,15 @@ pub trait ObservationOps: Send + Sync {
         Err(AdapterError::not_supported("list_surfaces"))
     }
 
+    /// Reads surface kinds for engine window summaries.
+    fn list_engine_window_surfaces(
+        &self,
+        process: crate::ProcessIdentity,
+        deadline: Deadline,
+    ) -> Result<Vec<SurfaceInfo>, AdapterError> {
+        self.list_surfaces(process, deadline)
+    }
+
     /// The surfaces an action can raise over an application: its sheets,
     /// menus, popovers and alerts, without content pages an adapter also lists
     /// as surfaces. An action reports these after it lands.
@@ -232,13 +242,10 @@ pub trait ObservationOps: Send + Sync {
         self.list_surfaces(process, deadline)
     }
 
-    /// Reads an already-open OS-chrome surface - the Start menu, the taskbar,
-    /// the notification area, the Action Center - into the window identity
-    /// the observation stack consumes. It only reads what is already up and
-    /// never raises anything, which is why it takes a deadline and no
-    /// interaction policy. An adapter that does not implement it answers with
-    /// this default, and core's app-less surface resolution falls through to
-    /// the application-owned path exactly as it did before the seam existed.
+    /// Returns the observation window identity of an already-open OS surface
+    /// such as the Start menu, taskbar, notification area, or Action Center.
+    /// This read raises nothing. Adapters that return the default let app-less
+    /// resolution fall through to the application-owned path.
     fn resolve_shell_surface(
         &self,
         _surface: SnapshotSurface,
@@ -347,11 +354,10 @@ pub trait ObservationOps: Send + Sync {
 
     fn hit_test(
         &self,
-        handle: &NativeHandle,
-        point: crate::Point,
+        _handle: &NativeHandle,
+        _point: crate::Point,
         _deadline: Deadline,
     ) -> Result<crate::adapter::hit_test::HitTestResult, AdapterError> {
-        let _ = (handle, point);
         Err(AdapterError::not_supported("hit_test"))
     }
 
@@ -362,11 +368,10 @@ pub trait ObservationOps: Send + Sync {
     /// so the adapter never re-identifies the ref by a rule of its own.
     fn confirm_pointer_receiver(
         &self,
-        handle: &NativeHandle,
-        point: crate::Point,
-        deadline: Deadline,
+        _handle: &NativeHandle,
+        _point: crate::Point,
+        _deadline: Deadline,
     ) -> Result<(), AdapterError> {
-        let _ = (handle, point, deadline);
         Ok(())
     }
 
