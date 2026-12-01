@@ -46,3 +46,7 @@ impl Recording {
             .map_err(|err| replay_failure(format!("recording did not serialize: {err}")))
     }
 }
+
+#[cfg(test)]
+#[path = "recording_r1_tests.rs"]
+mod r1_tests;
