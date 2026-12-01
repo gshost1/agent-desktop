@@ -1,317 +1,78 @@
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
-
-mod batch;
 mod cli;
 mod cli_args;
-mod command_policy;
-mod diagnostic;
 mod dispatch;
-mod mcp;
-mod visual_debug;
 
-/// Shared blanket-default `PlatformAdapter` test double, sourced once from
-/// `tests/support/noop_ops.rs` (also consumed by the standalone
-/// `conformance` integration-test crate) and reused by any in-crate unit
-/// test that needs "some adapter" without exercising a live capability.
-#[cfg(test)]
-#[path = "../tests/support/noop_ops.rs"]
-mod test_noop_ops;
+use std::{env, io, process::ExitCode};
 
-use agent_desktop_core::{
-    AdapterError, AppError, ErrorCode, SystemOps,
-    context::{CommandContext, WaitSelector},
-    response::output::{ErrorPayload, Response},
-    session::resolve_active_session,
-};
-use clap::{CommandFactory, FromArgMatches};
-use cli::{
-    Cli, Commands,
-    emit::{emit_with_error_line, finish, report_output_failure},
-};
-use dispatch::pre_dispatch_error;
-#[cfg(target_os = "macos")]
-use std::io::{BufWriter, Write};
-use std::process::ExitCode;
-
-const EXIT_INVALID_ARGS: u8 = 2;
+use agent_desktop_core::{Reply, VerbError};
+use clap::{Parser, error::ErrorKind};
 
 fn main() -> ExitCode {
-    let code = run_command();
-    #[cfg(target_os = "linux")]
-    agent_desktop_linux::end_input_session();
-    code
-}
-
-fn run_command() -> ExitCode {
-    if let Some(result) = build_adapter().run_cursor_overlay_child() {
-        return if result.is_ok() {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
-        };
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    if args.is_empty() {
+        print!("{}", cli::USAGE);
+        return ExitCode::SUCCESS;
     }
-    #[cfg(target_os = "macos")]
-    if let Some(exit_code) = run_permission_prompt_helper() {
-        return exit_code;
+    if args.as_slice() == ["help", "more"] {
+        print!("{}", cli::MORE);
+        return ExitCode::SUCCESS;
     }
-    #[cfg(target_os = "macos")]
-    if let Some(exit_code) = agent_desktop_macos::permission_guide_from_env() {
-        return ExitCode::from(exit_code);
-    }
-    #[cfg(target_os = "macos")]
-    agent_desktop_macos::stop_legacy_command_hosts();
-    run()
-}
 
-#[cfg(target_os = "macos")]
-fn run_permission_prompt_helper() -> Option<ExitCode> {
-    let (exit_code, response) = agent_desktop_macos::permission_prompt_helper_from_env()?;
-    let stdout = std::io::stdout();
-    let mut writer = BufWriter::new(stdout.lock());
-    let result = writer
-        .write_all(response.as_bytes())
-        .and_then(|()| writer.write_all(b"\n"))
-        .and_then(|()| writer.flush());
-    Some(match result {
-        Ok(()) => ExitCode::from(exit_code),
-        Err(error) => report_output_failure(error),
-    })
-}
-
-fn run() -> ExitCode {
-    #[cfg(target_os = "windows")]
-    let _ = agent_desktop_core::install_private_file_ops(Box::new(
-        agent_desktop_windows::WindowsPrivateFile,
-    ));
-
-    let matches = match root_command().try_get_matches() {
-        Ok(matches) => matches,
-        Err(e) => return report_parse_failure(e),
-    };
-    if let Some(("mcp", mcp_matches)) = matches.subcommand() {
-        return mcp::serve(mcp_matches);
-    }
-    let mut cli = match Cli::from_arg_matches(&matches) {
-        Ok(c) => c,
-        Err(e) => return report_parse_failure(e),
-    };
-
-    init_tracing(cli.visual_debug.verbose);
-
-    let mut cmd = match cli.command.take() {
-        Some(c) => c,
-        None => {
-            return match root_command().print_help() {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(write_err) => report_output_failure(write_err),
-            };
+    let (command, json) = cli::error_context(&args);
+    let args = match cli::Cli::try_parse_from(
+        std::iter::once("deskref".into()).chain(args.iter().cloned()),
+    ) {
+        Ok(args) => args,
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
+            ) =>
+        {
+            print!("{error}");
+            return ExitCode::SUCCESS;
         }
+        Err(error) => return emit_error(command, json, &cli::usage_error(error)),
     };
-
-    let cmd_name = cmd.name();
-    let lines = cli.output.lines;
-    let stdin = cli_args::stdin::input(&mut cmd).is_some();
-    if let Err(error) = cli_args::stdin::resolve_stdin_text(&mut cmd, std::io::stdin().lock()) {
-        return finish(cmd_name, Err(error), lines);
+    let verb = match cli::verb(args.command, io::stdin().lock()) {
+        Ok(verb) => verb,
+        Err(error) => return emit_error(command, args.json, &error),
+    };
+    let session = args.session.or_else(|| env::var("DESKREF_SESSION").ok());
+    let name = verb.name();
+    match dispatch::execute(verb, args.app.as_deref(), session.as_deref(), args.timeout) {
+        Ok(reply) => emit_reply(name, args.json, &reply),
+        Err(error) => emit_error(name, args.json, &error),
     }
-    finish(
-        cmd_name,
-        cli_args::stdin::redact_result(execute(cli, cmd), stdin),
-        lines,
-    )
 }
 
-/// The parsed command tree: every `Commands` variant plus `mcp`, which serves them.
-fn root_command() -> clap::Command {
-    Cli::command().subcommand(mcp::command())
-}
-
-fn report_parse_failure(e: clap::Error) -> ExitCode {
-    if matches!(
-        e.kind(),
-        clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
-    ) {
-        return match e.print() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(write_err) => report_output_failure(write_err),
-        };
-    }
-    let summary = diagnostic::clap_error_summary(&e.to_string());
-    let error = AppError::invalid_input(diagnostic::bounded_text(&summary, 512));
-    let command_name = diagnostic::clap_command_name(std::env::args().skip(1));
-    if let Err(write_err) = emit_with_error_line(
-        &Response::err(&command_name, ErrorPayload::from_app_error(&error)),
-        false,
-    ) {
-        report_output_failure(write_err)
+fn emit_reply(command: &str, json: bool, reply: &Reply) -> ExitCode {
+    let envelope = reply.envelope(command);
+    if json {
+        println!("{envelope}");
     } else {
-        ExitCode::from(EXIT_INVALID_ARGS)
-    }
-}
-
-fn execute(cli: Cli, cmd: Commands) -> Result<serde_json::Value, AppError> {
-    cli.visual_debug.validate(&cmd)?;
-    agent_desktop_core::validate_state_root_env().map_err(pre_dispatch_error)?;
-    match cmd {
-        Commands::Version => {
-            agent_desktop_core::commands::version::execute().map_err(pre_dispatch_error)
-        }
-        Commands::Skills(a) => dispatch::system::skills(a).map_err(pre_dispatch_error),
-        cmd => {
-            let wait_selector = build_wait_selector(&cli)?;
-            let session_id = resolve_active_session(
-                cli.identity.session.as_deref(),
-                std::env::var("AGENT_DESKTOP_SESSION").ok().as_deref(),
-            )
-            .map_err(pre_dispatch_error)?;
-            let context =
-                CommandContext::new(session_id, cli.output.trace, cli.output.trace_strict)
-                    .map_err(pre_dispatch_error)?
-                    .with_headed(cli.interaction.headed)
-                    .with_wait_selector(wait_selector.clone());
-            let agent_id = cli
-                .identity
-                .agent_id
-                .clone()
-                .or_else(|| std::env::var("AGENT_DESKTOP_AGENT_ID").ok());
-            let context = context
-                .with_agent_id(agent_id)
-                .map_err(pre_dispatch_error)?;
-            if let Some(wait) = wait_selector.as_ref() {
-                validate_wait_for_command(&cmd, wait)?;
-            }
-            execute_with_adapter(cmd, &context, &cli.visual_debug)
+        println!("{envelope:#}");
+        if let Some(error) = reply.error() {
+            error_line(error);
         }
     }
+    reply
+        .error()
+        .map_or(ExitCode::SUCCESS, |error| error.exit_code().into())
 }
 
-fn build_wait_selector(cli: &Cli) -> Result<Option<WaitSelector>, AppError> {
-    let query = cli
-        .post_action_wait
-        .wait_for
-        .as_ref()
-        .map(|raw| (raw, false))
-        .or_else(|| {
-            cli.post_action_wait
-                .wait_for_gone
-                .as_ref()
-                .map(|raw| (raw, true))
-        });
-    let Some((query_raw, gone)) = query else {
-        if cli.post_action_wait.wait_timeout.is_some() {
-            return Err(AppError::invalid_input_with_suggestion(
-                "--wait-timeout requires --wait-for or --wait-for-gone",
-                "Add a selector wait flag or remove --wait-timeout",
-            ));
-        }
-        return Ok(None);
-    };
-    Ok(Some(WaitSelector {
-        query_raw: query_raw.clone(),
-        gone,
-        timeout_ms: cli
-            .post_action_wait
-            .wait_timeout
-            .unwrap_or(agent_desktop_core::DEFAULT_POST_ACTION_WAIT_MS),
-    }))
+fn emit_error(command: &str, json: bool, error: &VerbError) -> ExitCode {
+    if json {
+        println!("{}", Reply::error_envelope(command, error));
+    } else {
+        error_line(error);
+    }
+    error.exit_code().into()
 }
 
-fn validate_wait_for_command(cmd: &Commands, wait: &WaitSelector) -> Result<(), AppError> {
-    if !cmd.supports_post_action_wait() {
-        return Err(AppError::invalid_input_with_suggestion(
-            format!(
-                "Command '{}' does not support --wait-for or --wait-for-gone",
-                cmd.name()
-            ),
-            "Use snapshot --wait-for \"<selector>\" or a supported ref action (click, type, …).",
-        ));
+fn error_line(error: &VerbError) {
+    eprintln!("error {}: {}", error.code, error.message);
+    if let Some(hint) = &error.hint {
+        eprintln!("hint: {hint}");
     }
-    agent_desktop_core::commands::query::validate_selector(&wait.query_raw)?;
-    Ok(())
 }
-
-fn execute_with_adapter(
-    mut cmd: Commands,
-    context: &CommandContext,
-    debug: &visual_debug::options::DebugOptions,
-) -> Result<serde_json::Value, AppError> {
-    #[cfg(target_os = "windows")]
-    if let Err(bootstrap_error) = agent_desktop_windows::ensure_owned_process_mta_and_dpi() {
-        return Err(pre_dispatch_error(bootstrap_error.into()));
-    }
-
-    let adapter = build_adapter();
-    let adapter: &dyn agent_desktop_core::PlatformAdapter = &adapter;
-    command_policy::prepare_connections(&cmd, adapter, context.session_id());
-    let report =
-        command_policy::read_permission_report(&cmd, adapter).map_err(pre_dispatch_error)?;
-    command_policy::preflight(&cmd, &report)?;
-    command_policy::preflight_context(&cmd, context)?;
-
-    if debug.debug && report.screen_recording_denied() {
-        return Err(pre_dispatch_error(
-            AdapterError::new(
-                ErrorCode::PermDenied,
-                "Visual debug requires Screen Recording permission",
-            )
-            .with_suggestion(
-                report
-                    .screen_recording_suggestion()
-                    .unwrap_or("Grant Screen Recording permission and retry"),
-            )
-            .into(),
-        ));
-    }
-    let capture = match visual_debug::DebugCapture::prepare(&mut cmd, debug, adapter, context) {
-        Ok(capture) => capture,
-        Err(error) => return Err(pre_dispatch_error(error)),
-    };
-    let mut result = dispatch::dispatch(cmd, adapter, &report, context);
-    if let Some(capture) = capture {
-        capture.finish(&mut result, adapter, context);
-    }
-    result
-}
-
-/// The platform adapter, wrapped so web pages in a browser that exposes a
-/// DevTools endpoint are read and driven over CDP through the same commands.
-fn build_adapter() -> impl agent_desktop_core::PlatformAdapter {
-    agent_desktop_web::WebChannelAdapter::new(build_platform_adapter())
-}
-
-fn build_platform_adapter() -> impl agent_desktop_core::PlatformAdapter {
-    #[cfg(target_os = "macos")]
-    {
-        agent_desktop_macos::MacOSAdapter::new()
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        agent_desktop_windows::WindowsAdapter::new()
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        agent_desktop_linux::release_input_on_signals();
-        agent_desktop_linux::LinuxAdapter::new()
-    }
-
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-    compile_error!("Unsupported platform")
-}
-
-fn init_tracing(verbose: bool) {
-    use tracing_subscriber::{EnvFilter, fmt};
-    let filter = if verbose { "debug" } else { "warn" };
-    fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(filter)),
-        )
-        .with_writer(std::io::stderr)
-        .with_ansi(false)
-        .init();
-}
-
-#[cfg(test)]
-#[path = "tests/main_tests.rs"]
-mod main_tests;

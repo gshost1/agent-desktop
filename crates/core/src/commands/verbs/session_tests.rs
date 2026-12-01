@@ -1,0 +1,176 @@
+use crate::{
+    Deadline, Delivery, EngineAction, EngineCall, MemorySessionState, NodeId, PointerButton,
+    RefNumber, RoleWord, SessionState, Target,
+};
+
+use super::{snap_options::SnapOptions, target_spec::TargetSpec, test_support::*, verb::Verb};
+
+#[test]
+fn open_focuses_selected_window_and_snap_reuses_current_app() {
+    let app = app(1, "Editor");
+    let engine = replay(vec![
+        record(
+            EngineCall::Launch {
+                name: app.name.clone(),
+            },
+            &app,
+        ),
+        windows(&app),
+        record(
+            EngineCall::Focus {
+                app: app.clone(),
+                window: NodeId(10),
+            },
+            Delivery::Delivered,
+        ),
+        observed(
+            &app,
+            Some(NodeId(10)),
+            vec![control(12, "Save", RoleWord::Button)],
+        ),
+        observed(&app, None, vec![control(12, "Save", RoleWord::Button)]),
+    ]);
+    let mut state = MemorySessionState::new();
+    let deadline = Deadline::standard().unwrap();
+    let mut ctx = context(&engine, &mut state, &deadline);
+    let open = Verb::Open {
+        name: Some(app.name.clone()),
+        window: Some(1),
+    }
+    .execute(&mut ctx)
+    .unwrap()
+    .data();
+    let snap = Verb::Snap(SnapOptions::default())
+        .execute(&mut ctx)
+        .unwrap()
+        .data();
+    let at = "/observation/model/windows/0/body/items/0/ref";
+    assert_eq!(open.pointer(at).unwrap(), "e1");
+    assert_eq!(snap.pointer(at).unwrap(), "e1");
+    assert_eq!(state.cursor(&app), Some(7));
+    assert_eq!(state.current_app(), Some(app));
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn app_priority_is_explicit_exact_then_insensitive_then_session_then_frontmost() {
+    let first = app(1, "Editor");
+    let exact = app(2, "EDITOR");
+    let engine = replay(vec![
+        record(EngineCall::Apps, [&first, &exact]),
+        observed(&exact, None, vec![]),
+        record(EngineCall::Apps, [&first, &exact]),
+        observed(&first, None, vec![]),
+        observed(&first, None, vec![]),
+        record(EngineCall::Apps, [&exact, &first]),
+        observed(&exact, None, vec![]),
+        record(EngineCall::Apps, [&exact, &first]),
+    ]);
+    let mut state = MemorySessionState::new();
+    let deadline = Deadline::standard().unwrap();
+    let mut ctx = context(&engine, &mut state, &deadline);
+    ctx.session.set_current_app(&first);
+    for (explicit, expected) in [
+        (Some("EDITOR"), &exact),
+        (Some("editor"), &first),
+        (None, &first),
+    ] {
+        ctx.app = explicit;
+        Verb::Snap(SnapOptions::default())
+            .execute(&mut ctx)
+            .unwrap();
+        assert_eq!(ctx.session.current_app().as_ref(), Some(expected));
+    }
+    let mut fresh = MemorySessionState::new();
+    let mut ctx = context(&engine, &mut fresh, &deadline);
+    Verb::Snap(SnapOptions::default())
+        .execute(&mut ctx)
+        .unwrap();
+    assert_eq!(ctx.session.current_app(), Some(exact));
+    ctx.app = Some("Misspelled");
+    let error = Verb::Snap(SnapOptions::default())
+        .execute(&mut ctx)
+        .unwrap_err();
+    assert_eq!(error.code, "app_not_found");
+    assert!(error.message.contains("EDITOR, Editor"));
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn snapshot_refs_are_session_wide_and_move_the_action_cursor() {
+    let first = app(1, "Editor");
+    let other = app(2, "Other");
+    let engine = replay(vec![
+        observed(&first, None, vec![control(12, "Save", RoleWord::Button)]),
+        action(
+            &first,
+            Target::Id { id: NodeId(12) },
+            EngineAction::Click {
+                count: 2,
+                button: PointerButton::Right,
+            },
+            8,
+            None,
+        ),
+        observed(&other, None, vec![control(12, "Do", RoleWord::Button)]),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&first);
+    let deadline = Deadline::standard().unwrap();
+    let mut ctx = context(&engine, &mut state, &deadline);
+    Verb::Snap(SnapOptions::default())
+        .execute(&mut ctx)
+        .unwrap();
+    let click = |text: &str| Verb::Click {
+        target: TargetSpec::Ref(text.into()),
+        double: true,
+        right: true,
+    };
+    assert_eq!(
+        click("e1x").execute(&mut ctx).unwrap_err().code,
+        "ref_malformed"
+    );
+    assert_eq!(click("e9").execute(&mut ctx).unwrap_err().code, "stale_ref");
+    click("e1").execute(&mut ctx).unwrap();
+    assert_eq!(ctx.session.cursor(&first), Some(8));
+    ctx.session.set_current_app(&other);
+    let error = click("e1").execute(&mut ctx).unwrap_err();
+    assert_eq!(error.code, "ref_other_app");
+    assert_eq!(error.hint.as_deref(), Some("deskref open \"Editor\""));
+    let reply = Verb::Snap(SnapOptions::default())
+        .execute(&mut ctx)
+        .unwrap()
+        .data();
+    assert_eq!(
+        reply
+            .pointer("/observation/model/windows/0/body/items/0/ref")
+            .unwrap(),
+        "e2"
+    );
+    assert_eq!(ctx.session.owner(RefNumber(1)).unwrap().app, first);
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn open_without_an_app_lists_windows_in_engine_order() {
+    let a = app(1, "Front");
+    let b = app(2, "Behind");
+    let engine = replay(vec![
+        record(EngineCall::Apps, [&a, &b]),
+        windows(&a),
+        windows(&b),
+    ]);
+    let mut state = MemorySessionState::new();
+    let deadline = Deadline::standard().unwrap();
+    let reply = Verb::Open {
+        name: None,
+        window: None,
+    }
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap()
+    .data();
+    assert_eq!(reply["apps"][0]["app"]["name"], "Front");
+    assert_eq!(reply["apps"][1]["windows"][0]["id"], 10);
+    assert_eq!(state.current_app(), None);
+    assert_eq!(engine.remaining(), 0);
+}

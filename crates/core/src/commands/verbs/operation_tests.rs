@@ -1,0 +1,182 @@
+use crate::{
+    Deadline, EngineAction, EngineCall, EngineLocator, MemorySessionState, NodeId, Readback,
+    RoleWord, ScrollTo, SessionState, Target, WaitCondition, WaitOutcome,
+};
+
+use super::{
+    scroll_direction::ScrollDirection, step::Step, target_spec::TargetSpec, test_support::*,
+    verb::Verb, wait_spec::WaitSpec,
+};
+
+#[test]
+fn check_uses_expand_for_disclosure_and_row_but_not_checkbox() {
+    let app = app(1, "Editor");
+    let pairs = [
+        (
+            RoleWord::Checkbox,
+            "checkbox",
+            EngineAction::SetChecked { checked: true },
+        ),
+        (
+            RoleWord::Disclosure,
+            "disclosure",
+            EngineAction::Expand { expanded: true },
+        ),
+        (
+            RoleWord::Row,
+            "row",
+            EngineAction::Expand { expanded: false },
+        ),
+    ];
+    let engine = replay(
+        pairs
+            .iter()
+            .map(|(_, role, kind)| {
+                action(
+                    &app,
+                    Target::Locate {
+                        locator: EngineLocator::Match {
+                            name: Some("Option".into()),
+                            role: Some((*role).into()),
+                            text: None,
+                            within: None,
+                            nth: None,
+                            after: None,
+                        },
+                    },
+                    kind.clone(),
+                    8,
+                    None,
+                )
+            })
+            .collect(),
+    );
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    let deadline = Deadline::standard().unwrap();
+    let mut ctx = context(&engine, &mut state, &deadline);
+    for (role, _, _) in pairs {
+        let target = TargetSpec::Name {
+            name: "Option".into(),
+            role: Some(role),
+            qualifier: None,
+        };
+        let verb = if role == RoleWord::Row {
+            Verb::Uncheck(target)
+        } else {
+            Verb::Check(target)
+        };
+        verb.execute(&mut ctx).unwrap();
+    }
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn scroll_caps_until_and_to_end() {
+    scroll_run(Some("Stop"), 20, |_, _| (true, false, false));
+    scroll_run(None, 50, |_, _| (true, false, false));
+}
+
+#[test]
+fn scroll_stops_when_visible_immobile_or_at_end() {
+    scroll_run(Some("Stop"), 2, |step, _| (true, false, step == 2));
+    scroll_run(Some("Stop"), 2, |step, _| (step != 2, false, false));
+    scroll_run(None, 2, |step, _| (true, step == 2, false));
+}
+
+fn scroll_run(until: Option<&str>, count: u64, readback: impl Fn(u64, u64) -> (bool, bool, bool)) {
+    let app = app(1, "Editor");
+    let mut calls = vec![windows(&app)];
+    for step in 1..=count {
+        let (moved, at_end, visible) = readback(step, count);
+        calls.push(action(
+            &app,
+            Target::Id { id: NodeId(10) },
+            EngineAction::Scroll {
+                to: ScrollTo::Down { amount: 1 },
+            },
+            step,
+            Some(Readback::Scroll { moved, at_end }),
+        ));
+        if let Some(text) = until {
+            calls.push(search(&app, text, vec![hit(Some(44), visible)]));
+        }
+    }
+    let engine = replay(calls);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    let deadline = Deadline::standard().unwrap();
+    let verb = Verb::Scroll {
+        direction: ScrollDirection::Down,
+        until: until.map(str::to_owned),
+        to_end: until.is_none(),
+    };
+    let reply = verb
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap();
+    assert_eq!(
+        reply.data()["outcomes"].as_array().unwrap().len() as u64,
+        count
+    );
+    assert_eq!(state.cursor(&app), Some(count));
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn wait_timeout_preserves_wait_details() {
+    let app = app(1, "Editor");
+    let engine = replay(vec![record(
+        EngineCall::Wait {
+            app: app.clone(),
+            condition: WaitCondition::Text {
+                text: "Ready".into(),
+            },
+        },
+        WaitOutcome {
+            met: false,
+            version: 9,
+            elapsed_ms: 150,
+        },
+    )]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    let deadline = Deadline::standard().unwrap();
+    let error = Verb::Wait(WaitSpec::Text("Ready".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap_err();
+    assert_eq!(error.code, "wait_timeout");
+    assert_eq!(error.details.unwrap()["elapsed_ms"], 150);
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn do_keeps_five_notes_and_stops_on_a_failed_step() {
+    let engine = replay(vec![]);
+    let mut state = MemorySessionState::new();
+    let deadline = Deadline::standard().unwrap();
+    let notes = (1..=8)
+        .map(|line| Step {
+            line,
+            app: None,
+            verb: Verb::Note(match line {
+                7 => Some("x".repeat(81)),
+                8 => None,
+                _ => Some(line.to_string()),
+            }),
+        })
+        .collect();
+    let reply = Verb::Do(notes)
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap();
+    let envelope = reply.envelope("do");
+    assert_eq!(envelope["error"]["code"], "note_too_long");
+    let steps = envelope["error"]["details"]["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 7);
+    assert_eq!(steps[5]["data"]["receipt"], "ok note (5 of 5)");
+    assert_eq!(state.notes(), ["2", "3", "4", "5", "6"]);
+    Verb::Note(None)
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap();
+    assert!(state.notes().is_empty());
+    assert_eq!(engine.remaining(), 0);
+}

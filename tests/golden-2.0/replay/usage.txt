@@ -1,0 +1,21 @@
+deskref: use Mac apps through their accessibility tree. One command per step.
+Start with `deskref open "App"`, then read the whole output.
+
+Read
+  deskref snap            the app's view: [e5 button Save], [e9 select Size = "M" options: S | M | L]
+  deskref find TEXT       controls and text, off-screen ones too
+  deskref read [T]        all text of a window, block or field
+  deskref open            running apps and their windows
+
+Act. T is a ref (e5) or what the view shows: "Save", button "Save", "Edit" nth 2,
+"Edit" in "<row text>", "Reply" after "<text>", menu "File > Export > PDF".
+  click T   fill T TEXT (replaces)   type [T] TEXT (adds)   select T OPTION
+  check T   uncheck T   scroll down|up|T   press KEY [T] (cmd+s, return, escape)
+Each action prints ok or an error, then what changed. A window, sheet or menu it
+opened prints in full. Snap only if you need something the output did not show.
+
+Also
+  deskref open "App" [--window N]          start or bring forward an app or window
+  deskref wait --text X | --gone X | --window X
+  deskref do <<'EOF'                       known steps, one per line, stops at an error
+  Quit an app: press cmd+q. stale_ref: the element is gone; use the view it printed.

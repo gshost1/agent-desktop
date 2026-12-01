@@ -5,6 +5,7 @@ pub(crate) mod delivery_disposition;
 pub(crate) mod error_code;
 pub mod output;
 pub(crate) mod recovery_hint;
+pub(crate) mod reply;
 pub(crate) mod retry_disposition;
 pub(crate) mod retryability;
 pub(crate) mod surface_absence;
