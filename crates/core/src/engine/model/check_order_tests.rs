@@ -1,26 +1,44 @@
 use crate::engine::model::check_order;
-use crate::engine::model::model_test_support::{block_item, control_item, text_item};
-use crate::{BlockKind, Change, NodeId, RoleWord};
+use crate::engine::model::model_test_support::{
+    app_model, block_item, control_item, text_item, window_model,
+};
+use crate::{AppModel, BlockKind, Change, NodeId, RoleWord};
+
+fn old_model_with_block() -> AppModel {
+    app_model(
+        1,
+        vec![window_model(
+            1,
+            "Main",
+            vec![
+                block_item(3, BlockKind::Group, None, vec![text_item(4, "child")]),
+                text_item(5, "other"),
+            ],
+        )],
+    )
+}
 
 #[test]
 fn placement_after_removed_anchor_after_blocks_removed_is_rejected() {
+    let old = old_model_with_block();
     let records = vec![
         Change::Removed {
             id: NodeId(3),
-            item: block_item(3, BlockKind::Group, None, vec![text_item(4, "anchor")]),
+            item: block_item(3, BlockKind::Group, None, vec![text_item(4, "child")]),
         },
         Change::Added {
             parent: NodeId(1),
             after: Some(NodeId(4)),
-            item: text_item(5, "new"),
+            item: text_item(6, "new"),
         },
     ];
-    let err = check_order(&records).expect_err("placement after removed anchor must fail");
+    let err = check_order(&old, &records).expect_err("placement after removed anchor must fail");
     assert_eq!(err.index, 1);
 }
 
 #[test]
 fn placement_after_surviving_moved_anchor_is_accepted_in_either_position() {
+    let old = old_model_with_block();
     let move_anchor = Change::Moved {
         id: NodeId(4),
         parent: NodeId(1),
@@ -37,22 +55,26 @@ fn placement_after_surviving_moved_anchor_is_accepted_in_either_position() {
     };
 
     assert!(
-        check_order(&[
-            move_anchor.clone(),
-            remove_block.clone(),
-            move_after.clone()
-        ])
+        check_order(
+            &old,
+            &[
+                move_anchor.clone(),
+                remove_block.clone(),
+                move_after.clone()
+            ]
+        )
         .is_ok()
     );
-    assert!(check_order(&[move_anchor, move_after, remove_block]).is_ok());
+    assert!(check_order(&old, &[move_anchor, move_after, remove_block]).is_ok());
 }
 
 #[test]
-fn moved_out_of_removed_block_after_its_removed_is_rejected() {
+fn moved_out_of_removed_block_after_its_pruned_removed_is_rejected() {
+    let old = old_model_with_block();
     let records = vec![
         Change::Removed {
             id: NodeId(3),
-            item: block_item(3, BlockKind::Group, None, vec![text_item(4, "child")]),
+            item: block_item(3, BlockKind::Group, None, vec![]),
         },
         Change::Moved {
             id: NodeId(4),
@@ -60,12 +82,13 @@ fn moved_out_of_removed_block_after_its_removed_is_rejected() {
             after: None,
         },
     ];
-    let err = check_order(&records).expect_err("moved after enclosing Removed must fail");
+    let err = check_order(&old, &records).expect_err("moved after enclosing Removed must fail");
     assert_eq!(err.index, 1);
 }
 
 #[test]
 fn child_placed_before_parents_added_is_rejected() {
+    let old = old_model_with_block();
     let records = vec![
         Change::Added {
             parent: NodeId(10),
@@ -78,12 +101,13 @@ fn child_placed_before_parents_added_is_rejected() {
             item: block_item(10, BlockKind::Group, Some("Parent"), vec![]),
         },
     ];
-    let err = check_order(&records).expect_err("child before parent Added must fail");
+    let err = check_order(&old, &records).expect_err("child before parent Added must fail");
     assert_eq!(err.index, 0);
 }
 
 #[test]
 fn replaced_plus_text_for_one_id_is_rejected() {
+    let old = old_model_with_block();
     let records = vec![
         Change::Replaced {
             id: NodeId(5),
@@ -95,6 +119,29 @@ fn replaced_plus_text_for_one_id_is_rejected() {
             new: "b".to_string(),
         },
     ];
-    let err = check_order(&records).expect_err("Replaced plus Text must fail");
+    let err = check_order(&old, &records).expect_err("Replaced plus Text must fail");
     assert_eq!(err.index, 1);
+}
+
+#[test]
+fn menu_opened_before_menu_closed_is_rejected_and_closed_before_opened_is_accepted() {
+    let old = old_model_with_block();
+    let menu = crate::Block {
+        id: NodeId(60),
+        kind: BlockKind::Menu,
+        label: None,
+        items: vec![],
+    };
+    let wrong = vec![
+        Change::MenuOpened { menu: menu.clone() },
+        Change::MenuClosed { id: NodeId(50) },
+    ];
+    let err = check_order(&old, &wrong).expect_err("MenuOpened before MenuClosed must fail");
+    assert_eq!(err.index, 1);
+
+    let right = vec![
+        Change::MenuClosed { id: NodeId(50) },
+        Change::MenuOpened { menu },
+    ];
+    assert!(check_order(&old, &right).is_ok());
 }

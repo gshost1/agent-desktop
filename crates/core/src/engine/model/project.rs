@@ -3,7 +3,7 @@ use super::project_request::ProjectRequest;
 use super::projection::Projection;
 use super::projector::{Projector, escape_segment};
 use super::window_source::WindowSource;
-use crate::{AppModel, Block, BlockKind, IdAssigner, Item, WindowKind, WindowModel};
+use crate::{AdapterError, AppModel, Block, BlockKind, IdAssigner, Item, WindowKind, WindowModel};
 use std::collections::HashMap;
 
 fn window_kind_word(kind: WindowKind) -> &'static str {
@@ -21,14 +21,14 @@ fn project_window(
     projector: &mut Projector<'_>,
     source: &WindowSource<'_>,
     path: &str,
-) -> WindowModel {
+) -> Result<WindowModel, AdapterError> {
     let claims = projector.claims_focus(source.root);
-    let id = projector.claim_id(source.root, path);
+    let id = projector.claim_id(source.root, path)?;
     if claims {
         projector.set_focused(Some(id));
     }
-    let items = projector.visit_children(source.root, path, &mut Vec::new());
-    WindowModel {
+    let items = projector.visit_children(source.root, path, &mut Vec::new())?;
+    Ok(WindowModel {
         id,
         kind: source.kind,
         title: source.title.clone(),
@@ -39,7 +39,7 @@ fn project_window(
             label: None,
             items,
         },
-    }
+    })
 }
 
 fn controls_of(model: &mut AppModel) -> Vec<&mut Vec<Item>> {
@@ -70,7 +70,10 @@ pub(crate) fn mark_ambiguous(model: &mut AppModel) {
 }
 
 /// Projects one app's windows and menubar into the elided model, assigning every id through `ids`.
-pub(crate) fn project(request: ProjectRequest<'_>, ids: &mut dyn IdAssigner) -> Projection {
+pub(crate) fn project(
+    request: ProjectRequest<'_>,
+    ids: &mut dyn IdAssigner,
+) -> Result<Projection, AdapterError> {
     let app_scope = request
         .app
         .bundle_id
@@ -90,12 +93,19 @@ pub(crate) fn project(request: ProjectRequest<'_>, ids: &mut dyn IdAssigner) -> 
             slot
         );
         *slot += 1;
-        projector.set_scope(format!("{app_scope}|{}", window_kind_word(source.kind)));
-        windows.push(project_window(&mut projector, source, &path));
+        projector.set_scope(format!(
+            "{app_scope}|{}:{}",
+            window_kind_word(source.kind),
+            source.key
+        ));
+        windows.push(project_window(&mut projector, source, &path)?);
     }
     projector.set_scope(format!("{app_scope}|menubar"));
-    let menubar = request.menubar.map(|node| projector.menubar(node));
-    let (refs, focused) = projector.finish();
+    let menubar = request
+        .menubar
+        .map(|node| projector.menubar(node))
+        .transpose()?;
+    let (refs, descriptions, focused) = projector.finish();
     let mut model = AppModel {
         app: request.app,
         version: request.version,
@@ -105,7 +115,11 @@ pub(crate) fn project(request: ProjectRequest<'_>, ids: &mut dyn IdAssigner) -> 
         truncated: request.truncated,
     };
     mark_ambiguous(&mut model);
-    Projection { model, refs }
+    Ok(Projection {
+        model,
+        refs,
+        descriptions,
+    })
 }
 
 #[cfg(test)]

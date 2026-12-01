@@ -1,6 +1,7 @@
 use super::diff::diff;
 use super::item_walk::item_id;
-use crate::{AppModel, Change, ChangeSet, ChangesSince, NodeId};
+use super::model_index::ModelIndex;
+use crate::{AppModel, Change, ChangeSet, ChangesSince, Item, NodeId};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -33,6 +34,37 @@ fn touched_id(record: &Change) -> Option<NodeId> {
     }
 }
 
+fn is_rebound_only_replaced(old_index: &ModelIndex<'_>, record: &Change) -> bool {
+    let Change::Replaced {
+        id,
+        item: Item::Control(new_control),
+    } = record
+    else {
+        return false;
+    };
+    let Some(slot) = old_index.slots.get(id) else {
+        return false;
+    };
+    let Item::Control(old_control) = slot.item else {
+        return false;
+    };
+    old_control.role == new_control.role
+        && old_control.name == new_control.name
+        && old_control.value == new_control.value
+        && old_control.state == new_control.state
+        && old_control.stable == new_control.stable
+        && old_control.rebound != new_control.rebound
+}
+
+fn collect_item_ids(items: &[Item], out: &mut HashSet<NodeId>) {
+    for item in items {
+        out.insert(item_id(item));
+        if let Item::Block(block) = item {
+            collect_item_ids(&block.items, out);
+        }
+    }
+}
+
 impl ModelHistory {
     pub(crate) fn new() -> Self {
         Self::default()
@@ -57,6 +89,26 @@ impl ModelHistory {
 
     pub(crate) fn latest(&self) -> Option<&AppModel> {
         self.models.last()
+    }
+
+    /// Every `NodeId` referenced anywhere in any currently held model of this history.
+    pub(crate) fn held_ids(&self) -> HashSet<NodeId> {
+        let mut ids = HashSet::new();
+        for model in &self.models {
+            if let Some(focused) = model.focused {
+                ids.insert(focused);
+            }
+            for window in &model.windows {
+                ids.insert(window.id);
+                ids.insert(window.body.id);
+                collect_item_ids(&window.body.items, &mut ids);
+            }
+            if let Some(menubar) = &model.menubar {
+                ids.insert(menubar.id);
+                collect_item_ids(&menubar.items, &mut ids);
+            }
+        }
+        ids
     }
 
     /// Net changes from the held `version` to the latest model, or `Gone` when `version` is no longer held.
@@ -85,8 +137,12 @@ impl ModelHistory {
     fn churn(&self) -> Vec<NodeId> {
         let mut counts: HashMap<NodeId, usize> = HashMap::new();
         for pair in self.models.windows(2) {
+            let old_index = ModelIndex::build(&pair[0]);
             let mut touched = HashSet::new();
             for record in diff(&pair[0], &pair[1]) {
+                if is_rebound_only_replaced(&old_index, &record) {
+                    continue;
+                }
                 if let Some(id) = touched_id(&record) {
                     touched.insert(id);
                 }

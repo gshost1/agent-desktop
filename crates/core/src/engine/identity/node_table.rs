@@ -1,7 +1,9 @@
 use super::node_table_entry::NodeTableEntry;
 use super::node_table_record::NodeTableRecord;
+use super::read_scope::ReadScope;
 use super::salt::{COUNTER_BITS, COUNTER_MASK, SALT_MASK, fresh_salt};
 use crate::engine::id_assigner::IdAssigner;
+use crate::engine::model::ModelHistory;
 use crate::engine::node_key::NodeKey;
 use crate::{AdapterError, NodeId};
 use serde::{Deserialize, Serialize};
@@ -16,6 +18,7 @@ pub(crate) struct NodeTable {
     next: u64,
     keys: HashMap<NodeKey, NodeId>,
     primaries: HashMap<NodeId, NodeKey>,
+    by_id: HashMap<NodeId, Vec<NodeKey>>,
     stale_reads: HashMap<NodeId, u32>,
 }
 
@@ -31,6 +34,7 @@ impl NodeTable {
             next: 1,
             keys: HashMap::new(),
             primaries: HashMap::new(),
+            by_id: HashMap::new(),
             stale_reads: HashMap::new(),
         }
     }
@@ -51,36 +55,91 @@ impl NodeTable {
         self.primaries.contains_key(&id)
     }
 
-    /// Points `key` at an existing id, replacing any id it had.
+    fn detach_key(&mut self, key: &NodeKey, old_id: NodeId) {
+        let remaining_first = if let Some(list) = self.by_id.get_mut(&old_id) {
+            list.retain(|existing| existing != key);
+            if list.is_empty() {
+                self.by_id.remove(&old_id);
+                None
+            } else {
+                list.first().cloned()
+            }
+        } else {
+            None
+        };
+        if self.primaries.get(&old_id) == Some(key) {
+            match remaining_first {
+                Some(replacement) => {
+                    self.primaries.insert(old_id, replacement);
+                }
+                None => {
+                    self.primaries.remove(&old_id);
+                    self.stale_reads.remove(&old_id);
+                }
+            }
+        }
+    }
+
+    /// Moves `key` to point at `id`, removing it from any previous id so a key never appears under two ids.
     pub(crate) fn alias(&mut self, key: &NodeKey, id: NodeId) {
-        self.keys.insert(key.clone(), id);
+        if let Some(old_id) = self.keys.insert(key.clone(), id)
+            && old_id != id
+        {
+            self.detach_key(key, old_id);
+        }
+        let list = self.by_id.entry(id).or_default();
+        if !list.iter().any(|existing| existing == key) {
+            list.push(key.clone());
+        }
         self.primaries.entry(id).or_insert_with(|| key.clone());
         self.stale_reads.remove(&id);
     }
 
-    /// Moves `id` onto `key`, dropping every previous key that mapped to `id`.
+    /// Moves `id` onto `key`, dropping every previous key that mapped to `id` in O(aliases) time.
     pub(crate) fn rebind_key(&mut self, key: &NodeKey, id: NodeId) {
-        self.keys.retain(|_, mapped| *mapped != id);
-        self.keys.insert(key.clone(), id);
+        if let Some(old_keys) = self.by_id.remove(&id) {
+            for old_key in old_keys {
+                self.keys.remove(&old_key);
+            }
+        }
+        if let Some(old_id) = self.keys.insert(key.clone(), id)
+            && old_id != id
+        {
+            self.detach_key(key, old_id);
+        }
         self.primaries.insert(id, key.clone());
+        self.by_id.insert(id, vec![key.clone()]);
         self.stale_reads.remove(&id);
     }
 
-    /// Drops the id and every key that maps to it. The id is never handed out again.
+    /// Drops the id and every key that maps to it in O(aliases) time. The id is never handed out again.
     pub(crate) fn forget(&mut self, id: NodeId) {
-        self.keys.retain(|_, mapped| *mapped != id);
+        if let Some(old_keys) = self.by_id.remove(&id) {
+            for old_key in old_keys {
+                self.keys.remove(&old_key);
+            }
+        }
         self.primaries.remove(&id);
         self.stale_reads.remove(&id);
     }
 
-    /// Evicts ids absent from `live` for at least `max_stale_reads` consecutive calls.
-    pub(crate) fn retain_live(&mut self, live: &HashSet<NodeId>, max_stale_reads: u32) -> usize {
-        for id in live {
+    /// Updates persisted staleness for ids in `scope` after a read and evicts those absent for at least
+    /// `max_stale_reads` consecutive in-scope reads that are neither in `history` nor in `keep`.
+    pub(crate) fn retain_after_read(
+        &mut self,
+        scope: &ReadScope,
+        history: &ModelHistory,
+        keep: &HashSet<NodeId>,
+        max_stale_reads: u32,
+    ) -> usize {
+        let mut protected = history.held_ids();
+        protected.extend(keep.iter().copied());
+        for id in &protected {
             self.stale_reads.remove(id);
         }
         let mut evict = Vec::new();
-        for &id in self.primaries.keys() {
-            if live.contains(&id) {
+        for (&id, primary) in &self.primaries {
+            if protected.contains(&id) || !scope.matches(primary) {
                 continue;
             }
             let count = self.stale_reads.entry(id).or_insert(0);
@@ -104,6 +163,7 @@ impl NodeTable {
         let id = self.mint()?;
         self.keys.insert(key.clone(), id);
         self.primaries.insert(id, key.clone());
+        self.by_id.entry(id).or_default().push(key.clone());
         Ok(id)
     }
 
@@ -120,20 +180,13 @@ impl NodeTable {
 }
 
 impl IdAssigner for NodeTable {
-    fn assign(&mut self, key: &NodeKey) -> NodeId {
-        match self.try_assign(key) {
-            Ok(id) => id,
-            Err(_) => NodeId(0),
-        }
+    fn assign(&mut self, key: &NodeKey) -> Result<NodeId, AdapterError> {
+        self.try_assign(key)
     }
 }
 
 impl From<NodeTable> for NodeTableRecord {
-    fn from(table: NodeTable) -> Self {
-        let mut by_id: HashMap<NodeId, Vec<NodeKey>> = HashMap::new();
-        for (key, id) in table.keys {
-            by_id.entry(id).or_default().push(key);
-        }
+    fn from(mut table: NodeTable) -> Self {
         let mut primaries: Vec<(NodeId, NodeKey)> = table.primaries.into_iter().collect();
         primaries.sort_by_key(|(id, _)| *id);
         let mut entries = Vec::new();
@@ -142,16 +195,19 @@ impl From<NodeTable> for NodeTableRecord {
                 key: primary.clone(),
                 id,
             });
-            if let Some(mut keys) = by_id.remove(&id) {
+            if let Some(mut keys) = table.by_id.remove(&id) {
                 keys.retain(|key| key != &primary);
                 keys.sort();
                 entries.extend(keys.into_iter().map(|key| NodeTableEntry { key, id }));
             }
         }
+        let mut stale_reads: Vec<(NodeId, u32)> = table.stale_reads.into_iter().collect();
+        stale_reads.sort_by_key(|(id, _)| *id);
         NodeTableRecord {
             salt: table.salt,
             next: table.next,
             entries,
+            stale_reads,
         }
     }
 }
@@ -178,7 +234,16 @@ impl TryFrom<NodeTableRecord> for NodeTable {
             if table.keys.insert(entry.key.clone(), entry.id).is_some() {
                 return Err("the node table lists a key twice".to_string());
             }
-            table.primaries.entry(entry.id).or_insert(entry.key);
+            table
+                .primaries
+                .entry(entry.id)
+                .or_insert_with(|| entry.key.clone());
+            table.by_id.entry(entry.id).or_default().push(entry.key);
+        }
+        for (id, count) in record.stale_reads {
+            if count > 0 && table.primaries.contains_key(&id) {
+                table.stale_reads.insert(id, count);
+            }
         }
         Ok(table)
     }

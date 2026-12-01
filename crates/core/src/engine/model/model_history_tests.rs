@@ -127,3 +127,23 @@ fn push_replaces_existing_model_with_same_version() {
     assert!(set.records.is_empty());
     assert!(set.churn.is_empty());
 }
+
+#[test]
+fn rebound_only_replaced_flips_are_excluded_from_churn() {
+    let mut history = ModelHistory::new();
+    let v1_btn = control_item(10, RoleWord::Button, "Save");
+    let mut v2_btn = control_item(10, RoleWord::Button, "Save");
+    if let Item::Control(ref mut c) = v2_btn {
+        c.rebound = true;
+    }
+    let v3_btn = control_item(10, RoleWord::Button, "Save");
+
+    history.push(app_model(1, vec![window_model(1, "Main", vec![v1_btn])]));
+    history.push(app_model(2, vec![window_model(1, "Main", vec![v2_btn])]));
+    history.push(app_model(3, vec![window_model(1, "Main", vec![v3_btn])]));
+
+    let ChangesSince::Changes(set) = history.changes_since(1) else {
+        panic!("expected changes");
+    };
+    assert!(set.churn.is_empty());
+}

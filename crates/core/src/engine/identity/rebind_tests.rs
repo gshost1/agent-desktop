@@ -21,7 +21,7 @@ fn control(
     ambiguous: bool,
 ) -> Control {
     Control {
-        id: table.assign(&key(path)),
+        id: table.assign(&key(path)).unwrap(),
         stable: StableKey {
             key: stable.to_string(),
             ambiguous,
@@ -40,8 +40,8 @@ fn control(
 }
 
 fn model(table: &mut NodeTable, items: Vec<Item>, focused: Option<NodeId>) -> AppModel {
-    let window = table.assign(&key("window"));
-    let body = table.assign(&key("body"));
+    let window = table.assign(&key("window")).unwrap();
+    let body = table.assign(&key("body")).unwrap();
     AppModel {
         app: AppId {
             pid: 1,
@@ -100,7 +100,7 @@ fn a_unique_match_keeps_the_old_id() {
     assert!(!table.knows(new_id));
     assert_eq!(table.lookup(&key("new")), Some(old_id));
     assert!(table.lookup(&key("old")).is_none());
-    let returning = table.assign(&key("old"));
+    let returning = table.assign(&key("old")).unwrap();
     assert_ne!(returning, old_id);
 }
 
@@ -124,7 +124,7 @@ fn a_different_parent_does_not_rebind() {
     let previous = model(&mut table, vec![Item::Control(old)], None);
     let new = control(&mut table, "new", RoleWord::Button, "Save", false);
     let nested = Block {
-        id: table.assign(&key("nested")),
+        id: table.assign(&key("nested")).unwrap(),
         kind: BlockKind::Group,
         label: None,
         items: vec![Item::Control(new)],
@@ -180,10 +180,15 @@ fn rebind_projection_rewrites_refs_to_rebound_ids() {
     let mut projection = Projection {
         model: current,
         refs: vec![(fresh_id, "e1".to_string())],
+        descriptions: vec![(fresh_id, "Saves the document".to_string())],
     };
     let renames = rebind_projection(&previous, &mut projection, &mut table);
     assert_eq!(renames.get(&fresh_id), Some(&old_id));
     assert_eq!(projection.refs, vec![(old_id, "e1".to_string())]);
+    assert_eq!(
+        projection.descriptions,
+        vec![(old_id, "Saves the document".to_string())]
+    );
 }
 
 #[test]

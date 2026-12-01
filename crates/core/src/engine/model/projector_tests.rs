@@ -1,3 +1,5 @@
+use crate::engine::identity::node_table::NodeTable;
+use crate::engine::identity::salt::COUNTER_MASK;
 use crate::engine::model::model_test_support::{SeqIds, app_id, named_node, node};
 use crate::engine::model::{ProjectRequest, Projection, WindowSource, project};
 use crate::{BlockKind, Item, NodeKey, WindowKind};
@@ -19,6 +21,7 @@ fn single_window(root: &crate::AccessibilityNode, title: &str, ids: &mut SeqIds)
         },
         ids,
     )
+    .expect("project")
 }
 
 #[test]
@@ -94,4 +97,102 @@ fn projector_mints_fresh_id_when_assigner_returns_an_already_claimed_id() {
         panic!("expected two controls");
     };
     assert_ne!(a.id, b.id);
+}
+
+#[test]
+fn two_document_windows_with_distinct_keys_keep_distinct_stable_keys() {
+    let mut first_root = node("window");
+    first_root.children = vec![named_node("button", "Save")];
+    let mut second_root = node("window");
+    second_root.children = vec![named_node("button", "Save")];
+
+    let mut ids = SeqIds::new();
+    let projection = project(
+        ProjectRequest {
+            app: app_id(10),
+            version: 1,
+            windows: vec![
+                WindowSource {
+                    root: &first_root,
+                    key: "win-1".to_string(),
+                    kind: WindowKind::Window,
+                    title: "Doc 1".to_string(),
+                    on_screen: true,
+                },
+                WindowSource {
+                    root: &second_root,
+                    key: "win-2".to_string(),
+                    kind: WindowKind::Window,
+                    title: "Doc 2".to_string(),
+                    on_screen: true,
+                },
+            ],
+            menubar: None,
+            truncated: None,
+        },
+        &mut ids,
+    )
+    .expect("project");
+
+    let Item::Control(first) = &projection.model.windows[0].body.items[0] else {
+        panic!("expected control");
+    };
+    let Item::Control(second) = &projection.model.windows[1].body.items[0] else {
+        panic!("expected control");
+    };
+    assert_ne!(first.stable.key, second.stable.key);
+    assert!(!first.stable.ambiguous);
+    assert!(!second.stable.ambiguous);
+}
+
+#[test]
+fn projection_records_non_empty_control_descriptions() {
+    let mut described = named_node("button", "Save");
+    described.identity.description = Some("Saves the current file".to_string());
+    let mut blank = named_node("button", "Cancel");
+    blank.identity.description = Some("   ".to_string());
+
+    let mut root = node("window");
+    root.children = vec![described, blank];
+
+    let mut ids = SeqIds::new();
+    let projection = single_window(&root, "Desc", &mut ids);
+    let Item::Control(save) = &projection.model.windows[0].body.items[0] else {
+        panic!("expected control");
+    };
+    assert_eq!(
+        projection.descriptions,
+        vec![(save.id, "Saves the current file".to_string())]
+    );
+}
+
+#[test]
+fn project_returns_error_when_node_table_counter_is_exhausted() {
+    let text = serde_json::json!({
+        "salt": 5,
+        "next": COUNTER_MASK,
+        "entries": []
+    })
+    .to_string();
+    let mut table: NodeTable = serde_json::from_str(&text).unwrap();
+    let mut root = node("window");
+    root.children = vec![named_node("button", "One"), named_node("button", "Two")];
+
+    let result = project(
+        ProjectRequest {
+            app: app_id(10),
+            version: 1,
+            windows: vec![WindowSource {
+                root: &root,
+                key: "win-1".to_string(),
+                kind: WindowKind::Window,
+                title: "Full".to_string(),
+                on_screen: true,
+            }],
+            menubar: None,
+            truncated: None,
+        },
+        &mut table,
+    );
+    assert!(result.is_err());
 }

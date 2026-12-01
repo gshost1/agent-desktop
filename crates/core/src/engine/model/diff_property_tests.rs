@@ -177,6 +177,7 @@ fn mutate_item(rng: &mut SeededRng, item: &mut Item) {
                 control.state.visible = rng.coin();
             }
             _ => {
+                control.rebound = rng.coin();
                 control.stable.ambiguous = rng.coin();
             }
         },
@@ -342,7 +343,7 @@ fn seeded_property_round_trip_determinism_and_net_rule() {
         let records = diff(&m1, &m2);
         let again = diff(&m1, &m2);
         assert_eq!(records, again, "case {case}: diff must be deterministic");
-        check_order(&records)
+        check_order(&m1, &records)
             .unwrap_or_else(|err| panic!("case {case}: check_order failed: {err}"));
         let rebuilt = apply(&m1, &records, m2.version)
             .unwrap_or_else(|err| panic!("case {case}: apply failed: {err}\nrecords={records:#?}"));
