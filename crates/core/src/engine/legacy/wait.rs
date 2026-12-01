@@ -15,6 +15,25 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         deadline: Deadline,
     ) -> Result<WaitOutcome, EngineError> {
         let started = now();
+        if let WaitCondition::Gone {
+            target: Target::Id { id },
+        }
+        | WaitCondition::State {
+            target: Target::Id { id },
+            ..
+        }
+        | WaitCondition::Focus {
+            target: Target::Id { id },
+        } = condition
+            && !deadline.is_expired()
+        {
+            self.with_state(app, deadline, |_, state, _| {
+                if !state.table.knows(*id) {
+                    return Err(locate::stale());
+                }
+                Ok(())
+            })?;
+        }
         let mut version = 0;
         while !deadline.is_expired() {
             let model = self.with_state(app, deadline, |live, state, file| {
@@ -27,8 +46,11 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         .and_then(|model| locate::window_hint(model, &state.descriptions, target)),
                     _ => None,
                 };
-                let model =
-                    read_window::refresh_or_default(&self.adapter, live, state, window, deadline)?;
+                let model = if matches!(condition, WaitCondition::Text { .. }) {
+                    read_window::refresh_on_screen(&self.adapter, live, state, deadline)?
+                } else {
+                    read_window::refresh_or_default(&self.adapter, live, state, window, deadline)?
+                };
                 state.save(file)?;
                 version = model.version;
                 met(&model, &state.descriptions, condition)
@@ -100,3 +122,7 @@ fn outcome(met: bool, version: u64, started: std::time::Instant) -> WaitOutcome 
         elapsed_ms,
     }
 }
+
+#[cfg(test)]
+#[path = "wait_tests.rs"]
+mod tests;

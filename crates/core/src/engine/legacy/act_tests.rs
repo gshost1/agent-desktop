@@ -1,9 +1,11 @@
 use super::LegacyEngine;
+use crate::adapter::minimal_accessibility_node;
 use crate::engine::legacy::fake_adapter::FakeAdapter;
 use crate::refs::refs_test_support::HomeGuard;
+use crate::wait::deadline::VirtualClock;
 use crate::{
-    Action, ActionResult, ActionStep, AdapterError, AppId, Block, BlockKind, Change, Deadline,
-    Delivery, Engine, EngineAction, EngineLocator, NodeId, PointerButton, Readback, RefusalCode,
+    Action, ActionResult, ActionStep, AdapterError, AppId, BlockKind, Change, Deadline, Delivery,
+    Engine, EngineAction, EngineLocator, Item, NodeId, PointerButton, Readback, RefusalCode,
     Target,
 };
 
@@ -69,6 +71,7 @@ fn refused(kind: &str) -> AdapterError {
 #[test]
 fn menu_press_addresses_the_app_and_reloads_the_newly_focused_window() {
     let _home = HomeGuard::new();
+    let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let model = engine.model(&app, None, &deadline).unwrap();
     assert!(model.focused.is_none());
@@ -92,7 +95,9 @@ fn menu_press_addresses_the_app_and_reloads_the_newly_focused_window() {
         Change::Text { old, new, .. } if old == "Ready" && new == "Done"
     )));
     assert!(outcome.readback.is_none());
-    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-2", "w-1"]);
+    let reads = engine.adapter.reads.lock().unwrap();
+    assert_eq!(&reads[..2], ["w-2", "w-1"]);
+    assert!(reads[2..].iter().all(|window| window == "w-1"));
     let seams = engine.adapter.seams.lock().unwrap();
     assert_eq!(seams.menus.len(), 1);
     assert_eq!(seams.menus[0].pid.get(), u32::try_from(app.pid).unwrap());
@@ -103,26 +108,29 @@ fn menu_press_addresses_the_app_and_reloads_the_newly_focused_window() {
 #[test]
 fn menu_press_uses_the_menubar_id_when_available() {
     let _home = HomeGuard::new();
+    let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
-    let mut model = engine.model(&app, None, &deadline).unwrap();
+    let mut menubar = minimal_accessibility_node("menubar", "Menu bar");
+    let mut file = minimal_accessibility_node("menuitem", "File");
+    file.children
+        .push(minimal_accessibility_node("menuitem", "Export"));
+    menubar.children = vec![file, minimal_accessibility_node("menuitem", "Edit")];
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("menubar".into(), menubar);
     let bar = engine
-        .with_state(&app, deadline, |_, state, file| {
-            let id = state.table.try_assign(&crate::NodeKey::Path {
-                pid: app.pid,
-                path: "test-menubar".into(),
-            })?;
-            model.menubar = Some(Block {
-                id,
-                kind: BlockKind::Menu,
-                label: None,
-                items: Vec::new(),
-                rows_below: None,
-            });
-            state.history.push(model);
-            state.save(file)?;
-            Ok(id)
-        })
+        .model(&app, None, &deadline)
+        .unwrap()
+        .menubar
         .unwrap();
+    assert_eq!(bar.kind, BlockKind::Menu);
+    assert!(
+        matches!(&bar.items[..], [Item::Control(file), Item::Control(edit)]
+        if file.name == "File" && edit.name == "Edit")
+    );
     let target = Target::Locate {
         locator: menu_path(),
     };
@@ -131,7 +139,7 @@ fn menu_press_uses_the_menubar_id_when_available() {
             .act(&app, &target, &click(), &deadline)
             .unwrap()
             .target,
-        bar
+        bar.id
     );
 }
 
@@ -190,6 +198,7 @@ fn menu_path_requires_a_single_left_click_and_cannot_be_located() {
 #[test]
 fn text_selection_passes_the_strict_ref_and_only_reads_back_verified_text() {
     let _home = HomeGuard::new();
+    let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let id = editor(&engine, &app, &deadline);
     let target = Target::Id { id };

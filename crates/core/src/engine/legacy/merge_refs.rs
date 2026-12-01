@@ -2,19 +2,19 @@ use super::{
     app_state::LegacyAppState, locator_description::LocatorDescription, model_walk,
     ref_binding::RefBinding,
 };
-use crate::{AppModel, Item, NodeId, WindowSummary};
+use crate::{AppModel, Item, NodeId};
 use std::collections::{BTreeMap, HashSet};
 
 pub(super) fn update(
     state: &mut LegacyAppState,
     model: &AppModel,
-    selected: Option<&WindowSummary>,
+    refreshed_windows: &HashSet<NodeId>,
     refs: Vec<RefBinding>,
     descriptions: BTreeMap<NodeId, LocatorDescription>,
 ) {
     let mut cached = HashSet::new();
     model_walk::visit(model, |window, _, node| {
-        if window != selected.map(|summary| summary.id) {
+        if window.is_some_and(|id| !refreshed_windows.contains(&id)) {
             cached.insert(node.id());
         }
     });

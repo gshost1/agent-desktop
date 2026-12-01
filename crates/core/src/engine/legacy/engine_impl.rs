@@ -99,7 +99,11 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         role: Option<&str>,
         deadline: &Deadline,
     ) -> Result<Vec<SearchHit>, EngineError> {
-        Ok(query::search(&self.model(app, None, deadline)?, text, role))
+        self.with_state(app, *deadline, |live, state, file| {
+            let model = read_window::refresh_on_screen(&self.adapter, live, state, *deadline)?;
+            state.save(file)?;
+            Ok(query::search(&model, text, role))
+        })
     }
 
     fn read(

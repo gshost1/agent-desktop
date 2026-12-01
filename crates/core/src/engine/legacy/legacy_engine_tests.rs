@@ -4,6 +4,28 @@ use crate::refs::refs_test_support::HomeGuard;
 use crate::{Engine, EngineAction, NodeId, PointerButton, Target};
 
 #[test]
+fn engine_holds_the_app_lock_for_the_entire_state_operation() {
+    let _home = HomeGuard::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let lock = engine.state.for_app(&app).unwrap();
+    let other = AppId {
+        started_ms: app.started_ms + 1,
+        ..app.clone()
+    };
+    let other_lock = engine.state.for_app(&other).unwrap();
+    engine
+        .with_state(&app, deadline, |_, _, _| {
+            assert!(lock.try_lock().is_err());
+            assert!(other_lock.try_lock().is_ok());
+            Ok(())
+        })
+        .unwrap();
+    assert!(lock.try_lock().is_ok());
+}
+
+#[test]
 fn inventory_uses_the_adapter_timestamp_and_refuses_a_missing_process() {
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::standard().unwrap();

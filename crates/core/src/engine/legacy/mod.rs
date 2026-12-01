@@ -2,10 +2,14 @@
 
 pub(crate) mod act;
 pub(crate) mod action_for;
+mod action_settle;
+mod app_locks;
 pub(crate) mod app_state;
 pub(crate) mod closest;
 pub(crate) mod delivery_for;
 pub(crate) mod engine_impl;
+#[cfg(test)]
+mod fake_action_effects;
 #[cfg(test)]
 pub(crate) mod fake_action_seams;
 #[cfg(test)]
@@ -20,6 +24,7 @@ pub(crate) mod merge_refs;
 pub(crate) mod model_walk;
 pub(crate) mod name_match;
 pub(crate) mod query;
+mod read_menubar;
 pub(crate) mod read_window;
 pub(crate) mod ref_binding;
 pub(crate) mod screenshot;
@@ -27,3 +32,4 @@ pub(crate) mod wait;
 pub(crate) mod window_binding;
 pub(crate) mod window_ids;
 pub(crate) mod window_inventory;
+mod window_read;

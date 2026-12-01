@@ -7,7 +7,7 @@ use crate::engine::legacy::{
 use crate::refs::refs_test_support::HomeGuard;
 use crate::{Anchor, AppId, Deadline, Engine, EngineAction, Item, PointerButton};
 
-fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
+pub(super) fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
     let engine = LegacyEngine::new(FakeAdapter::new());
     let mut root = tree("Ready", "axtok1:run");
     let mut panel = minimal_accessibility_node("group", "Secondary");
@@ -27,7 +27,7 @@ fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
     (engine, app, deadline)
 }
 
-fn named(
+pub(super) fn named(
     name: &str,
     within: Option<NodeId>,
     nth: Option<u32>,
@@ -76,10 +76,15 @@ fn locate_accepts_text_or_id_anchors_and_reports_their_refusals() {
     for error in [
         locate(None, Some(text_anchor("missing"))).unwrap_err(),
         locate(Some(text_anchor("missing")), None).unwrap_err(),
-        locate(Some(Anchor::Id { id: NodeId(1) }), None).unwrap_err(),
     ] {
         assert_eq!(error.code, RefusalCode::LocateScopeNotFound);
     }
+    assert_eq!(
+        locate(Some(Anchor::Id { id: NodeId(1) }), None)
+            .unwrap_err()
+            .code,
+        RefusalCode::StaleRef
+    );
     assert_eq!(
         locate(None, Some(Anchor::Id { id: NodeId(1) }))
             .unwrap_err()
@@ -188,14 +193,18 @@ fn locate_applies_within_after_and_one_based_nth() {
             RefusalCode::LocateNthOutOfRange
         );
     }
-    for scope in [NodeId(1), matched[0]] {
-        assert_eq!(
-            locate(named("Run", Some(scope), None, None))
-                .unwrap_err()
-                .code,
-            RefusalCode::LocateScopeNotFound
-        );
-    }
+    assert_eq!(
+        locate(named("Run", Some(NodeId(1)), None, None))
+            .unwrap_err()
+            .code,
+        RefusalCode::StaleRef
+    );
+    assert_eq!(
+        locate(named("Run", Some(matched[0]), None, None))
+            .unwrap_err()
+            .code,
+        RefusalCode::LocateScopeNotFound
+    );
     assert_eq!(
         locate(named("Run", None, None, Some(NodeId(1))))
             .unwrap_err()
@@ -207,6 +216,7 @@ fn locate_applies_within_after_and_one_based_nth() {
 #[test]
 fn actions_use_the_same_matches_as_locate() {
     let _home = HomeGuard::new();
+    let _clock = crate::wait::deadline::VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let act = |locator| {
         engine.act(

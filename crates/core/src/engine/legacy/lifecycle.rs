@@ -77,6 +77,9 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         deadline: Deadline,
     ) -> Result<Delivery, EngineError> {
         self.with_state(app, deadline, |live, state, _| {
+            if !state.table.knows(window) {
+                return Err(super::locate::stale());
+            }
             let id = state
                 .window_id(window)
                 .ok_or_else(window_inventory::missing_window)?;

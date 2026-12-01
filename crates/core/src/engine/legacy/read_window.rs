@@ -1,21 +1,24 @@
 use super::{
     app_state::LegacyAppState, live_app::LiveApp, locate, locator_description, model_walk,
-    ref_binding::RefBinding, window_ids::WindowIds, window_inventory,
+    read_menubar, ref_binding::RefBinding, window_ids::WindowIds, window_inventory,
+    window_read::WindowRead,
 };
 use crate::engine::{
     identity::{read_scope::ReadScope, rebind::rebind},
     model::{
         project::{mark_ambiguous, project},
         project_request::ProjectRequest,
+        projection::Projection,
         window_source::WindowSource,
     },
 };
-use crate::snapshot::SnapshotResult;
+use crate::snapshot::{SnapshotResult, build_for_owners};
 use crate::{
     AdapterError, AppId, AppModel, Block, BlockKind, Deadline, EngineError, EngineLocator, NodeId,
-    PlatformAdapter, RefusalCode, TreeOptions, Truncation, WindowModel, WindowSummary,
+    PlatformAdapter, RefusalCode, SnapshotOwner, TreeOptions, Truncation, WindowModel,
+    WindowSummary,
 };
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 const MAX_STALE_READS: u32 = 3;
 
@@ -66,42 +69,57 @@ pub(super) fn refresh_with_focus(
     window: Option<NodeId>,
     deadline: Deadline,
 ) -> Result<(AppModel, Option<NodeId>), EngineError> {
+    read(adapter, app, state, WindowRead::One(window), deadline)
+}
+
+pub(super) fn refresh_on_screen(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    read(adapter, app, state, WindowRead::OnScreen, deadline).map(|(model, _)| model)
+}
+
+pub(super) fn read(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    selection: WindowRead<'_>,
+    deadline: Deadline,
+) -> Result<(AppModel, Option<NodeId>), EngineError> {
     let infos = window_inventory::list(adapter, &app.info, deadline)?;
     let summaries = window_inventory::bind(adapter, state, &app.info, &infos, deadline)?;
-    let selected = window_inventory::select(&summaries, window)?;
-    let snapshot = selected
-        .map(|summary| {
-            let window_id = state
-                .window_id(summary.id)
-                .ok_or_else(window_inventory::missing_window)?;
-            let options = TreeOptions {
-                include_bounds: true,
-                max_depth: crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH,
-                ..TreeOptions::default()
-            };
-            let snapshot = crate::snapshot::build(
-                adapter,
-                &options,
-                Some(&app.info.name),
-                Some(window_id),
-                deadline,
-            )
-            .map_err(|error| error.into_adapter_error())?;
-            if !snapshot.owner.window().is_some_and(|owner| {
-                owner.id == window_id && window_inventory::belongs_to(owner, &app.info)
-            }) {
-                return Err(window_inventory::missing_window());
-            }
-            Ok(snapshot)
-        })
-        .transpose()?;
+    let selected = selection.select(&summaries)?;
+    let options = TreeOptions {
+        include_bounds: true,
+        max_depth: crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH,
+        ..TreeOptions::default()
+    };
+    let mut snapshots = Vec::with_capacity(selected.len());
+    let mut window_keys = Vec::with_capacity(selected.len());
+    for summary in selected {
+        deadline.ensure_remaining()?;
+        let window_id = state
+            .window_id(summary.id)
+            .ok_or_else(window_inventory::missing_window)?;
+        let owner = infos
+            .iter()
+            .find(|info| info.id == window_id)
+            .ok_or_else(window_inventory::missing_window)?;
+        let snapshot = build_for_owners(
+            adapter,
+            &options,
+            vec![SnapshotOwner::Window(owner.clone())],
+            deadline,
+        )
+        .map_err(|error| error.into_adapter_error())?;
+        snapshots.push((summary, snapshot));
+        window_keys.push(window_id.to_owned());
+    }
+    let menubar = read_menubar::read(adapter, app, deadline)?;
     app.verify(adapter, deadline)?;
-    let model = reconcile(state, app.id.clone(), &summaries, selected, snapshot)?;
-    let window_keys = selected
-        .and_then(|summary| state.window_id(summary.id))
-        .map(str::to_owned)
-        .into_iter()
-        .collect();
+    let model = reconcile(state, app.id.clone(), &summaries, snapshots, menubar)?;
     let scope = ReadScope::windows(app.id.pid, window_keys);
     let keep = state.refs.iter().map(|binding| binding.id).collect();
     state
@@ -115,43 +133,41 @@ fn reconcile(
     state: &mut LegacyAppState,
     app: AppId,
     summaries: &[WindowSummary],
-    selected: Option<&WindowSummary>,
-    snapshot: Option<SnapshotResult>,
+    snapshots: Vec<(&WindowSummary, SnapshotResult)>,
+    menubar: Option<SnapshotResult>,
 ) -> Result<AppModel, EngineError> {
-    let previous = state.history.latest();
-    let version = previous.map_or(0, |model| model.version);
+    let version = state.history.latest().map_or(0, |model| model.version);
     let mut model = AppModel {
         app,
         version,
         windows: Vec::new(),
-        menubar: previous.and_then(|model| model.menubar.clone()),
+        menubar: None,
         focused: None,
         truncated: None,
     };
-    let mut refs = Vec::new();
-    let mut projected_descriptions = Vec::new();
-    let mut observed = None;
-    if let (Some(summary), Some(snapshot)) = (selected, snapshot.as_ref()) {
-        let key = state
+    let mut bindings = Vec::new();
+    let mut descriptions = BTreeMap::new();
+    let mut observed = BTreeMap::new();
+    let mut refreshed = HashSet::new();
+    let mut nodes_read = 0u32;
+    let mut incomplete = false;
+    for (summary, snapshot) in &snapshots {
+        let window_id = state
             .window_id(summary.id)
-            .ok_or_else(window_inventory::missing_window)?
-            .to_owned();
+            .ok_or_else(window_inventory::missing_window)?;
         let projection = project(
             ProjectRequest {
                 app: model.app.clone(),
                 version,
                 windows: vec![WindowSource {
                     root: &snapshot.tree,
-                    key,
+                    key: window_id.to_owned(),
                     kind: summary.kind,
                     title: summary.title.clone(),
                     on_screen: summary.on_screen,
                 }],
                 menubar: None,
-                truncated: (!snapshot.complete).then(|| Truncation {
-                    nodes_read: u32::try_from(snapshot.nodes_observed).unwrap_or(u32::MAX),
-                    reason: "snapshot_incomplete".into(),
-                }),
+                truncated: None,
             },
             &mut WindowIds {
                 table: &mut state.table,
@@ -159,20 +175,41 @@ fn reconcile(
                 root_assigned: false,
             },
         )?;
-        refs = projection.refs;
-        projected_descriptions = projection.descriptions;
-        model.truncated = projection.model.truncated;
-        observed = projection.model.windows.into_iter().next();
-        if let Some(window) = &mut observed {
+        collect_bindings(&projection, snapshot, &mut bindings, &mut descriptions);
+        incomplete |= !snapshot.complete;
+        nodes_read =
+            nodes_read.saturating_add(u32::try_from(snapshot.nodes_observed).unwrap_or(u32::MAX));
+        refreshed.insert(summary.id);
+        if let Some(mut window) = projection.model.windows.into_iter().next() {
             if summary.focused {
                 model.focused = projection.model.focused;
             }
             window.id = summary.id;
             window.body.id = summary.id;
+            observed.insert(summary.id, window);
         }
     }
+    if let Some(snapshot) = menubar {
+        let projection = project(
+            ProjectRequest {
+                app: model.app.clone(),
+                version,
+                windows: Vec::new(),
+                menubar: Some(&snapshot.tree),
+                truncated: None,
+            },
+            &mut state.table,
+        )?;
+        collect_bindings(&projection, &snapshot, &mut bindings, &mut descriptions);
+        model.menubar = projection.model.menubar;
+    }
+    model.truncated = incomplete.then(|| Truncation {
+        nodes_read,
+        reason: "snapshot_incomplete".into(),
+    });
+    let previous = state.history.latest();
     for summary in summaries {
-        let mut window = if let Some(window) = observed.take_if(|window| window.id == summary.id) {
+        let mut window = if let Some(window) = observed.remove(&summary.id) {
             window
         } else {
             previous
@@ -192,7 +229,7 @@ fn reconcile(
         && summaries
             .iter()
             .any(|summary| summary.id == window && summary.focused)
-        && selected.is_none_or(|selected| selected.id != window)
+        && !refreshed.contains(&window)
     {
         model.focused = Some(focused);
     }
@@ -216,37 +253,14 @@ fn reconcile(
     let renames = previous
         .map(|before| rebind(before, &mut model, &mut state.table))
         .unwrap_or_default();
-    let mut bindings = Vec::new();
-    let mut supplies_names = HashSet::new();
-    if let Some(snapshot) = snapshot {
-        let fallback_names = locator_description::references_using_fallback_names(&snapshot.tree);
-        for (id, reference) in refs {
-            let id = renames.get(&id).copied().unwrap_or(id);
-            if fallback_names.contains(reference.as_str()) {
-                supplies_names.insert(id);
-            }
-            if let Some(entry) = snapshot.refmap.get(&reference) {
-                bindings.push(RefBinding {
-                    id,
-                    entry: entry.clone(),
-                });
-            }
-        }
+    for binding in &mut bindings {
+        binding.id = renames.get(&binding.id).copied().unwrap_or(binding.id);
     }
-    let descriptions = projected_descriptions
+    let descriptions = descriptions
         .into_iter()
-        .map(|(id, text)| {
-            let id = renames.get(&id).copied().unwrap_or(id);
-            (
-                id,
-                locator_description::LocatorDescription {
-                    text,
-                    supplies_name: supplies_names.contains(&id),
-                },
-            )
-        })
+        .map(|(id, description)| (renames.get(&id).copied().unwrap_or(id), description))
         .collect();
-    super::merge_refs::update(state, &model, selected, bindings, descriptions);
+    super::merge_refs::update(state, &model, &refreshed, bindings, descriptions);
     if state.history.latest() != Some(&model) {
         model.version = version
             .checked_add(1)
@@ -254,6 +268,36 @@ fn reconcile(
     }
     state.history.push(model.clone());
     Ok(model)
+}
+
+fn collect_bindings(
+    projection: &Projection,
+    snapshot: &SnapshotResult,
+    bindings: &mut Vec<RefBinding>,
+    descriptions: &mut BTreeMap<NodeId, locator_description::LocatorDescription>,
+) {
+    let fallback_names = locator_description::references_using_fallback_names(&snapshot.tree);
+    let mut supplies_names = HashSet::new();
+    for (id, reference) in &projection.refs {
+        if fallback_names.contains(reference.as_str()) {
+            supplies_names.insert(*id);
+        }
+        if let Some(entry) = snapshot.refmap.get(reference) {
+            bindings.push(RefBinding {
+                id: *id,
+                entry: entry.clone(),
+            });
+        }
+    }
+    descriptions.extend(projection.descriptions.iter().map(|(id, text)| {
+        (
+            *id,
+            locator_description::LocatorDescription {
+                text: text.clone(),
+                supplies_name: supplies_names.contains(id),
+            },
+        )
+    }));
 }
 
 fn empty_window(summary: &WindowSummary) -> WindowModel {

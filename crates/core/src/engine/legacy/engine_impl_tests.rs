@@ -163,9 +163,11 @@ fn an_unknown_id_is_refused_before_dispatch() {
 #[test]
 fn action_dispositions_survive_the_ref_action_pipeline() {
     let _home = HomeGuard::new();
+    let _clock = crate::wait::deadline::VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let before = engine.model(&app, None, &deadline).unwrap();
     let action = |response| {
+        let deadline = Deadline::standard().unwrap();
         *engine.adapter.next_action.lock().unwrap() = Some(response);
         engine.act(
             &app,
@@ -234,6 +236,16 @@ fn action_dispositions_survive_the_ref_action_pipeline() {
 }
 
 #[test]
+fn search_reads_on_screen_unfocused_windows_without_a_prior_model_read() {
+    let _home = HomeGuard::new();
+    let (engine, app, deadline) = fixture();
+    let hits = engine.search(&app, "Other", None, &deadline).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].text, "Other");
+    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-2"]);
+}
+
+#[test]
 fn adapter_refusal_kinds_reach_the_action_outcome() {
     let _home = HomeGuard::new();
     let (engine, app, deadline) = fixture();
@@ -267,11 +279,9 @@ fn state_survives_a_new_engine_under_configured_home() {
         assert_eq!(app, same_app);
         assert_eq!(second.model(&same_app, None, &deadline).unwrap(), first);
         std::fs::write(&state_file, b"invalid state").unwrap();
-        assert_eq!(
-            second.model(&same_app, None, &deadline).unwrap_err().code,
-            RefusalCode::Internal
-        );
-        assert_eq!(std::fs::read(state_file).unwrap(), b"invalid state");
+        let recovered = second.model(&same_app, None, &deadline).unwrap();
+        assert_ne!(recovered.windows[0].id, first.windows[0].id);
+        assert_eq!(second.model(&same_app, None, &deadline).unwrap(), recovered);
         return;
     }
     let home = TempDir::new();

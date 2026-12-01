@@ -1,0 +1,107 @@
+use super::*;
+
+fn check(quiet: u64, cap: u64, timeline: &[(u64, &[u64], bool, Option<Settle>)]) {
+    let mut machine = SettleMachine::new(Duration::from_millis(quiet), Duration::from_millis(cap));
+    for (ms, ids, verified, expected) in timeline {
+        let changed = ids.iter().copied().map(NodeId).collect();
+        let actual = machine.observe(Duration::from_millis(*ms), changed, *verified);
+        assert_eq!(&actual, expected, "after {ms} ms");
+    }
+}
+
+#[test]
+fn silent_verified_action_settles_at_150_ms() {
+    check(
+        500,
+        5000,
+        &[
+            (0, &[], true, None),
+            (149, &[], true, None),
+            (150, &[], true, Some(Settle::Quiet { ms: 150 })),
+        ],
+    );
+}
+
+#[test]
+fn silent_unverified_action_waits_for_a_possible_first_change() {
+    check(
+        500,
+        5000,
+        &[
+            (0, &[], false, None),
+            (500, &[], false, None),
+            (2999, &[], false, None),
+            (3000, &[], false, Some(Settle::Quiet { ms: 3000 })),
+        ],
+    );
+}
+
+#[test]
+fn a_late_first_change_starts_the_configured_quiet_window() {
+    check(
+        600,
+        5000,
+        &[
+            (0, &[], false, None),
+            (2700, &[], false, None),
+            (2800, &[1], false, None),
+            (3399, &[], false, None),
+            (3400, &[], false, Some(Settle::Quiet { ms: 3400 })),
+        ],
+    );
+}
+
+#[test]
+fn stillness_after_verification_starts_again_when_the_model_changes() {
+    check(
+        500,
+        5000,
+        &[
+            (0, &[], true, None),
+            (100, &[1], true, None),
+            (249, &[], true, None),
+            (250, &[], true, Some(Settle::Quiet { ms: 250 })),
+        ],
+    );
+}
+
+#[test]
+fn only_consecutive_changes_mark_a_repeating_node() {
+    check(
+        500,
+        5000,
+        &[
+            (0, &[], false, None),
+            (100, &[1], false, None),
+            (200, &[], false, None),
+            (300, &[1], false, None),
+            (400, &[1], false, None),
+            (500, &[1], false, None),
+            (600, &[1], false, None),
+            (700, &[1], false, None),
+            (800, &[1], false, Some(Settle::Quiet { ms: 800 })),
+        ],
+    );
+}
+
+#[test]
+fn never_quiet_caps_at_the_sooner_of_five_seconds_and_deadline() {
+    for (deadline, cap) in [(3800u64, 3800), (6000, 5000)] {
+        let mut machine =
+            SettleMachine::new(Duration::from_millis(500), Duration::from_millis(deadline));
+        for ms in (0..cap).step_by(100) {
+            assert_eq!(
+                machine.observe(
+                    Duration::from_millis(ms),
+                    HashSet::from([NodeId(ms / 100)]),
+                    false
+                ),
+                None
+            );
+        }
+        assert_eq!(
+            machine.observe(Duration::from_millis(cap), HashSet::new(), false),
+            Some(Settle::Capped { ms: cap })
+        );
+    }
+}

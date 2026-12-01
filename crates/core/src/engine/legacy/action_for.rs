@@ -1,4 +1,4 @@
-use super::{app_state::LegacyAppState, legacy_engine::refusal, locate};
+use super::{app_state::LegacyAppState, legacy_engine::refusal, locate, model_walk};
 use crate::{
     Action, AppModel, Deadline, Direction, DragParams, EngineAction, EngineError, KeyCombo,
     Modifier, NodeId, PlatformAdapter, Point, PointerButton, RefEntry, RefusalCode, ScrollTo,
@@ -50,6 +50,11 @@ pub(super) fn action(
         } => Action::Scroll(Direction::Right, *amount),
         EngineAction::Drag { to } => {
             let end = locate::resolve(model, &state.descriptions, to)?;
+            if model_walk::window_of(model, id) != model_walk::window_of(model, end) {
+                return Err(unsupported(
+                    "Cross-window drag requires a fresh drop target",
+                ));
+            }
             Action::Drag(DragParams {
                 from: drag_point(entry(state, id)?)?,
                 to: drag_point(entry(state, end)?)?,
@@ -98,7 +103,7 @@ fn drag_point(entry: &RefEntry) -> Result<Point, EngineError> {
     Ok(point)
 }
 
-fn key_combo(adapter: &dyn PlatformAdapter, raw: &str) -> Result<KeyCombo, EngineError> {
+pub(super) fn key_combo(adapter: &dyn PlatformAdapter, raw: &str) -> Result<KeyCombo, EngineError> {
     let invalid = |message| refusal(RefusalCode::InvalidArgs, message);
     let compact = raw.replace(' ', "");
     let lower = compact.to_lowercase();

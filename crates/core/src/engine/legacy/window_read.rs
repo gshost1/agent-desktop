@@ -1,0 +1,41 @@
+use super::window_inventory;
+use crate::{AppModel, EngineError, NodeId, WindowSummary};
+
+pub(super) enum WindowRead<'a> {
+    One(Option<NodeId>),
+    OnScreen,
+    AfterAction {
+        target: Option<NodeId>,
+        before: &'a AppModel,
+    },
+}
+
+impl WindowRead<'_> {
+    pub(super) fn select(
+        self,
+        summaries: &[WindowSummary],
+    ) -> Result<Vec<&WindowSummary>, EngineError> {
+        match self {
+            Self::One(window) => Ok(window_inventory::select(summaries, window)?
+                .into_iter()
+                .collect()),
+            Self::OnScreen => Ok(summaries
+                .iter()
+                .filter(|summary| summary.on_screen)
+                .collect()),
+            Self::AfterAction { target, before } => {
+                let target = target.filter(|id| summaries.iter().any(|summary| summary.id == *id));
+                let primary =
+                    window_inventory::select(summaries, target)?.map(|summary| summary.id);
+                Ok(summaries
+                    .iter()
+                    .filter(|summary| {
+                        Some(summary.id) == primary
+                            || summary.focused
+                            || !before.windows.iter().any(|window| window.id == summary.id)
+                    })
+                    .collect())
+            }
+        }
+    }
+}

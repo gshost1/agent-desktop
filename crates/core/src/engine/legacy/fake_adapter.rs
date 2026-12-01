@@ -8,7 +8,7 @@ use crate::{
     AccessibilityNode, ActionRequest, ActionResult, AdapterError, AppInfo, Deadline,
     DeliverySemantics, ElementState, IdentifierEvidence, InteractionLease, LiveElement,
     LiveIdentity, LocatorField, NativeHandle, ProcessId, ProcessIdentity, Rect, RefEntry,
-    SurfaceInfo, WindowFilter, WindowInfo, WindowState,
+    SnapshotSurface, SurfaceInfo, WindowFilter, WindowInfo, WindowState,
 };
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -83,6 +83,10 @@ impl ObservationOps for FakeAdapter {
         true
     }
 
+    fn is_application_surface(&self, surface: SnapshotSurface) -> bool {
+        surface == SnapshotSurface::Menubar
+    }
+
     fn observe_tree(
         &self,
         root: ObservationRoot<'_>,
@@ -91,7 +95,24 @@ impl ObservationOps for FakeAdapter {
         match root {
             ObservationRoot::Window(window) => {
                 self.reads.lock().unwrap().push(window.id.clone());
+                let (on_read, fail) = {
+                    let seams = self.seams.lock().unwrap();
+                    (seams.effects.on_read, seams.effects.fail_reads)
+                };
+                if let Some(on_read) = on_read {
+                    on_read(self);
+                }
+                if fail {
+                    return Err(AdapterError::internal("window read failed"));
+                }
                 observed_tree(&root, self.trees.lock().unwrap()[&window.id].clone())
+            }
+            ObservationRoot::Application {
+                app: owner,
+                surface: SnapshotSurface::Menubar,
+            } => {
+                assert_eq!(owner.pid, app().pid);
+                observed_tree(&root, self.trees.lock().unwrap()["menubar"].clone())
             }
             ObservationRoot::Element { .. } => observed_tree(&root, button("axtok1:run")),
             _ => Err(AdapterError::not_supported("observe_tree")),
@@ -156,11 +177,24 @@ fn field(value: Option<String>) -> LocatorField<String> {
 impl ActionOps for FakeAdapter {
     fn execute_action(
         &self,
-        _handle: &NativeHandle,
+        handle: &NativeHandle,
         request: ActionRequest,
         _lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
         self.actions.lock().unwrap().push(request);
+        let after = {
+            let mut seams = self.seams.lock().unwrap();
+            seams.effects.last_token = handle
+                .downcast_ref::<RefEntry>()
+                .unwrap()
+                .identity
+                .retained_object
+                .clone();
+            seams.effects.on_action.take()
+        };
+        if let Some(after) = after {
+            after(self);
+        }
         self.next_action
             .lock()
             .unwrap()
@@ -216,6 +250,30 @@ impl InputOps for FakeAdapter {}
 impl SystemOps for FakeAdapter {
     crate::adapter::guarded_interaction_lease!();
     crate::adapter::exact_window_focus!();
+
+    fn supported_surfaces(&self) -> Vec<SnapshotSurface> {
+        let mut surfaces = vec![SnapshotSurface::Window];
+        if self.trees.lock().unwrap().contains_key("menubar") {
+            surfaces.push(SnapshotSurface::Menubar);
+        }
+        surfaces
+    }
+
+    fn press_key_for_window(
+        &self,
+        window: &WindowInfo,
+        combo: &crate::KeyCombo,
+        _policy: crate::InteractionPolicy,
+        _lease: &InteractionLease,
+    ) -> Result<ActionResult, AdapterError> {
+        self.seams
+            .lock()
+            .unwrap()
+            .effects
+            .keys
+            .push((window.clone(), combo.clone()));
+        Ok(ActionResult::delivered_unverified("key").with_verified_delivery())
+    }
 }
 
 pub(super) fn app() -> AppInfo {
@@ -228,7 +286,7 @@ pub(super) fn app() -> AppInfo {
     }
 }
 
-fn window(id: &str, title: &str, focused: bool) -> WindowInfo {
+pub(super) fn window(id: &str, title: &str, focused: bool) -> WindowInfo {
     let app = app();
     WindowInfo {
         id: id.into(),

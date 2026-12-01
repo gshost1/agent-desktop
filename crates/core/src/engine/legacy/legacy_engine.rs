@@ -1,25 +1,35 @@
 use super::{
+    app_locks::AppLocks,
     app_state::LegacyAppState,
     live_app::{LiveApp, not_running, started_ms},
 };
+use crate::engine::settle::settle_machine::DEFAULT_QUIET;
 use crate::storage::state_file::StateFile;
 use crate::wait::deadline::sleep;
 use crate::{AdapterError, AppId, Deadline, EngineError, PlatformAdapter, RefusalCode};
-use std::sync::{Mutex, TryLockError};
+use std::sync::TryLockError;
 use std::time::Duration;
 
 /// Implements the desktop engine contract through a platform adapter.
 pub struct LegacyEngine<A> {
     pub(super) adapter: A,
-    state: Mutex<()>,
+    state: AppLocks,
+    pub(super) quiet: Duration,
 }
 
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     pub fn new(adapter: A) -> Self {
         Self {
             adapter,
-            state: Mutex::new(()),
+            state: AppLocks::default(),
+            quiet: DEFAULT_QUIET,
         }
+    }
+
+    /// Sets how many milliseconds without a model change count as quiet.
+    pub fn with_quiet_ms(mut self, quiet_ms: u64) -> Self {
+        self.quiet = Duration::from_millis(quiet_ms);
+        self
     }
 
     pub(super) fn with_state<T>(
@@ -28,9 +38,10 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         deadline: Deadline,
         run: impl FnOnce(&LiveApp, &mut LegacyAppState, &StateFile) -> Result<T, EngineError>,
     ) -> Result<T, EngineError> {
+        let lock = self.state.for_app(app)?;
         let _guard = loop {
             deadline.ensure_remaining()?;
-            match self.state.try_lock() {
+            match lock.try_lock() {
                 Ok(guard) => break guard,
                 Err(TryLockError::WouldBlock) => {
                     sleep(deadline.remaining_slice(Duration::from_millis(5))?)

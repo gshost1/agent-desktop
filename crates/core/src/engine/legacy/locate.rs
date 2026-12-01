@@ -156,7 +156,11 @@ pub(super) fn candidates(
         .find(|tier| !tier.is_empty())
         .ok_or_else(|| EngineError {
             candidates: closest(
-                name.as_deref().or(role.as_deref()).unwrap_or_default(),
+                name_query
+                    .as_deref()
+                    .filter(|name| !name.is_empty())
+                    .or(text.as_deref())
+                    .unwrap_or_default(),
                 &labels,
             ),
             ..refusal(RefusalCode::LocateNotFound, "Locator matched no targets")
@@ -235,6 +239,10 @@ pub(super) fn matches_text(name: &str, value: Option<&str>, folded: &str) -> boo
 #[cfg(test)]
 #[path = "locate_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "locate_closest_tests.rs"]
+mod closest_tests;
 
 #[cfg(test)]
 #[path = "tabref_locator_tests.rs"]

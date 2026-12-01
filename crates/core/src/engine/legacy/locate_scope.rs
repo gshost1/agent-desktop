@@ -8,8 +8,10 @@ use crate::{Anchor, AppModel, EngineError, NodeId, RefusalCode};
 pub(super) fn resolve_within(model: &AppModel, scope: &Anchor) -> Result<NodeId, EngineError> {
     let id = resolve(model, scope)?;
     let mut block = None;
+    let mut found = false;
     model_walk::visit(model, |_, path, node| {
         if node.id() == id {
+            found = true;
             block = match node {
                 ModelNode::Block(_) => Some(id),
                 _ if matches!(scope, Anchor::Text { .. }) => path.last().copied(),
@@ -17,6 +19,9 @@ pub(super) fn resolve_within(model: &AppModel, scope: &Anchor) -> Result<NodeId,
             };
         }
     });
+    if !found {
+        return Err(super::locate::stale());
+    }
     block.ok_or_else(|| {
         refusal(
             RefusalCode::LocateScopeNotFound,
