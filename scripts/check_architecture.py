@@ -29,7 +29,7 @@ PLATFORM_LAYERS = {"tree", "actions", "input", "system", "notifications"}
 PLATFORM_FILES = {"lib.rs", "adapter.rs"}
 PLATFORM_OPTIONAL = {"adapter_tests.rs", "bin"}
 CORE_TOP_FILES = {"lib.rs"}
-CORE_DOMAINS = {"actionability", "actions", "adapter", "commands", "context", "cursor_overlay", "input",
+CORE_DOMAINS = {"actionability", "actions", "adapter", "commands", "context", "contract", "cursor_overlay", "input",
                 "locator", "notifications", "ref_action", "refs", "response", "session", "snapshot",
                 "storage", "system", "trace", "tree", "wait"}
 BINARY_TOP_FILES = {"main.rs", "Cargo.toml"}
