@@ -47,6 +47,7 @@ fn model(table: &mut NodeTable, items: Vec<Item>, focused: Option<NodeId>) -> Ap
             pid: 1,
             bundle_id: None,
             name: "app".to_string(),
+            started_ms: 0,
         },
         version: 1,
         windows: vec![WindowModel {
@@ -59,6 +60,7 @@ fn model(table: &mut NodeTable, items: Vec<Item>, focused: Option<NodeId>) -> Ap
                 kind: BlockKind::Group,
                 label: None,
                 items,
+                rows_below: None,
             },
         }],
         menubar: None,
@@ -128,6 +130,7 @@ fn a_different_parent_does_not_rebind() {
         kind: BlockKind::Group,
         label: None,
         items: vec![Item::Control(new)],
+        rows_below: None,
     };
     let mut current = model(&mut table, vec![Item::Block(nested)], None);
     current.windows[0].id = previous.windows[0].id;

@@ -20,7 +20,12 @@ impl Applier {
             }
             Change::Removed { id, item } => self.remove(*id, item),
             Change::Replaced { id, item } => self.replace(*id, item),
-            Change::BlockMeta { id, kind, label } => self.block_meta(*id, kind, label),
+            Change::BlockMeta {
+                id,
+                kind,
+                label,
+                rows_below,
+            } => self.block_meta(*id, kind, label, *rows_below),
             Change::Text { id, old, new } => self.retext(*id, old, new),
             Change::Value { id, old, new } => {
                 let control = self.control_mut(*id)?;
@@ -105,11 +110,13 @@ impl Applier {
         id: NodeId,
         kind: &BlockKind,
         label: &Option<String>,
+        rows_below: Option<u32>,
     ) -> Result<(), String> {
         let block =
             block_mut(&mut self.model, id).ok_or_else(|| format!("block {} not found", id.0))?;
         block.kind = kind.clone();
         block.label = label.clone();
+        block.rows_below = rows_below;
         Ok(())
     }
 

@@ -38,6 +38,7 @@ fn project_window(
             kind: BlockKind::Group,
             label: None,
             items,
+            rows_below: None,
         },
     })
 }

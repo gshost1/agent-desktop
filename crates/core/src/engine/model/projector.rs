@@ -55,6 +55,18 @@ fn projects_as_container(node: &AccessibilityNode) -> bool {
         || (is_interactive_container_role(&node.role) && has_interactive_descendant(node))
 }
 
+fn rows_below_for(kind: &BlockKind, node: &AccessibilityNode) -> Option<u32> {
+    if !matches!(
+        kind,
+        BlockKind::List | BlockKind::Table | BlockKind::Outline
+    ) {
+        return None;
+    }
+    let total = node.children_count?;
+    let read = u32::try_from(node.children.len()).unwrap_or(u32::MAX);
+    total.checked_sub(read).filter(|&remaining| remaining > 0)
+}
+
 fn segment(
     node: &AccessibilityNode,
     name: &str,
@@ -240,8 +252,9 @@ impl<'a> Projector<'a> {
             labels.pop();
         }
         let kind = block_kind_for(&node.role);
+        let rows_below = rows_below_for(&kind, node);
         if items.is_empty() {
-            if label.is_some() && is_container_role(&node.role) {
+            if (label.is_some() && is_container_role(&node.role)) || rows_below.is_some() {
                 let id = self.claim_id(node, path)?;
                 if let Some(reference) = &node.ref_id {
                     self.refs.push((id, reference.clone()));
@@ -251,6 +264,7 @@ impl<'a> Projector<'a> {
                     kind,
                     label,
                     items,
+                    rows_below,
                 })]);
             }
             return match own_text(node).map(str::to_string) {
@@ -277,6 +291,7 @@ impl<'a> Projector<'a> {
             kind,
             label,
             items,
+            rows_below,
         })])
     }
 
@@ -359,6 +374,7 @@ impl<'a> Projector<'a> {
             kind: BlockKind::Menu,
             label: None,
             items,
+            rows_below: None,
         })
     }
 }

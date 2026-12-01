@@ -196,3 +196,54 @@ fn project_returns_error_when_node_table_counter_is_exhausted() {
     );
     assert!(result.is_err());
 }
+
+#[test]
+fn list_projects_rows_below_from_children_count_and_none_when_unknown() {
+    let mut known_list = named_node("list", "Known");
+    known_list.children_count = Some(50);
+    known_list.children = (0..10)
+        .map(|i| named_node("text", &format!("Row {i}")))
+        .collect();
+
+    let mut unknown_list = named_node("list", "Unknown");
+    unknown_list.children_count = None;
+    unknown_list.children = (0..10)
+        .map(|i| named_node("text", &format!("Item {i}")))
+        .collect();
+
+    let mut root = node("window");
+    root.children = vec![known_list, unknown_list];
+
+    let mut ids = SeqIds::new();
+    let projection = project(
+        ProjectRequest {
+            app: app_id(10),
+            version: 1,
+            windows: vec![WindowSource {
+                root: &root,
+                key: "win-1".to_string(),
+                kind: WindowKind::Window,
+                title: "Lists".to_string(),
+                on_screen: true,
+            }],
+            menubar: None,
+            truncated: None,
+        },
+        &mut ids,
+    )
+    .expect("project");
+
+    let items = &projection.model.windows[0].body.items;
+    assert_eq!(items.len(), 2);
+    let Item::Block(known) = &items[0] else {
+        panic!("expected known list block");
+    };
+    assert_eq!(known.kind, BlockKind::List);
+    assert_eq!(known.rows_below, Some(40));
+
+    let Item::Block(unknown) = &items[1] else {
+        panic!("expected unknown list block");
+    };
+    assert_eq!(unknown.kind, BlockKind::List);
+    assert_eq!(unknown.rows_below, None);
+}
