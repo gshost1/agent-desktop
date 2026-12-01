@@ -15,7 +15,7 @@ pub struct MemorySessionState {
     last_number: u64,
     numbers: BTreeMap<(i32, NodeId), RefNumber>,
     owners: BTreeMap<RefNumber, RefOwner>,
-    cursors: BTreeMap<i32, u64>,
+    cursors: BTreeMap<(i32, u64), u64>,
     current_app: Option<AppId>,
     notes: VecDeque<String>,
     exhausted: bool,
@@ -52,11 +52,11 @@ impl SessionState for MemorySessionState {
     }
 
     fn cursor(&self, app: &AppId) -> Option<u64> {
-        self.cursors.get(&app.pid).copied()
+        self.cursors.get(&(app.pid, app.started_ms)).copied()
     }
 
     fn set_cursor(&mut self, app: &AppId, version: u64) {
-        self.cursors.insert(app.pid, version);
+        self.cursors.insert((app.pid, app.started_ms), version);
     }
 
     fn current_app(&self) -> Option<AppId> {

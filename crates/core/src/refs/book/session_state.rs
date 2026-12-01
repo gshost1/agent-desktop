@@ -12,7 +12,8 @@ use crate::contract::app_id::AppId;
 /// `commit` leaves the stored session as it was.
 ///
 /// Identity: a node is keyed by its app's `pid` and its `NodeId`; the app's name and bundle id are carried for
-/// display and never change which number a node has. Cursors are keyed by `pid` alone.
+/// display and never change which number a node has. Cursors are keyed by `pid` and `started_ms`, so an app
+/// relaunched under a reused pid starts without a cursor.
 pub trait SessionState {
     /// The ref for this node, giving it the next number if it has none. Call it when the node is printed. A store
     /// whose counter is exhausted returns `RefNumber(0)` and refuses the next `commit`.
