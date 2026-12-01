@@ -78,7 +78,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 &self.adapter,
                 &directory,
                 app,
-                Deadline::detached_after(PRUNE_BUDGET_MS)?,
+                deadline.capped(Duration::from_millis(PRUNE_BUDGET_MS)),
             );
         }
         let lock = self.state.for_app(app)?;

@@ -129,6 +129,7 @@ pub(super) fn read(
         deadline.ensure_remaining()?;
         state.observation_busy = true;
         let model = inventory_model::truncated(app, state.history.latest(), &inventory, truncated);
+        state.windows = inventory.bindings;
         return Ok((model, focused));
     }
     let menubar = if refresh_menubar {

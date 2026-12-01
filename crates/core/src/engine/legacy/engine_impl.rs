@@ -5,9 +5,9 @@ use super::{
     window_read::WindowRead,
 };
 use crate::{
-    ActionOutcome, AppId, AppModel, ChangeSet, ChangesSince, Deadline, Delivery, Engine,
-    EngineAction, EngineError, EngineLocator, NodeId, Observation, PlatformAdapter, SearchHit,
-    Target, WaitCondition, WaitOutcome, WindowSummary,
+    ActionOutcome, AppId, AppModel, ChangesSince, Deadline, Delivery, Engine, EngineAction,
+    EngineError, EngineLocator, NodeId, Observation, PlatformAdapter, SearchHit, Target,
+    WaitCondition, WaitOutcome, WindowSummary,
 };
 
 impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
@@ -64,18 +64,14 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
                 WindowRead::Observation(window),
                 *deadline,
             )?;
-            let changes = since.map(|version| {
-                if state.observation_busy {
-                    ChangesSince::Changes(ChangeSet {
-                        from: version,
-                        to: model.version,
-                        records: Vec::new(),
-                        churn: Vec::new(),
-                        overflow: true,
-                    })
-                } else {
-                    state.history.changes_since(version)
+            let changes = since.map(|version| match state.history.changes_since(version) {
+                ChangesSince::Changes(mut changes) if state.observation_busy => {
+                    changes.records.clear();
+                    changes.churn.clear();
+                    changes.overflow = true;
+                    ChangesSince::Changes(changes)
                 }
+                other => other,
             });
             state.save(file)?;
             Ok(Observation { model, changes })
@@ -183,3 +179,7 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
 #[cfg(test)]
 #[path = "engine_impl_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "engine_impl_busy_tests.rs"]
+mod busy_tests;
