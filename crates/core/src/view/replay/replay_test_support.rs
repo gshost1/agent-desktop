@@ -40,6 +40,7 @@ pub(crate) fn model(version: u64) -> AppModel {
                 kind: BlockKind::Group,
                 label: None,
                 items: vec![],
+                rows_below: None,
             },
         }],
         menubar: None,
