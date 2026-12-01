@@ -12,10 +12,10 @@ on:
         type: boolean
         default: false
 
-# Cancel in-progress runs for the same ref so stale PR builds don't burn minutes.
+# Cancel superseded PR runs so stale PR builds do not burn minutes; every push to a branch keeps its own run.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Deny all permissions at workflow level; each job declares only what it needs.
 permissions: {}
