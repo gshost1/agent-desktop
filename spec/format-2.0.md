@@ -1,6 +1,6 @@
 # deskref output format 2.0: desktop appendix
 
-Status: 2.0 draft 5 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
+Status: 2.0 draft 6 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
 orchestrator.
 
 deskref prints the shared core of tabref's format spec, Part A of `spec/format-0.3.md` in gshost1/tabref, and this
@@ -8,7 +8,7 @@ appendix. The appendix plays the role tabref's Part B plays for the web: it fill
 what the desktop adds and lists the desktop's own codes. Where this file and Part A disagree, Part A wins and this
 file is the defect.
 
-Core pin: `gshost1/tabref spec/format-0.3.md @ 7c4ada8d` (feat/mirror-0.3, PR #171 merged, DRAFT 13). Later core
+Core pin: `gshost1/tabref spec/format-0.3.md @ 6bf70273` (feat/mirror-0.3, PR #197 merged, DRAFT 19). Later core
 changes arrive as separate tabref PRs and are re-pinned here. References below as §A<n> are to that file; `[C§n]`
 points to `spec/engine-contract-2.0.md`.
 
@@ -261,7 +261,7 @@ Desktop error codes, added to §A11's table. `usage` (surface) is a command line
 | Code | Line(s) |
 |---|---|
 | `ref_other_app` (surface) | `error ref_other_app: e12 belongs to app "Finder", not "TextEdit"` + `hint: deskref open "Finder"` |
-| `target_kind` (surface, §A11) | `error target_kind: fill takes a control, not a menu path` (`<verb> takes a control, not a menu path / a block`) |
+| `target_kind` (surface, §A11) | `error target_kind: fill takes a control, not a menu path` (`<verb> takes a control, not a menu path / a block`); with what the verb expects, as §A11: `error target_kind: select takes a select, not a button`, `error target_kind: check takes a checkbox, not a button`; a refusal while resolving `snap --root T` names `snap` (the core's `{see}`) |
 | `menu_path_not_found` | `error menu_path_not_found: no "Export" in menu "File"; it has: New, Open…, Save, Save As…, Close` |
 | `app_not_found` | `error app_not_found: no app named "Txt Edit"; running: TextEdit, Finder, Safari` |
 | `window_not_found` | `error window_not_found: TextEdit has no window 3; it has 2` + `hint: deskref open "TextEdit"` |
