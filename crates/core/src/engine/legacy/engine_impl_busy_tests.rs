@@ -221,6 +221,34 @@ fn a_failed_final_read_after_a_recovered_cg_stall_preserves_the_quiet_model() {
 }
 
 #[test]
+fn a_cg_stall_marks_search_and_read_results_truncated() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    {
+        let mut seams = engine.adapter.seams.lock().unwrap();
+        let reads = &mut seams.effects.reads;
+        reads.inventory_errors = vec![(cg_stall(), false); 2].into();
+        reads.ax.windows = vec![window("w-1", "Main", true)];
+    }
+
+    let found = engine.search(&app, "Ready", None, &deadline).unwrap();
+    assert!(!found.hits.is_empty());
+    assert_eq!(
+        found.truncated.unwrap().reason,
+        "core_graphics_window_inventory_stalled"
+    );
+    let out = engine.read(&app, None, &deadline).unwrap();
+    assert!(out.text.contains("Ready"));
+    assert_eq!(
+        out.truncated.unwrap().reason,
+        "core_graphics_window_inventory_stalled"
+    );
+}
+
+#[test]
 fn a_cg_stall_after_menu_dispatch_binds_a_new_ax_window_within_the_deadline() {
     assert_stalled_action(400, 300, 0, 338);
 }

@@ -1,10 +1,13 @@
 use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::engine::legacy::{
-    fake_adapter::{FakeAdapter, tree},
+    fake_adapter::{FakeAdapter, tree, window},
     legacy_engine::LegacyEngine,
 };
 use crate::wait::deadline::VirtualClock;
-use crate::{AppId, Deadline, Engine, NodeId, RefusalCode, Target, WaitCondition};
+use crate::{
+    AdapterError, AppId, Deadline, Engine, NodeId, RefusalCode, Target,
+    WINDOW_INVENTORY_TIMEOUT_KIND, WaitCondition,
+};
 
 fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -185,4 +188,37 @@ fn a_wait_met_without_any_change_reports_an_empty_change_set() {
     assert_eq!(again.changes.from, first.version);
     assert_eq!(again.changes.to, again.version);
     assert!(again.changes.records.is_empty());
+}
+
+#[test]
+fn a_wait_over_a_cg_truncated_read_reports_overflowing_changes() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    {
+        let mut seams = engine.adapter.seams.lock().unwrap();
+        let reads = &mut seams.effects.reads;
+        reads.inventory_errors = vec![
+            (
+                AdapterError::timeout("CoreGraphics window inventory stalled").with_details(
+                    serde_json::json!({ "kind": WINDOW_INVENTORY_TIMEOUT_KIND, "retryable": true }),
+                ),
+                false,
+            );
+            8
+        ]
+        .into();
+        reads.ax.windows = vec![window("w-1", "Main", true)];
+    }
+    let outcome = engine
+        .wait(
+            &app,
+            &WaitCondition::Text {
+                text: "never present".into(),
+            },
+            &deadline,
+        )
+        .unwrap();
+    assert!(!outcome.met);
+    assert!(outcome.changes.overflow);
 }

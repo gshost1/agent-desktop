@@ -43,6 +43,41 @@ fn a_mid_settle_timeout_reports_overflow_even_when_the_app_goes_quiet() {
     assert!(outcome.changes.overflow);
 }
 
+#[test]
+fn a_deadline_above_the_hard_cap_reports_capped_when_the_reserve_shortens_polling() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(6_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    *engine.adapter.next_action.lock().unwrap() =
+        Some(Ok(ActionResult::delivered_unverified("click")));
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
+        fake.seams.lock().unwrap().effects.fail_reads = true;
+    });
+    let outcome = engine
+        .act(
+            &app,
+            &Target::Locate {
+                locator: EngineLocator::Match {
+                    name: Some("Run".into()),
+                    role: None,
+                    text: None,
+                    within: None,
+                    nth: None,
+                    after: None,
+                },
+            },
+            &EngineAction::Click {
+                count: 1,
+                button: PointerButton::Left,
+            },
+            &deadline,
+        )
+        .unwrap();
+    assert_eq!(outcome.settle, Settle::Capped { ms: 4_500 });
+}
+
 fn settle_verified_click(after_dispatch: fn(&FakeAdapter)) -> (ActionOutcome, usize) {
     let _home = LegacyHome::new();
     let engine = LegacyEngine::new(FakeAdapter::new());

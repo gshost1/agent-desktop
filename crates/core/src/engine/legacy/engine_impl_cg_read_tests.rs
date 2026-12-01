@@ -119,9 +119,12 @@ fn search_reads_live_ax_text_and_ignores_windows_absent_from_ax() {
             .hits
             .is_empty()
     );
-    let error = engine.search(&app, "Other", None, &deadline).unwrap_err();
-    assert_eq!(error.code, RefusalCode::Timeout);
-    assert_eq!(error.details.unwrap()["retryable"], true);
+    let missing = engine.search(&app, "Other", None, &deadline).unwrap();
+    assert!(missing.hits.is_empty());
+    assert_eq!(
+        missing.truncated.unwrap().reason,
+        "core_graphics_window_inventory_stalled"
+    );
     assert_saved_partial(&engine, &app, deadline);
 }
 

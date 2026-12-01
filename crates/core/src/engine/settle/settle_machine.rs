@@ -40,6 +40,11 @@ impl SettleMachine {
         self
     }
 
+    pub(crate) fn with_deadline_bound(mut self, deadline_bound: bool) -> Self {
+        self.deadline_bound = deadline_bound;
+        self
+    }
+
     pub(crate) fn observe(
         &mut self,
         elapsed: Duration,

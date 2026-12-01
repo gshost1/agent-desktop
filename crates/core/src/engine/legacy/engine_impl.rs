@@ -145,12 +145,8 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         self.with_state(app, *deadline, |live, state, file| {
             let model = read_window::refresh_on_screen(&self.adapter, live, state, *deadline)?;
             state.save(file)?;
-            let hits = query::search(&model, text, role);
-            if hits.is_empty() && degraded_inventory::cg_truncated(&model) {
-                return Err(degraded_inventory::incomplete_query());
-            }
             Ok(SearchOut {
-                hits,
+                hits: query::search(&model, text, role),
                 truncated: model.truncated.clone(),
             })
         })

@@ -41,13 +41,15 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     ) -> (Settle, ChangeSet, Option<AppModel>) {
         let started = now();
         let reserve = final_read_reserve(request.deadline);
+        let deadline_bound = request.deadline.remaining() < HARD_CAP;
         let deadline = settle_deadline(request.deadline, reserve);
         let timing = EngineTiming::start("settle", deadline);
         let mut machine = SettleMachine::new(
             self.quiet,
             deadline.expires_at().saturating_duration_since(started),
         )
-        .with_target(request.target);
+        .with_target(request.target)
+        .with_deadline_bound(deadline_bound);
         machine.observe(Duration::ZERO, HashSet::new(), request.verified);
         let mut latest = None;
         let mut loop_failed = false;

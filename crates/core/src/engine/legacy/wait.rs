@@ -48,6 +48,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         let mut version = 0;
         let mut start: Option<AppModel> = None;
         let mut changes: Option<ChangeSet> = None;
+        let mut overflow = false;
         while !deadline.is_expired() {
             let model = self.with_state(app, deadline, |live, state, file| {
                 let previous = state.history.latest();
@@ -80,7 +81,10 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 state.save(file)?;
                 version = model.version;
                 let base = start.get_or_insert_with(|| model.clone());
-                changes = Some(net_changes(state, base, &model));
+                overflow |= state.observation_busy || degraded_inventory::cg_truncated(&model);
+                let mut current = net_changes(state, base, &model);
+                current.overflow |= overflow;
+                changes = Some(current);
                 met(&model, &state.descriptions, condition)
             });
             match model {
