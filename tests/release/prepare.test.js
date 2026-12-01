@@ -12,7 +12,15 @@ function fixture() {
   writeFileSync(join(root, 'npm/package.json'), '{"version":"0.9.0"}');
   writeFileSync(join(root, 'Cargo.toml'), '[workspace.package]\nversion = "0.10.2"\n');
   writeFileSync(join(root, 'scripts/check-release-consistency.sh'), 'exit 0\n');
-  writeFileSync(join(root, 'tools/npm'), '#!/bin/sh\nprintf "%s\\n" "$TEST_NPM_VERSION"\n', { mode: 0o755 });
+  writeFileSync(join(root, 'tools/npm'), [
+    '#!/bin/sh',
+    'if [ -n "$TEST_NPM_FAIL" ]; then echo "npm error code ETIMEDOUT" >&2; exit 1; fi',
+    'if [ "$2" = deskref@latest ]; then printf "%s\\n" "${TEST_NPM_LATEST:-$TEST_NPM_VERSION}"; exit 0; fi',
+    'if [ "$2" = "deskref@$TEST_NPM_VERSION" ]; then printf "%s\\n" "$TEST_NPM_VERSION"; exit 0; fi',
+    'echo "npm error code E404" >&2',
+    'exit 1',
+    '',
+  ].join('\n'), { mode: 0o755 });
   writeFileSync(join(root, 'tools/gh'), '#!/bin/sh\nif [ "$1" = release ]; then exit "$TEST_GITHUB_STATUS"; fi\nprintf "%s\\n" "$*" >> "$TEST_GH_LOG"\n', { mode: 0o755 });
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   git('init', '-q');
@@ -27,6 +35,8 @@ for (const scenario of [
   { name: 'unchanged published version skips publication', npm: '0.10.2', github: '0', release: 'false', githubRelease: 'false' },
   { name: 'new version prepares publication', npm: '0.10.1', github: '1', release: 'true', githubRelease: 'true' },
   { name: 'missing GitHub release rebuilds the tagged source without republishing npm', npm: '0.10.2', github: '1', release: 'false', githubRelease: 'true', tagged: true },
+  { name: 'a newer major on latest publishes the patch under release-1x', npm: '0.10.1', latest: '2.0.0', github: '1', release: 'true', githubRelease: 'true', tag: 'release-1x' },
+  { name: 'an unpublished patch while latest is the same major publishes as latest', npm: '0.10.1', latest: '0.10.1', github: '1', release: 'true', githubRelease: 'true' },
 ]) {
   test(scenario.name, { skip: process.platform === 'win32' }, () => {
     const { root, git } = fixture();
@@ -44,18 +54,31 @@ for (const scenario of [
       cwd: root,
       env: { ...process.env, PATH: `${join(root, 'tools')}:${process.env.PATH}`,
         GH_REPO: 'fixture/agent-desktop', GITHUB_OUTPUT: output,
-        TEST_NPM_VERSION: scenario.npm, TEST_GITHUB_STATUS: scenario.github, TEST_GH_LOG: log },
+        TEST_NPM_VERSION: scenario.npm, TEST_NPM_LATEST: scenario.latest ?? '', TEST_GITHUB_STATUS: scenario.github, TEST_GH_LOG: log },
     });
     const values = Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((line) => line.split('=')));
     assert.equal(values.should_release, scenario.release);
     assert.equal(values.needs_github_release, scenario.githubRelease);
     assert.equal(values.source_sha, source);
     assert.equal(values.tag_name, 'v0.10.2');
+    assert.equal(values.npm_tag, scenario.tag ?? 'latest');
     const calls = readFileSync(log, 'utf8');
     if (scenario.release === 'true') assert.ok(calls.includes(`sha=${source}`));
     else assert.equal(calls, '');
   });
 }
+
+test('a failed npm lookup stops the release instead of guessing', { skip: process.platform === 'win32' }, () => {
+  const { root } = fixture();
+  const result = spawnSync('bash', [resolve(__dirname, '../../scripts/prepare-release.sh')], {
+    cwd: root, encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(root, 'tools')}:${process.env.PATH}`, GH_REPO: 'fixture/agent-desktop',
+      GITHUB_OUTPUT: join(root, 'output'), TEST_NPM_VERSION: '0.10.1', TEST_NPM_FAIL: '1', TEST_GITHUB_STATUS: '1',
+      TEST_GH_LOG: join(root, 'gh.log') },
+  });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /refusing to guess/);
+});
 
 test('release checkout accepts only commits in the triggering history', { skip: process.platform === 'win32' }, () => {
   const { root, git } = fixture();

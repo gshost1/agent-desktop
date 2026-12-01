@@ -40,8 +40,11 @@ an assembled changelog stops the release there. Run it locally before you open t
 
 ## Publishing
 
-After it merges to `main`, changes to `Cargo.toml` trigger the existing Release workflow.
-An unchanged published version skips publication. Manual dispatch remains available for retries.
+1.x releases come from the `release/1.x` branch: after the release pull request merges there, the change to
+`Cargo.toml` triggers the Release workflow, which refuses any other branch. A version already on npm skips
+publication. While npm's `latest` is still a 1.x version, the release publishes as `latest`; once a newer major
+holds `latest`, it publishes under the `release-1x` dist-tag and the GitHub release is not marked latest.
+Manual dispatch on `release/1.x` remains available for retries.
 
 The workflow builds and checks the native CLI and FFI archives, bundles the CLI executables into npm,
 publishes npm through trusted publishing (OIDC), and publishes GitHub archives, checksums, and provenance

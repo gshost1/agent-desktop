@@ -2,12 +2,12 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [release/1.x]
     paths: [Cargo.toml]
   workflow_dispatch:
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
 
 # Deny all permissions at workflow level; each job declares only what it needs.
 permissions: {}
@@ -28,13 +28,14 @@ jobs:
       source_sha: ${{ steps.prepare.outputs.source_sha }}
       should_release: ${{ steps.prepare.outputs.should_release }}
       needs_github_release: ${{ steps.prepare.outputs.needs_github_release }}
+      npm_tag: ${{ steps.prepare.outputs.npm_tag }}
     steps:
-      - name: Require main
+      - name: Require release/1.x
         env:
           RELEASE_REF: ${{ github.ref }}
         run: |
-          if [ "$RELEASE_REF" != "refs/heads/main" ]; then
-            echo "Release must run from main" >&2
+          if [ "$RELEASE_REF" != "refs/heads/release/1.x" ]; then
+            echo "A 1.x release must run from release/1.x" >&2
             exit 1
           fi
 
@@ -448,7 +449,7 @@ jobs:
           - \`include/agent_desktop.h\` — committed C ABI header
           - \`LICENSE\` — Apache-2.0
 
-          Docs: https://github.com/gshost1/agent-desktop/tree/main/skills/agent-desktop-ffi
+          Docs: https://github.com/gshost1/agent-desktop/tree/release/1.x/skills/agent-desktop-ffi
           EOF
           if [ "$RUNNER_OS" = "macOS" ]; then
             cat >> "$STAGE/README.md" <<'MACEOF'
@@ -738,10 +739,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG_NAME: ${{ needs.check-release.outputs.tag_name }}
+          NPM_TAG: ${{ needs.check-release.outputs.npm_tag }}
         run: |
+          if [ "$NPM_TAG" = latest ]; then MAKE_LATEST=true; else MAKE_LATEST=false; fi
           if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release create "$TAG_NAME" \
               --verify-tag \
+              --latest="$MAKE_LATEST" \
               --title "$TAG_NAME" \
               --generate-notes
           fi
@@ -833,5 +837,7 @@ jobs:
           node scripts/check-npm-package.js --bundled
 
       - name: Publish to npm
-        run: npm publish --access public
+        env:
+          NPM_TAG: ${{ needs.check-release.outputs.npm_tag }}
+        run: npm publish --access public --tag "$NPM_TAG"
         working-directory: npm
