@@ -145,14 +145,38 @@ fn a_scroll_area_with_a_ref_projects_as_a_block_that_keeps_its_text_and_its_ref(
     let mut shown = Vec::new();
     texts(&area.items, &mut shown);
     assert_eq!(shown, vec!["click-1".to_string(), "set".to_string()]);
+    let scroll_refs: Vec<_> = projection
+        .refs
+        .iter()
+        .filter(|(_, reference)| reference == "@scroll")
+        .collect();
+    assert_eq!(scroll_refs, vec![&(area.id, "@scroll".to_string())]);
+}
+
+#[test]
+fn a_clickable_group_with_text_stays_a_control_that_locators_can_name() {
+    let mut card = actionable("group", "Settings", "card");
+    card.presentation.available_actions = vec!["Click".to_string(), "SetFocus".to_string()];
+    card.children
+        .push(named_node("statictext", "Open settings"));
+    let projection = project_root(&window_with(vec![card]), 1, &mut SeqIds::new());
     assert!(
-        projection
-            .refs
-            .iter()
-            .any(|(id, reference)| *id == area.id && reference == "@scroll"),
-        "the block keeps the scroll area's ref: {:?}",
-        projection.refs
+        matches!(body(&projection.model), [Item::Control(control)] if control.name == "Settings"),
+        "{:?}",
+        body(&projection.model)
     );
+}
+
+#[test]
+fn an_unlabelled_anchor_with_one_item_keeps_its_block_and_its_ref() {
+    let mut anchor = actionable("scrollarea", "", "anchor");
+    anchor.identity.name = None;
+    anchor.children.push(named_node("statictext", "only line"));
+    let projection = project_root(&window_with(vec![anchor]), 1, &mut SeqIds::new());
+    let [Item::Block(block)] = body(&projection.model) else {
+        panic!("the anchor is not elided: {:?}", body(&projection.model));
+    };
+    assert_eq!(projection.refs, vec![(block.id, "@anchor".to_string())]);
 }
 
 #[test]
