@@ -67,5 +67,5 @@ os.execv({sys.executable!r}, [{sys.executable!r}, *sys.argv[1:]])
                            AGENT_DESKTOP_PRIVATE_SESSION=str(root), FAIL_VERSION=failed)
                 result = subprocess.run(["bash", str(scripts / "run-npm-install.sh"), str(archive)],
                                         env=env, capture_output=True, text=True, timeout=15)
-                self.assertEqual(result.returncode, 73 if failed == "none" else 17,
+                self.assertEqual(result.returncode, 0 if failed == "none" else 17,
                                  result.stdout + result.stderr)

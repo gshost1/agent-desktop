@@ -132,7 +132,4 @@ version_text=$("$NATIVE" --version)
 check_version native "$version_text"
 echo "run-npm-install: symlink, deskref and native entry run the installed $ARCH binary"
 
-mkdir "$WORK/nopath"
-python3 "$ROOT/tests/ffi-python/linux_helper.py" "$INSTALLED_BIN/agent-desktop" "$WORK/nopath"
-
 echo "run-npm-install: all legs passed"

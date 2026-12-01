@@ -71,11 +71,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('AGENT_DESKTOP_EXPECT_SESSION_BUS: "1"', runs[0])
         self.assertIn('AGENT_DESKTOP_EXPECT_ATSPI_BUS: "1"', runs[0])
 
-    def test_live_workflow_runs_on_pull_requests_and_main(self):
+    def test_live_workflow_starts_only_by_hand_on_the_2_0_branch(self):
         workflow = (REPO / ".github" / "workflows" / "linux-e2e.yml").read_text()
         triggers = workflow.split("\npermissions:", 1)[0]
-        self.assertIn("\n  pull_request:\n", triggers)
-        self.assertIn("\n  push:\n    branches: [main]", triggers)
+        self.assertIn("\n  workflow_dispatch:\n", triggers)
+        self.assertNotIn("\n  pull_request:", triggers)
+        self.assertNotIn("\n  push:", triggers)
         self.assertIn("--tier x11-openbox", workflow)
 
     def test_live_workflow_writes_the_harness_summary_even_when_legs_fail(self):
