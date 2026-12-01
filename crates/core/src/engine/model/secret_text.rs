@@ -45,7 +45,8 @@ fn mask_tree(node: &mut AccessibilityNode) {
 /// The tree as projection may see it: a secure field keeps only the mask for its value, loses its description and
 /// any name that repeats its value, and everything beneath it loses its text, because web and Electron wrappers put
 /// the typed characters in descendants or echo them into the accessible name. A tree with no secure node is
-/// borrowed unchanged.
+/// borrowed unchanged. Failing closed on a field whose role could not be read is the adapter's job: it never reads
+/// that field's value (macOS: `should_read_value`), so projection only sees the `secure` state it reports.
 pub(crate) fn without_secrets(root: &AccessibilityNode) -> Cow<'_, AccessibilityNode> {
     if !holds_secure(root) {
         return Cow::Borrowed(root);
