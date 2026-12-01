@@ -8,6 +8,8 @@ struct FakeAxWindows {
     instance_checks_left: Cell<u32>,
     focus_deadline: Cell<Option<Instant>>,
     main_deadline: Cell<Option<Instant>>,
+    slow_title_deadline: Option<Cell<Instant>>,
+    kind_deadline: Cell<Option<Instant>>,
 }
 
 impl Default for FakeAxWindows {
@@ -18,6 +20,8 @@ impl Default for FakeAxWindows {
             instance_checks_left: Cell::new(2),
             focus_deadline: Cell::new(None),
             main_deadline: Cell::new(None),
+            slow_title_deadline: None,
+            kind_deadline: Cell::new(None),
         }
     }
 }
@@ -59,11 +63,24 @@ impl AxWindows for FakeAxWindows {
         self.windows[*window].2
     }
 
-    fn surface_kind(&self, window: &Self::Element, _: Instant) -> Option<&'static str> {
+    fn surface_kind(&self, window: &Self::Element, deadline: Instant) -> Option<&'static str> {
+        self.kind_deadline.set(Some(deadline));
+        if self.slow_title_deadline.is_some() {
+            return None;
+        }
         known_window_kind(Some("AXWindow"), (*window == 0).then_some("AXDialog"))
     }
 
-    fn title_and_minimized(&self, _: &Self::Element, _: Instant) -> (Option<String>, Option<bool>) {
+    fn title_and_minimized(
+        &self,
+        _: &Self::Element,
+        deadline: Instant,
+    ) -> (Option<String>, Option<bool>) {
+        if let Some(title_deadline) = &self.slow_title_deadline {
+            title_deadline.set(deadline);
+            std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+            return (Some("Fixture title".into()), None);
+        }
         (None, None)
     }
 }
@@ -79,7 +96,7 @@ fn app() -> AppInfo {
 }
 
 #[test]
-fn native_surface_inventory_and_snapshot_roles_agree() {
+fn native_cg_and_ax_window_kind_mappings_agree() {
     use crate::tree::surface_inventory::engine_window_kind;
 
     for (role, subrole, expected) in [
@@ -99,6 +116,24 @@ fn native_surface_inventory_and_snapshot_roles_agree() {
     let subrole = Some("AXStandardWindow");
     assert_eq!(engine_window_kind(role, subrole), None);
     assert_eq!(known_window_kind(role, subrole), Some("window"));
+}
+
+#[test]
+fn a_failed_kind_read_gets_a_fresh_attempt_after_a_slow_title_read() {
+    let source = FakeAxWindows {
+        windows: vec![(Some(1), 7, true)],
+        slow_title_deadline: Some(Cell::new(Instant::now())),
+        ..FakeAxWindows::default()
+    };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let windows = list_with(&source, &app(), deadline).unwrap();
+    let title_deadline = source.slow_title_deadline.unwrap().get();
+    let kind_deadline = source.kind_deadline.get().unwrap();
+
+    assert!(kind_deadline > title_deadline);
+    assert!(kind_deadline <= deadline);
+    assert_eq!(windows[0].info.title, "Fixture title");
+    assert_eq!(windows[0].surface_kind, None);
 }
 
 #[test]

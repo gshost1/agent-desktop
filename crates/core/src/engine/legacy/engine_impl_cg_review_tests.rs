@@ -224,7 +224,37 @@ fn ax_snapshot_roles_preserve_dialog_and_sheet_kinds() {
 }
 
 #[test]
-fn native_window_kind_is_independent_of_the_snapshot_role() {
+fn native_ax_popover_keeps_its_engine_kind_with_a_window_snapshot_role() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .get_mut("w-1")
+        .unwrap()
+        .role = "window".into();
+    stall_inventory(&engine.adapter);
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .ax
+        .surface_kinds
+        .insert("w-1".into(), "popover".into());
+    let observed = engine.observe(&app, None, None, &deadline).unwrap();
+    assert_eq!(observed.model.windows[0].kind, WindowKind::Popover);
+}
+
+#[test]
+fn unknown_ax_kind_keeps_the_previous_alert_kind_on_a_fresh_snapshot() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -249,8 +279,19 @@ fn native_window_kind_is_independent_of_the_snapshot_role() {
         .ax
         .surface_kinds
         .insert("w-1".into(), "alert".into());
-    let observed = engine.observe(&app, None, None, &deadline).unwrap();
-    assert_eq!(observed.model.windows[0].kind, WindowKind::Alert);
+    let before = engine.observe(&app, None, None, &deadline).unwrap();
+    assert_eq!(before.model.windows[0].kind, WindowKind::Alert);
+
+    {
+        let mut seams = engine.adapter.seams.lock().unwrap();
+        seams.effects.reads.ax.surface_kinds.clear();
+        seams.effects.reads.ax.windows[0].title = "New title from AX".into();
+    }
+    let after = engine.observe(&app, None, None, &deadline).unwrap();
+    let window = &after.model.windows[0];
+    assert_eq!(window.id, before.model.windows[0].id);
+    assert_eq!(window.title, "New title from AX");
+    assert_eq!(window.kind, WindowKind::Alert);
 }
 
 fn assert_invalid_ax_window(change: impl FnOnce(&mut WindowInfo)) {

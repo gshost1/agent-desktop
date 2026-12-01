@@ -50,14 +50,16 @@ pub(super) fn reconcile(
     for (summary, window_id, snapshot) in &snapshots.captured {
         let kind = if inventory.accessibility_only && !inventory.native_kinds.contains(&summary.id)
         {
-            kind_from_role(&snapshot.tree.role)
-                .filter(|kind| *kind != WindowKind::Window)
-                .or_else(|| {
-                    previous?
+            previous
+                .and_then(|model| {
+                    model
                         .windows
                         .iter()
                         .find(|window| window.id == summary.id)
                         .map(|window| window.kind)
+                })
+                .or_else(|| {
+                    kind_from_role(&snapshot.tree.role).filter(|kind| *kind != WindowKind::Window)
                 })
                 .unwrap_or(summary.kind)
         } else {

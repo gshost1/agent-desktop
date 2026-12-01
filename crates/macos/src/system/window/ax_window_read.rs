@@ -7,6 +7,8 @@ use crate::system::process::process_identity::{matches_instance, to_pid_t};
 use crate::system::window::{window_ax_attributes, window_resolve};
 use crate::tree::{AXElement, element_for_pid, properties::ax_ipc, surface_read};
 
+const WINDOW_METADATA_ATTEMPT: Duration = Duration::from_millis(50);
+
 trait AxWindows {
     type Element;
 
@@ -113,9 +115,12 @@ fn list_with<S: AxWindows>(
     let result = windows
         .into_iter()
         .map(|(number, window)| {
-            let attempt = deadline.min(Instant::now() + Duration::from_millis(50));
-            let (title, minimized) = source.title_and_minimized(&window, attempt);
-            let surface_kind = source.surface_kind(&window, attempt).map(str::to_owned);
+            let title_deadline = deadline.min(Instant::now() + WINDOW_METADATA_ATTEMPT);
+            let (title, minimized) = source.title_and_minimized(&window, title_deadline);
+            let kind_deadline = deadline.min(Instant::now() + WINDOW_METADATA_ATTEMPT);
+            let surface_kind = source
+                .surface_kind(&window, kind_deadline)
+                .map(str::to_owned);
             let info = WindowInfo {
                 id: format!("w-{number}"),
                 title: title.unwrap_or_default(),
