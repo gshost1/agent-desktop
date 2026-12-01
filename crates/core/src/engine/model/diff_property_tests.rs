@@ -14,12 +14,13 @@ const ROLES: [RoleWord; 6] = [
     RoleWord::Menuitem,
 ];
 
-const BLOCK_KINDS: [BlockKind; 5] = [
+const BLOCK_KINDS: [BlockKind; 6] = [
     BlockKind::Group,
     BlockKind::List,
     BlockKind::Toolbar,
     BlockKind::Row,
     BlockKind::Menu,
+    BlockKind::Held { owner: NodeId(1) },
 ];
 
 const WINDOW_KINDS: [WindowKind; 5] = [

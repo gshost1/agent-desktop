@@ -212,37 +212,6 @@ impl<'a> Projector<'a> {
         Ok(items)
     }
 
-    fn visit_control(
-        &mut self,
-        node: &AccessibilityNode,
-        path: &str,
-        labels: &mut Vec<String>,
-    ) -> Result<Vec<Item>, AdapterError> {
-        let id = self.claim_id(node, path)?;
-        let control = self.control(node, id, labels, option_names(node));
-        let mut items = vec![Item::Control(control)];
-        self.collect_controls(node, path, labels, &mut items)?;
-        Ok(items)
-    }
-
-    fn collect_controls(
-        &mut self,
-        node: &AccessibilityNode,
-        path: &str,
-        labels: &mut Vec<String>,
-        out: &mut Vec<Item>,
-    ) -> Result<(), AdapterError> {
-        let paths = child_paths(node, path);
-        for (child, child_path) in node.children.iter().zip(&paths) {
-            if is_control(child) {
-                out.extend(self.visit(child, child_path, labels)?);
-            } else {
-                self.collect_controls(child, child_path, labels, out)?;
-            }
-        }
-        Ok(())
-    }
-
     fn visit_container(
         &mut self,
         node: &AccessibilityNode,
@@ -384,6 +353,9 @@ impl<'a> Projector<'a> {
         })
     }
 }
+
+#[path = "projector_held.rs"]
+mod held;
 
 #[cfg(test)]
 #[path = "projector_tests.rs"]
