@@ -130,17 +130,17 @@ jobs:
 
       - name: Smoke-run the built binary (macOS)
         if: runner.os == 'macOS'
-        run: target/${{ matrix.target }}/release/agent-desktop version
+        run: target/${{ matrix.target }}/release/agent-desktop --version
 
       - name: Smoke-run the built binary (Linux)
         if: runner.os == 'Linux'
         shell: bash
-        run: target/${{ matrix.target }}/release/agent-desktop version
+        run: target/${{ matrix.target }}/release/agent-desktop --version
 
       - name: Smoke-run the built binary (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: '& "target/${{ matrix.target }}/release/agent-desktop.exe" version'
+        run: '& "target/${{ matrix.target }}/release/agent-desktop.exe" --version'
 
       - name: Create tarball (macOS)
         if: runner.os == 'macOS'

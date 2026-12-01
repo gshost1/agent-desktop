@@ -15,6 +15,7 @@ use crate::contract::delivery::Delivery;
 use crate::contract::engine::Engine;
 use crate::contract::engine_action::EngineAction;
 use crate::contract::engine_error::EngineError;
+use crate::contract::engine_locator::EngineLocator;
 use crate::contract::node_id::NodeId;
 use crate::contract::observation::Observation;
 use crate::contract::search_hit::SearchHit;
@@ -122,6 +123,20 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         let call = EngineCall::ChangesSince {
             app: app.clone(),
             version,
+        };
+        self.record(call, result)
+    }
+
+    fn locate(
+        &self,
+        app: &AppId,
+        locator: &EngineLocator,
+        deadline: &Deadline,
+    ) -> Result<Vec<NodeId>, EngineError> {
+        let result = self.inner.locate(app, locator, deadline);
+        let call = EngineCall::Locate {
+            app: app.clone(),
+            locator: locator.clone(),
         };
         self.record(call, result)
     }

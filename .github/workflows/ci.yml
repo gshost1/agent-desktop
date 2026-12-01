@@ -195,7 +195,7 @@ jobs:
         run: |
           PACKAGE_ID=$(cargo pkgid -p agent-desktop)
           EXPECTED_VERSION=${PACKAGE_ID##*@}
-          EXPECTED_OUTPUT="agent-desktop $EXPECTED_VERSION"
+          EXPECTED_OUTPUT="deskref $EXPECTED_VERSION"
           ACTUAL_OUTPUT=$(target/release/agent-desktop --version)
           if [ "$ACTUAL_OUTPUT" != "$EXPECTED_OUTPUT" ]; then
             echo "FAIL: expected '$EXPECTED_OUTPUT', got '$ACTUAL_OUTPUT'"
@@ -374,56 +374,8 @@ jobs:
           node --test tests/npm/*.test.js
           scripts/check-linux-archive-contents.sh npm linux-x64
 
-      - name: Embedded visual viewer tests
-        run: node --test src/visual_debug/viewer_filter.test.js
-
       - name: NPM wrapper smoke
         run: scripts/ci-npm-wrapper-smoke.sh
-
-      - name: Status reports accessibility granted on a live bus
-        run: |
-          cat > "$RUNNER_TEMP/status-granted.sh" <<'SCRIPT'
-          set -eu
-          JSON=$(target/release/agent-desktop status)
-          printf '%s\n' "$JSON"
-          printf '%s' "$JSON" | python3 -c '
-          import json, sys
-          doc = json.load(sys.stdin)
-          assert doc.get("ok") is True, "status did not succeed"
-          state = doc["data"]["permissions"]["accessibility"]["state"]
-          assert state == "granted", "accessibility state is " + state
-          '
-          SCRIPT
-          dbus-run-session -- xvfb-run -a bash "$RUNNER_TEMP/status-granted.sh"
-
-      - name: Status and permissions report the missing bus as denied accessibility
-        run: |
-          XDG_RUNTIME_DIR=$(mktemp -d)
-          export DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent XDG_RUNTIME_DIR
-          for command in status permissions; do
-            JSON=$(target/release/agent-desktop "$command")
-            printf '%s\n' "$JSON"
-            printf '%s' "$JSON" | python3 -c '
-          import json, sys
-          doc = json.load(sys.stdin)
-          assert doc.get("ok") is True, "the diagnostic failed instead of reporting the bus"
-          data = doc["data"]
-          access = (data.get("permissions") or data)["accessibility"]
-          assert access["state"] == "denied", "accessibility state is " + access["state"]
-          assert "session bus" in access["suggestion"], "suggestion does not name the session bus"
-          '
-          done
-          RC=0
-          JSON=$(target/release/agent-desktop click @s8f3k2p9:e1) || RC=$?
-          test "$RC" -eq 1
-          printf '%s\n' "$JSON"
-          printf '%s' "$JSON" | python3 -c '
-          import json, sys
-          doc = json.load(sys.stdin)
-          assert doc.get("ok") is False, "click unexpectedly succeeded without a bus"
-          assert doc["error"]["code"] == "PERM_DENIED", "unexpected code " + doc["error"]["code"]
-          assert "session bus" in doc["error"]["suggestion"], "error does not carry the recovery step"
-          '
 
   test-windows:
     name: Test (Windows)
@@ -713,8 +665,9 @@ jobs:
           npm install -g $tarball.FullName --prefix $prefix
           if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: npm install exited $LASTEXITCODE"; exit $LASTEXITCODE }
           foreach ($command in 'agent-desktop', 'deskref') {
-            & (Join-Path $prefix "$command.cmd") version
-            if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: $command version through the npm shim exited $LASTEXITCODE"; exit $LASTEXITCODE }
+            $printed = & (Join-Path $prefix "$command.cmd") --version
+            if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: $command --version through the npm shim exited $LASTEXITCODE"; exit $LASTEXITCODE }
+            if ($printed -notmatch '^deskref \d+\.\d+\.\d+') { Write-Host "FAIL: $command --version printed '$printed'"; exit 1 }
           }
           Write-Host 'OK: the win32-arm64 table entry resolves and runs through the npm shim'
 

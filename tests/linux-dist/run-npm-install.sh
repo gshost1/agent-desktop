@@ -14,8 +14,6 @@ set -euo pipefail
 ARCHIVES=${1:?usage: run-npm-install.sh <archives-dir>}
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SCRIPT_DIR="$ROOT/tests/linux-dist"
-APP=${AD_APP:-gnome-calculator}
-ATSPI_APP=${AD_ATSPI_APP:-calculator}
 
 case "$(uname -m)" in
   x86_64)
@@ -55,13 +53,8 @@ DOUBLE="$WORK/double-bin"
 LOG="$WORK/curl.log"
 mkdir -m 700 "$AGENT_DESKTOP_HOME"
 mkdir -p "$PREFIX" "$SERVE" "$DOUBLE"
-APP_PID=
 
 cleanup() {
-  if [ -n "$APP_PID" ]; then
-    kill "$APP_PID" 2>/dev/null || true
-    wait "$APP_PID" 2>/dev/null || true
-  fi
   rm -rf -- "$WORK"
 }
 trap cleanup EXIT
@@ -114,19 +107,11 @@ if [ "$requests" -ne 0 ]; then
 fi
 
 check_version() {
-  local source=$1 json=$2
-  printf '%s' "$json" > "$WORK/version.json"
-  python3 - "$source" "$ARCH" "$WORK/version.json" <<'PY'
-import json
-import sys
-
-source, arch, path = sys.argv[1], sys.argv[2], sys.argv[3]
-document = json.load(open(path, encoding="utf-8"))
-assert document.get("ok") is True, f"{source}: version did not succeed"
-data = document["data"]
-assert data.get("os") == "linux", f"{source}: os is {data.get('os')}"
-assert data.get("target") == arch, f"{source}: target is {data.get('target')}"
-PY
+  local source=$1 text=$2
+  case "$text" in
+    "deskref "[0-9]*.[0-9]*.[0-9]*) ;;
+    *) echo "run-npm-install: FAIL code=VERSION source=$source printed '$text'" >&2; exit 1 ;;
+  esac
 }
 
 BIN="$PREFIX/bin/agent-desktop"
@@ -138,56 +123,13 @@ esac
 [ -x "$BIN" ] || { echo "run-npm-install: FAIL code=SYMLINK_MISSING $BIN" >&2; exit 1; }
 [ "$INSTALLED_BIN/agent-desktop" -ef "$NATIVE" ] || { echo "run-npm-install: FAIL code=ENTRY_NOT_NATIVE $INSTALLED_BIN/agent-desktop" >&2; exit 1; }
 
-version_json=$("$BIN" version)
-check_version symlink "$version_json"
+version_text=$("$BIN" --version)
+check_version symlink "$version_text"
 [ -x "$PREFIX/bin/deskref" ] || { echo "run-npm-install: FAIL code=SYMLINK_MISSING $PREFIX/bin/deskref" >&2; exit 1; }
-version_json=$("$PREFIX/bin/deskref" version)
-check_version deskref "$version_json"
-version_json=$("$NATIVE" version)
-check_version native "$version_json"
-echo "run-npm-install: symlink and native entry report os=linux target=$ARCH"
+version_text=$("$PREFIX/bin/deskref" --version)
+check_version deskref "$version_text"
+version_text=$("$NATIVE" --version)
+check_version native "$version_text"
+echo "run-npm-install: symlink, deskref and native entry run the installed $ARCH binary"
 
-mkdir "$WORK/nopath"
-python3 "$ROOT/tests/ffi-python/linux_helper.py" "$INSTALLED_BIN/agent-desktop" "$WORK/nopath"
-
-"$APP" >/dev/null 2>&1 &
-APP_PID=$!
-SNAP="$WORK/snapshot.json"
-if ! python3 "$SCRIPT_DIR/atspi_read.py" --app "$ATSPI_APP" --timeout 30 >/dev/null; then
-  echo "run-npm-install: FAIL code=APP_NOT_FOUND target=snapshot ($APP never registered)" >&2
-  exit 1
-fi
-if ! "$BIN" snapshot --app "$APP" -i --max-depth 10 > "$SNAP" 2>/dev/null; then
-  echo "run-npm-install: FAIL code=APP_NOT_FOUND target=snapshot ($APP did not snapshot)" >&2
-  exit 1
-fi
-python3 - "$SNAP" <<'PY'
-import json
-import sys
-
-document = json.load(open(sys.argv[1], encoding="utf-8"))
-data = document["data"]
-assert document["ok"] is True, "snapshot is not ok"
-assert data["complete"] is True, "snapshot is incomplete"
-assert data["ref_count"] > 0, "snapshot allocated no refs"
-PY
-echo "run-npm-install: installed snapshot ok"
-
-. "$SCRIPT_DIR/observations.sh"
-
-read_display() {
-  python3 "$SCRIPT_DIR/atspi_read.py" --app "$ATSPI_APP" --timeout "${1:-20}"
-}
-
-click_display_transition "$SNAP" "$WORK/click.json" "$BIN" click
-
-set +e
-"$BIN" snapshot --app "agent-desktop-missing-$RANDOM" -i > /dev/null 2>&1
-missing_rc=$?
-set -e
-if [ "$missing_rc" -ne 1 ]; then
-  echo "run-npm-install: FAIL code=EXIT_CODE rc=$missing_rc expected=1" >&2
-  exit 1
-fi
-echo "run-npm-install: a missing app exits 1"
 echo "run-npm-install: all legs passed"

@@ -33,8 +33,7 @@ CORE_DOMAINS = {"actionability", "actions", "adapter", "commands", "context", "c
                 "locator", "notifications", "ref_action", "refs", "response", "session", "snapshot",
                 "storage", "system", "trace", "tree", "view", "wait"}
 BINARY_TOP_FILES = {"main.rs", "Cargo.toml"}
-BINARY_DIRS = {"batch", "cli", "cli_args", "command_policy", "diagnostic", "dispatch", "mcp",
-               "tests", "visual_debug"}
+BINARY_DIRS = {"cli", "cli_args", "dispatch", "tests"}
 CAPABILITY_HOMES = {
     "PlatformAdapter": ("adapter.rs",),
     "ObservationOps": ("adapter.rs", "tree/adapter.rs"),
