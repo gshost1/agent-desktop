@@ -7,9 +7,10 @@ full name and computer name (privacy-check.txt in the capture lists them) so a c
 machine. `/Users/<name>` paths become `/Users/user` as well.
 
 Each `<fixture>.deep.json` becomes `<fixture>.recording.json`: one `observe` call whose result is the
-contract's `Observation`, built the way the engine builds its model (contract §3): controls are the nodes
-1.6 gave a ref, static text becomes text items, named containers and lists become blocks, and an unnamed
-container with no text, no actions and one child is replaced by that child. Node ids are assigned in tree
+contract's `Observation`, approximating how the engine builds its model (contract §3): nodes 1.6 gave a ref
+with a control role become controls (an unnamed one is named from its text, as the engine does), static text
+becomes text items, named containers and lists become blocks, and unnamed containers dissolve into their parent.
+Stable keys that repeat are marked ambiguous. Node ids are assigned in tree
 order. The result is an approximation of what the engine will report, good for renderer goldens and
 token measurements, not a statement of what the engine does.
 """
@@ -24,7 +25,7 @@ ROLE_WORDS = {
     "link": "link", "textfield": "textbox", "textarea": "textbox", "searchfield": "textbox",
     "securetextfield": "textbox", "checkbox": "checkbox", "switch": "switch", "radiobutton": "radio",
     "radio": "radio", "slider": "slider", "stepper": "stepper", "incrementor": "stepper", "tab": "tab",
-    "row": "row", "outlinerow": "row", "cell": "cell", "menuitem": "menuitem", "disclosure": "disclosure",
+    "row": "row", "outlinerow": "row", "treeitem": "row", "cell": "cell", "menuitem": "menuitem", "disclosure": "disclosure",
     "disclosuretriangle": "disclosure",
 }
 TEXT_ROLES = {"statictext", "text", "label", "heading", "paragraph", "image"}
@@ -75,7 +76,7 @@ class Builder:
 
     def control(self, node, path):
         role = ROLE_WORDS.get(node.get("role", ""), "item")
-        name = node.get("name") or ""
+        name = node.get("name") or " ".join(texts(node))[:80].strip()
         states = [s for s in node.get("states") or [] if s != "offscreen"]
         key = "|".join([self.bundle, node.get("role", ""), *path, name])
         control = {
@@ -97,6 +98,41 @@ class Builder:
         return control
 
 
+def texts(node):
+    found = []
+    for child in node.get("children") or []:
+        if child.get("role") in TEXT_ROLES:
+            text = child.get("name") or child.get("value") or ""
+            if text:
+                found.append(text)
+        found.extend(texts(child))
+    return found
+
+
+def mark_ambiguous(value, counts):
+    if isinstance(value, dict):
+        stable = value.get("stable")
+        if isinstance(stable, dict) and counts.get(stable.get("key"), 0) > 1:
+            stable["ambiguous"] = True
+        for item in value.values():
+            mark_ambiguous(item, counts)
+    elif isinstance(value, list):
+        for item in value:
+            mark_ambiguous(item, counts)
+
+
+def count_keys(value, counts):
+    if isinstance(value, dict):
+        stable = value.get("stable")
+        if isinstance(stable, dict):
+            counts[stable["key"]] = counts.get(stable["key"], 0) + 1
+        for item in value.values():
+            count_keys(item, counts)
+    elif isinstance(value, list):
+        for item in value:
+            count_keys(item, counts)
+
+
 def window_model(builder, tree, title_hint):
     window_id = builder.new_id()
     items = [i for child in tree.get("children") or [] for i in builder.items(child, [])]
@@ -116,7 +152,10 @@ def recording(deep, contract_version):
     window = window_model(builder, data["tree"], (data.get("window") or {}).get("title"))
     model = {"app": app, "version": 1, "windows": [window]}
     if not data.get("complete", True):
-        model["truncated"] = {"nodes_read": data.get("ref_count", 0), "reason": "budget"}
+        model["truncated"] = {"nodes_read": data.get("nodes_observed", data.get("ref_count", 0)), "reason": "budget"}
+    counts = {}
+    count_keys(window, counts)
+    mark_ambiguous(window, counts)
     call = {"method": "observe", "app": app, "window": None, "since": None}
     return {"contract_version": contract_version,
             "calls": [{"call": call, "result": "ok", "value": {"model": model}}]}

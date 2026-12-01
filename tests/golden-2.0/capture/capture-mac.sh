@@ -18,6 +18,10 @@ AD="${AD:-agent-desktop}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 OUT="${1:-$HOME/deskref2-r1-$(date +%Y%m%d-%H%M%S)}"
+if [ -e "$OUT" ] && [ -n "$(ls -A "$OUT" 2>/dev/null)" ]; then
+  echo "refusing to write into a folder that is not empty: $OUT" >&2
+  exit 2
+fi
 mkdir -p "$OUT/raw" "$OUT/work"
 export AGENT_DESKTOP_HOME="$OUT/adhome"
 LOG="$OUT/run.log"
@@ -46,10 +50,14 @@ if ! grep -Eq '"accessibility":\{[^}]*"state":"granted"' "$OUT/permissions.json"
   exit 2
 fi
 
-running_before="$("$AD" list-apps 2>/dev/null)"
-launched=()
+app_pids() { grep -oE '"pid":[0-9]+' | cut -d: -f2 | sort -u; }
 
-was_running() { printf '%s' "$running_before" | grep -q "\"name\":\"$1\""; }
+apps_before="$("$AD" list-apps 2>> "$LOG")"
+if ! printf '%s' "$apps_before" | grep -q '"ok":true'; then
+  echo "list-apps failed, so the run could not tell your apps from its own; see $LOG" >&2
+  exit 2
+fi
+pids_before="$(printf '%s' "$apps_before" | app_pids)"
 
 poll() {
   local tries="$1" pattern="$2"; shift 2
@@ -67,7 +75,6 @@ wait_surface() { poll 10 "\"type\":\"$2\"" list-surfaces --app "$1"; }
 
 start_app() {
   local app="$1"; shift
-  was_running "$app" || launched+=("$app")
   if [ "$#" -gt 0 ]; then
     open -a "$app" "$@" >> "$LOG" 2>&1
   else
@@ -97,17 +104,14 @@ capture() {
   run_one "$name" surfaces   list-surfaces --app "$app"
 }
 
-first_ref() {
-  sed -nE 's/.*"ref_id":"(@[^"]+)".*/\1/p' | head -1
-}
-
 open_menu() {
   local app="$1" title="$2" ref
   ref="$("$AD" snapshot --app "$app" --surface menubar --lines 2>> "$LOG" \
     | grep -oE "(@[a-z0-9]+:e[0-9]+) menuitem \\\\\"$title\\\\\"" | head -1 | cut -d' ' -f1)"
   [ -n "$ref" ] || { log "no menubar item $title in $app"; return 1; }
   "$AD" click "$ref" >> "$LOG" 2>&1
-  wait_surface "$app" menu
+  wait_surface "$app" menu || log "menu $title did not report open; capturing anyway and closing it"
+  return 0
 }
 
 close_overlay() {
@@ -151,7 +155,6 @@ close_overlay TextEdit
 start_app Calculator
 capture calculator Calculator
 
-was_running "System Settings" || launched+=("System Settings")
 open "x-apple.systempreferences:com.apple.Appearance-Settings.extension" >> "$LOG" 2>&1
 wait_window "System Settings"
 sleep 2
@@ -171,7 +174,7 @@ if open_menu Safari File; then
   close_overlay Safari
 fi
 
-osascript -e 'tell application "Finder" to display alert "deskref fixture alert" message "A fixture for the 2.0 view format. The capture closes it with Escape." buttons {"Cancel", "OK"} default button "OK"' >> "$LOG" 2>&1 &
+osascript -e 'tell application "Finder" to display alert "deskref fixture alert" message "A fixture for the 2.0 view format. The capture closes it with Escape." buttons {"Cancel", "OK"} default button "OK" giving up after 30' >> "$LOG" 2>&1 &
 alert_pid=$!
 if wait_surface Finder alert; then
   capture alert-finder Finder --surface alert
@@ -215,16 +218,18 @@ if [ "${SKIP_FIXTURE_APP:-0}" != "1" ] && command -v swiftc > /dev/null; then
     "$lsregister" -f "$OUT/work/AgentDeskFixture.app" >> "$LOG" 2>&1
     "$AD" launch com.agentdesktop.fixture --activate --timeout 30000 >> "$LOG" 2>&1 \
       || open "$OUT/work/AgentDeskFixture.app" >> "$LOG" 2>&1
-    launched+=("AgentDeskFixture")
     wait_window AgentDeskFixture
     capture fixture-app AgentDeskFixture
   fi
 fi
 
-log "quit apps this run launched: ${launched[*]:-none}"
-for app in "${launched[@]}"; do
-  [ "$app" = "Finder" ] && continue
-  osascript -e "tell application \"$app\" to quit saving no" >> "$LOG" 2>&1
+"$AD" list-apps 2>> "$LOG" | grep -oE '"name":"[^"]*","pid":[0-9]+' | while IFS= read -r entry; do
+  name="$(printf '%s' "$entry" | sed -E 's/"name":"([^"]*)".*/\1/')"
+  pid="${entry##*:}"
+  printf '%s\n' "$pids_before" | grep -qx "$pid" && continue
+  [ "$name" = "Finder" ] && continue
+  log "quit $name (pid $pid, started by this run)"
+  osascript -e "tell application \"$name\" to quit" >> "$LOG" 2>&1
 done
 
 {
@@ -234,13 +239,14 @@ done
 
 full_name="$(id -F 2>/dev/null)"
 host="$(scutil --get ComputerName 2>/dev/null)"
+local_host="$(scutil --get LocalHostName 2>/dev/null)"
 {
   echo "Files that contain the account's user name, full name or computer name."
   echo "Review these before the capture leaves this Mac or reaches a commit."
-  for needle in "$USER" "$full_name" "$host"; do
+  for needle in "$USER" "$full_name" "$host" "$local_host"; do
     [ -n "$needle" ] || continue
     printf '%s: ' "$needle"
-    grep -lF "$needle" "$OUT"/raw/* 2>/dev/null | xargs -n1 basename 2>/dev/null | tr '\n' ' '
+    grep -rliF "$needle" "$OUT" 2>/dev/null | sed "s|^$OUT/||" | tr '\n' ' '
     echo
   done
 } > "$OUT/privacy-check.txt"
