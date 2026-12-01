@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v11 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v11.1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -212,7 +212,7 @@ Settle   = Quiet { ms } | Capped { ms }
 |---|---|
 | Engine lead | `crates/macos/**`, `crates/core/src/{adapter,tree,actions,actionability,locator,wait,system}/**`, a new core `engine/` domain for the platform-free model, diff, elision and settle logic (testable on Linux) |
 | Surface lead | `src/main.rs`, `src/{cli,cli_args,dispatch,mcp,batch,command_policy,daemon,diagnostic,visual_debug,tests}/**`, `crates/core/src/{commands,snapshot,refs,response,view}/**`, the socket protocol, `spec/format-2.0.md`, usage text, `skills/agent-desktop*/**`, golden CLI tests |
-| Cut and gates lead | deletions of `crates/{windows,linux,ffi,web}/**` and their tests, probes, e2e harnesses and docs pages; `.github/**`, `.githooks/**`, `scripts/**`, `tests/e2e/**` (including its rewrite onto the 2.0 verbs, part of gate 3), `npm/**`, `tests/npm/**`, `apps/docs/**`, root docs except `AGENTS.md` and `CONCEPTS.md`, `release/1.x`, and macOS CI, e2e and perf runs on xnulinux (macOS on Linux, GCP), which replaces the hosted macOS jobs #326 turned off |
+| Cut and gates lead | deletions of `crates/{windows,linux,ffi,web}/**` and their tests, probes, e2e harnesses and docs pages; `.github/**`, `.githooks/**`, `scripts/**`, `tests/e2e/**` (including its rewrite onto the 2.0 verbs, part of gate 3), `npm/**`, `tests/npm/**`, `apps/docs/**`, `bench/**` (the Mac bench harness from perf/speed-cost, brought onto the branch without private task files, plus the local-model arm), root docs except `AGENTS.md` and `CONCEPTS.md`, `release/1.x`, and macOS CI, e2e and perf runs on xnulinux (macOS on Linux, GCP), which replaces the hosted macOS jobs #326 turned off |
 | Orchestrator | `crates/core/src/contract/**`, this file, every `Cargo.toml`, `AGENTS.md`, `CONCEPTS.md`, merges into `feat/deskref-2` |
 
 Shared removals:
