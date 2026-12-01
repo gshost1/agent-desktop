@@ -103,8 +103,8 @@ Not in 2.0: tabref's `upload`, `js`, `connect`, `tabs`, `tab`; agent-desktop 1.6
 deskref acts through accessibility actions and never moves the real pointer unless the command allows it. `hover`,
 `drag`, and `click --double` / `click --right` on an element that offers no accessibility action for them need the
 pointer: by default they fail before anything is sent, with
-`error policy_denied: hover moves the real pointer` + `hint: add --pointer to let this command move it`.
-The global flag `--pointer` (or `DESKREF_POINTER=1`) allows it for that command only; the pointer is not put back
+`error policy_denied: hover moves the real pointer` + `hint: add --pointer to let this command move it`; the JSON
+error carries `"details": {"needs": "pointer"}`, and the hint keys on that, never on the message. The global flag `--pointer` (or `DESKREF_POINTER=1`) allows it for that command only; the pointer is not put back
 afterwards.
 
 ### D3.1 Names
@@ -307,10 +307,8 @@ The binary on `feat/deskref-2` does not yet do these; each lands with the view r
 text output (the binary prints JSON in both modes until the renderer), `do STEP` as arguments, the §D7 texts of
 `target_kind` and the menu-path refusals, `scroll down|up eN` and
 `scroll down|up in "<label>"` (`Target::Block`), `snap --all`, `deskref --stop-resident` and
-`DESKREF_RESIDENT`, the resident process itself, §D3.0's pointer refusal message (the flag,
-`DESKREF_POINTER` and the hint work; the hint keys on the refusal's `details.needs == "pointer"`, which the engine does
-not send yet), and a failed `do`'s `--json` details as
-§A11 pins them (`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
+`DESKREF_RESIDENT`, the resident process itself, and a failed `do`'s `--json` details as §A11 pins them
+(`failed_step`, `steps_done`; the binary sends `steps`, including the failed step).
 
 ## D12. Settled points
 
