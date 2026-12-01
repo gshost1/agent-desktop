@@ -7,7 +7,7 @@ appendix. The appendix plays the role tabref's Part B plays for the web: it says
 fills the core's placeholders and lists the desktop's own codes. Where this file and Part A disagree, Part A wins
 and this file is the defect.
 
-Core pin: `gshost1/tabref spec/format-0.3.md @ <merged commit pending>`. Draft read: PR #136, head `71ff568d0`.
+Core pin (draft): `gshost1/tabref spec/format-0.3.md @ 71ff568d0` (PR #136); re-pinned to the merged commit when #136 merges.
 References below as §A<n> are to that file.
 
 Every example here is a golden (§D9). Until the R1 Mac capture lands, examples are hand-written; R1 replaces them
@@ -207,10 +207,12 @@ app and the fixture app.
 
 ## D10. Open
 
-1. Codes. §A11's core rows use tabref's codes (`locate_not_found`, `locate_ambiguous`, `element_disabled`, ...);
-   deskref's `RefusalCode` set is agent-desktop's (`element_not_found`, `ambiguous_target`, ...). One table needs one
-   set: the orchestrators pick it. This appendix assumes the core's codes, with `menu_path_not_found`,
-   `ref_other_app`, `app_not_found`, `window_not_found`, `perm_denied` and `app_unresponsive` added.
+1. Settled (contract v12, pending): deskref prints §A11's core codes for locate and element refusals
+   (`locate_not_found`, `locate_ambiguous`, `locate_nth_out_of_range`, `locate_scope_not_found`,
+   `element_disabled`, `element_hidden`, `element_readonly`, `element_zero_size`, `element_not_pressable`,
+   `deadline_before_send`, `ref_malformed`, `stale_ref`) and keeps its own only for desktop cases: §D7's rows plus
+   `platform_not_supported`, `action_failed`, `timeout`, `invalid_args`, `policy_denied`, `internal`.
+   `ref_other_app` is a surface code, never sent by the engine.
 2. Option and editability refusals (Part C point 5): deskref needs tool-neutral `option_unavailable`,
    `option_ambiguous` and `not_editable` in core.
 3. `(verified: …)` in receipts (Part C point 3): left out, `--json` only, unless agent-data-gen asks for it.
