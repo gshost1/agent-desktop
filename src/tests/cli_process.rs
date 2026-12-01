@@ -86,17 +86,25 @@ fn reports_exit_codes_for_engine_and_usage_errors() {
     assert_eq!(reply(&usage)["error"]["code"], "usage");
     assert_eq!(reply(&usage)["command"], "click");
 
-    for engine in ["legacy", "resident"] {
-        let output = deskref()
-            .env("DESKREF_ENGINE", engine)
-            .arg("snap")
+    let resident = deskref()
+        .env("DESKREF_ENGINE", "resident")
+        .arg("snap")
+        .output()
+        .unwrap();
+    assert_eq!(resident.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(resident.stderr).unwrap(),
+        "error usage: engine \"resident\" is not built yet\n"
+    );
+
+    if !cfg!(target_os = "macos") {
+        let legacy = deskref()
+            .env("DESKREF_ENGINE", "legacy")
+            .args(["snap", "--json"])
             .output()
             .unwrap();
-        assert_eq!(output.status.code(), Some(2));
-        assert_eq!(
-            String::from_utf8(output.stderr).unwrap(),
-            format!("error usage: engine {engine:?} is not built yet\n")
-        );
+        assert_eq!(legacy.status.code(), Some(1));
+        assert_eq!(reply(&legacy)["error"]["code"], "platform_not_supported");
     }
 }
 
