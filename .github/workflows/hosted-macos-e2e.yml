@@ -6,6 +6,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      scenarios:
+        description: Space-separated scenarios (empty runs all)
+        type: string
+        default: ""
+      engines:
+        description: Space-separated engines
+        type: string
+        default: legacy
 
 concurrency:
   group: hosted-macos-e2e-${{ github.ref }}
@@ -83,6 +92,8 @@ jobs:
         env:
           DESKREF_E2E_EXCLUSIVE: "1"
           DESKREF_E2E_OUT: ${{ runner.temp }}/deskref-e2e
+          SCENARIOS: ${{ inputs.scenarios }}
+          ENGINES: ${{ inputs.engines }}
         shell: bash
         run: |
           bash tests/e2e/run.sh
