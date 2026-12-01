@@ -8,7 +8,7 @@ appendix. The appendix plays the role tabref's Part B plays for the web: it fill
 what the desktop adds and lists the desktop's own codes. Where this file and Part A disagree, Part A wins and this
 file is the defect.
 
-Core pin: `gshost1/tabref spec/format-0.3.md @ 7dd0af43` (feat/mirror-0.3, PR #167 merged, DRAFT 12). Later core
+Core pin: `gshost1/tabref spec/format-0.3.md @ 7c4ada8d` (feat/mirror-0.3, PR #171 merged, DRAFT 13). Later core
 changes arrive as separate tabref PRs and are re-pinned here. References below as §A<n> are to that file; `[C§n]`
 points to `spec/engine-contract-2.0.md`.
 
@@ -246,6 +246,9 @@ Desktop records [C§4]:
 | `Focus` to another control | `~ [e9 textbox Name (focused)]` (a States line, §A8); focus landing on the action's own target prints no line (the receipt shows it) |
 | `Truncated` | the §D4 `not read:` line when the engine starts cutting; nothing when it stops |
 | `Gone` | `page changed: full view`: the resident process restarted or its history passed the cap |
+| The action quit its own app (e.g. `press cmd+q`) | after the receipt, `page changed: app quit` and no view; the current app falls back to the frontmost one, so the next `deskref snap` shows it (the desktop form of the core's `page changed: tab closed`) |
+| The action closed the window the view showed, and the app has another | `closed window "<title>"`, then the app's current window in full under `page changed: full view` |
+| The app could not be read after a delivered action | the core's `page changed: view unavailable` (receipt kept, cursor not moved) |
 
 Desktop error codes, added to §A11's table. `usage` (surface) is a command line the CLI could not parse (exit 2);
 `invalid_args` is the engine refusing well-formed arguments (exit 1).
