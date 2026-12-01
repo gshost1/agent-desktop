@@ -1,0 +1,136 @@
+"""Turn a capture-mac.sh `deep` snapshot (agent-desktop 1.6 JSON) into a deskref 2.0 replay recording.
+
+Usage: python3 to_recording.py CAPTURE_DIR OUT_DIR [CONTRACT_VERSION]
+
+Each `<fixture>.deep.json` becomes `<fixture>.recording.json`: one `observe` call whose result is the
+contract's `Observation`, built the way the engine builds its model (contract §3): controls are the nodes
+1.6 gave a ref, static text becomes text items, named containers and lists become blocks, and an unnamed
+container with no text, no actions and one child is replaced by that child. Node ids are assigned in tree
+order. The result is an approximation of what the engine will report, good for renderer goldens and
+token measurements, not a statement of what the engine does.
+"""
+
+import json
+import pathlib
+import sys
+
+ROLE_WORDS = {
+    "button": "button", "menubutton": "button", "popupbutton": "select", "combobox": "select",
+    "link": "link", "textfield": "textbox", "textarea": "textbox", "searchfield": "textbox",
+    "securetextfield": "textbox", "checkbox": "checkbox", "switch": "switch", "radiobutton": "radio",
+    "radio": "radio", "slider": "slider", "stepper": "stepper", "incrementor": "stepper", "tab": "tab",
+    "row": "row", "outlinerow": "row", "cell": "cell", "menuitem": "menuitem", "disclosure": "disclosure",
+    "disclosuretriangle": "disclosure",
+}
+TEXT_ROLES = {"statictext", "text", "label", "heading", "paragraph", "image"}
+BLOCK_KINDS = {
+    "list": "list", "listbox": "list", "table": "table", "grid": "table", "outline": "outline",
+    "tree": "outline", "toolbar": "toolbar", "tablist": "tab_group", "tabgroup": "tab_group",
+    "menu": "menu", "menubar": "menu", "webarea": "web_area", "row": "row",
+}
+WINDOW_KINDS = {"sheet": "sheet", "dialog": "dialog", "alert": "alert", "popover": "popover", "menu": "menu"}
+
+
+class Builder:
+    def __init__(self, bundle):
+        self.next_id = 0
+        self.bundle = bundle
+
+    def new_id(self):
+        self.next_id += 1
+        return self.next_id
+
+    def items(self, node, path):
+        role = node.get("role", "")
+        name = node.get("name") or ""
+        children = node.get("children") or []
+        if node.get("ref_id") and (role in ROLE_WORDS or not children):
+            return [self.control(node, path)]
+        if role in TEXT_ROLES:
+            text = name or node.get("value") or ""
+            if not text:
+                return [i for child in children for i in self.items(child, path)]
+            return [{"type": "text", "id": self.new_id(), "text": text}]
+        inner_path = path + [name] if name else path
+        inner = [i for child in children for i in self.items(child, inner_path)]
+        if not name and role not in BLOCK_KINDS:
+            return inner
+        if not inner and not name:
+            return []
+        return [self.block(role, name, inner)]
+
+    def block(self, role, name, items):
+        kind = BLOCK_KINDS.get(role, "group")
+        block = {"id": self.new_id(), "kind": kind}
+        if name:
+            block["label"] = name
+        if items:
+            block["items"] = items
+        return block
+
+    def control(self, node, path):
+        role = ROLE_WORDS.get(node.get("role", ""), "item")
+        name = node.get("name") or ""
+        states = [s for s in node.get("states") or [] if s != "offscreen"]
+        key = "|".join([self.bundle, node.get("role", ""), *path, name])
+        control = {
+            "type": "control",
+            "id": self.new_id(),
+            "stable": {"key": key},
+            "role": role,
+            "name": name,
+            "state": {"visible": "offscreen" not in (node.get("states") or [])},
+        }
+        value = node.get("value")
+        if value is not None and role not in ("button", "link", "menuitem"):
+            control["value"] = "••••" if "secure" in node.get("role", "") else value
+        if states:
+            control["state"]["states"] = states
+        actions = node.get("available_actions") or []
+        if actions:
+            control["state"]["actions"] = [a.lower() for a in actions]
+        return control
+
+
+def window_model(builder, tree, title_hint):
+    window_id = builder.new_id()
+    items = [i for child in tree.get("children") or [] for i in builder.items(child, [])]
+    body = {"id": builder.new_id(), "kind": "group"}
+    if items:
+        body["items"] = items
+    kind = WINDOW_KINDS.get(tree.get("role", ""), "window")
+    return {"id": window_id, "kind": kind, "title": tree.get("name") or title_hint or "", "on_screen": True,
+            "body": body}
+
+
+def recording(deep, contract_version):
+    data = deep["data"]
+    app_name = data.get("app") if isinstance(data.get("app"), str) else (data.get("app") or {}).get("name", "")
+    app = {"pid": 1000, "name": app_name or "", "started_ms": 1_700_000_000_000}
+    builder = Builder(app["name"])
+    window = window_model(builder, data["tree"], (data.get("window") or {}).get("title"))
+    model = {"app": app, "version": 1, "windows": [window]}
+    if not data.get("complete", True):
+        model["truncated"] = {"nodes_read": data.get("ref_count", 0), "reason": "budget"}
+    call = {"method": "observe", "app": app, "window": None, "since": None}
+    return {"contract_version": contract_version,
+            "calls": [{"call": call, "result": "ok", "value": {"model": model}}]}
+
+
+def main():
+    capture, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+    contract_version = int(sys.argv[3]) if len(sys.argv) > 3 else 17
+    out.mkdir(parents=True, exist_ok=True)
+    for path in sorted((capture / "raw").glob("*.deep.json")):
+        deep = json.loads(path.read_text())
+        if not deep.get("ok"):
+            print(f"skip {path.name}: {deep.get('error', {}).get('code')}")
+            continue
+        name = path.name.removesuffix(".deep.json")
+        target = out / f"{name}.recording.json"
+        target.write_text(json.dumps(recording(deep, contract_version), ensure_ascii=False, indent=1) + "\n")
+        print(f"wrote {target.name}")
+
+
+if __name__ == "__main__":
+    main()
