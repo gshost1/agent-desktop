@@ -134,13 +134,14 @@ toolbar:
 - **Header line 2:** `menubar: ` and the top-level menu titles joined by ` · `, no refs, no Apple menu. An app with no
   menubar prints no line. Menu items are reached with a menu target (§D5); menubar titles never take refs.
 - **Notes line** (§A10) follows the header.
-- **Short items share a line** (§A4): the 40-character limit is per printed item, a whole control token or a text
-  item after escaping, and the 110-character line counts the indent. A text item equal to the name of the control
-  printed immediately before or after it in the same block does not print. Above, `e30` (45 characters) and `e32`
-  print alone, so `e31` does too; the `menu "Format"` line wraps before `e43` at 110. Header lines and block
-  header lines (`toolbar:`, `sheet "Save":`) are not items and never share a line.
+- **Short items share a line** (§A4): the 40-character limit is per item, a whole control token or a text item,
+  and the 110-character line counts the indent. A text item equal to the name of the control printed immediately
+  before or after it in the same block does not print. Below, `e30` (45 characters) and `e32` print alone, so `e31`
+  does too; the `menu "Format"` line wraps before `e43` at 110. Header lines are not items and never share a line; a
+  block line (`toolbar:`, `sheet "Save":`) takes its items only when all of them fit on it (§A4). Above, `toolbar:`
+  and its items would be 112 characters, so they go on the next line.
 - **Modal blocks** (§A4) print before the body. Kinds come from the window's `WindowKind` [C§3]: `sheet`, `alert`,
-  `dialog`, `popover`, `menu`; an untitled one prints `<kind>:`. An alert's message prints as text lines in its block.
+  `dialog`, `popover`, `menu`; an untitled one prints `<kind>:`. An alert's message prints as text items in its block (§A4).
   An open menu prints its items as `menuitem` controls in menu order, with no shortcut or submenu mark (the contract
   carries neither); a submenu item shows `(collapsed)`/`(expanded)`; separators print nothing.
 
