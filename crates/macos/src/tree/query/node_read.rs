@@ -65,7 +65,11 @@ pub(crate) fn read_node(
         .to_string();
     let secure = attrs.role.as_deref() == Some("AXSecureTextField")
         || attrs.subrole.as_deref() == Some("AXSecureTextField");
-    let value = (!secure).then(|| attrs.value.clone()).flatten();
+    let value = if secure {
+        crate::tree::properties::empty_text::secure_mask(element, deadline)
+    } else {
+        attrs.value.clone()
+    };
     let actions = if let Some((actions, enabled_by_container)) =
         requirements.ref_evidence.actions.then(|| {
             crate::tree::properties::action_list::read_platform_available_actions(
