@@ -31,10 +31,14 @@ with output recorded from the R1 Mac captures. §D11 lists what the appendix pin
 | tab, in §A2 and §A11 | app |
 | version in `--json` (§A13) | `"2.0"` |
 
-Sessions (for §A2): a deskref session is one session id under one state root (§D3.1). It starts with the first
-command that uses the id and lasts until its folder `<root>/sessions/<id>/` is removed; resident-process restarts
-and idle exits do not end it. A harness starts each task with a fresh id or a fresh `DESKREF_HOME`, so the task's
-refs start at `e1`.
+Sessions (for §A2): a deskref session is one session id under one state root (§D3.1); the id is `--session`, else
+`DESKREF_SESSION`, else `default`. The core's "caller" is the session: cursors, the current app and notes are kept
+per session. A session starts with the first command that uses its id and lasts until its folder
+`<root>/sessions/<id>/` is removed; resident-process restarts and idle exits do not end it. A harness starts each
+task with a fresh id or a fresh `DESKREF_HOME`, so the task's refs start at `e1`.
+
+Addressable (§A2): every control the engine reports is addressable on the desktop (contract §2), so every control
+prints with a ref.
 
 ## D2. Usage text
 
@@ -79,15 +83,15 @@ the whole command, waiting for the session lock included), `--session ID`.
 | `snap` | `[--window N] [--from N] [--to N] [--rows A-B] [--root T] [--all]` | view; `--from`/`--to` print only those body lines, `--rows` picks list or table rows (§A4), `--root T` prints only control T and what it holds |
 | `click` | `T [--double] [--right]` | action |
 | `fill` | `T TEXT` | action; replaces the value |
-| `type` | `[T] TEXT` | action; inserts at the caret, or in the focused field without T |
+| `type` | `[T] TEXT` | action; inserts at the caret, or in the current app's focused field without T (nothing is brought forward) |
 | `select` | `T OPTION` | action |
 | `check`, `uncheck` | `T` | action; on a `disclosure` or `row` they expand and collapse |
-| `press` | `KEY [T]` | action; `KEY` is `cmd+s`, `shift+tab`, `return`, `escape`, ... |
+| `press` | `KEY [T]` | action; `KEY` is `cmd+s`, `shift+tab`, `return`, `escape`, ...; with no T the keys go to the current app's process, frontmost or not, and nothing is brought forward |
 | `scroll` | `down\|up [T \| in "<label>"] [--until TEXT] [--to-end]`, or `T` | action; `down eN` scrolls the container that holds control eN (§A5), `in "<label>"` the block with that label, plain `down` the window's main area; `scroll T` alone brings control T into view |
 | `find` | `TEXT [--role R]` | find (§A12) |
-| `read` | `[T]` | text lines of the window, or of control T and what it holds, escaped (§A4), with a footer (§A5) |
+| `read` | `[T]` | text lines of the window, or of control T and what it holds (the usage text's "block or field"; blocks take no ref, §A2), escaped (§A4), with a footer (§A5) |
 | `wait` | `--text X \| --gone X \| --window X \| --ref T --state S` | `ok wait …` (§A7.1), or `wait_timeout` (§A11); `--text`/`--gone` take text, `--ref` a target |
-| `do` | steps on stdin; also `note "TEXT"` / `note --clear` (§A10), `hover T`, `focus T`, `drag T to T2` | each step's reply in order; stops at the first error |
+| `do` | `STEP` as arguments (one step, e.g. `deskref do scroll e5`), or steps on stdin one per line; steps are verb lines plus `note "TEXT"` / `note --clear` (§A10), `hover T`, `focus T`, `drag T to T2` | each step's reply in order; stops at the first error |
 
 The current app: `--app A` when given, else the app of the last view printed to this caller, else the frontmost
 app. A ref from another app fails `ref_other_app` (§D7).
@@ -104,7 +108,7 @@ session when `--session` is not given.
 
 ```
 app "TextEdit" window "deskref fixture.txt"
-menubar: TextEdit File Edit Format View Window Help
+menubar: TextEdit · File · Edit · Format · View · Window · Help
 toolbar:
   [e1 select Paragraph style = "Body"] [e2 select Font = "Helvetica"] [e3 button Bold] [e4 button Italic]
 [e5 textbox Document = "deskref 2.0 fixture document. This file exists so the capture has a text view wi…" (focused)]
@@ -113,8 +117,8 @@ toolbar:
 
 - **Header line 1:** `app "<name>" window "<title>"`; a window with no title prints `window (untitled)`. With more
   than one window, ` · window 1 of 3` follows. The header is not a body line (§A5 counts body lines).
-- **Header line 2:** `menubar: ` and the top-level menu titles, space separated, no refs, no Apple menu. An app with
-  no menubar prints no line. Menu items are reached with a menu target (§D5).
+- **Header line 2:** `menubar: ` and the top-level menu titles joined by ` · `, no refs, no Apple menu. An app with no
+  menubar prints no line. Menu items are reached with a menu target (§D5); menubar titles never take refs.
 - **Notes line** (§A10) follows the header.
 - **Modal blocks** (§A4) print before the body. Kinds come from the window's `WindowKind` [C§3]: `sheet`, `alert`,
   `dialog`, `popover`, `menu`; an untitled one prints `<kind>:`. An alert's message prints as text lines in its block.
@@ -158,6 +162,8 @@ menu "Format":
   with a `\` in front.
 - **Secure fields:** a control in the `secure` state [C§3] prints `"••••"` or `""` (§A3); `secure` itself never
   prints, in text or as a state.
+- **Line windows:** `snap --from A --to B` prints body lines A to B; the footer counts the lines printed and adds
+  `cut: N lines; more: deskref snap --from <B+1>` when lines follow (`--from A` alone runs to the budget).
 - **Print budget:** set from the R1 fixtures so that p50 ≤ 1,200 and p90 ≤ 4,000 Ouro tokens and every fixture prints
   at most half its 1.6 `--lines` tokens (contract §0). Dense tables also get a row budget (§A5 row cut markers).
 
@@ -175,7 +181,7 @@ The engine maps native roles to the core's role words (§A3); the view never pri
 | `slider`, `stepper` | sliders, steppers; the value is the number |
 | `tab` | tab buttons |
 | `row`, `cell` | table and outline rows and cells that take input |
-| `menuitem` | menu items, and menubar items while a menu is open |
+| `menuitem` | items of an open menu |
 | `disclosure` | disclosure triangles not tied to a row |
 | `item` | any other element that takes input |
 
@@ -184,9 +190,13 @@ The engine maps native roles to the core's role words (§A3); the view never pri
 The core grammar (§A14), block scrolling included (`scroll down in "<label>"`, exact label), plus:
 
 - `menu "File > Export > PDF"`: a path from the menubar, for `click` only. Each segment matches the live menu's item
-  titles exactly, then ignoring case, then ignoring a trailing `…`. Before anything is pressed: a missing segment
-  fails `menu_path_not_found`, a disabled one `element_disabled`, and a segment two items match `locate_ambiguous`
-  (§D7). Another verb given a menu path fails `target_kind`.
+  titles exactly, then ignoring case, then ignoring a trailing `…`. Before anything is pressed, refusals name menu
+  items by their path, never by ref (a closed menu's items have none):
+  - missing: `error menu_path_not_found: no "Export" in menu "File"; it has: New, Open…, Save, Save As…, Close`;
+  - disabled: `error element_disabled: menu item "File > Export" is disabled`;
+  - two items with the title: `error locate_ambiguous: 2 items "Export" in menu "File"`.
+
+  Another verb given a menu path fails `target_kind` (§D7).
 
 ## D6. App list
 
@@ -212,7 +222,7 @@ Desktop receipts, beside §A7.1's:
 |---|---|
 | `click --double`, `click --right` | `ok double-click [e12 row Report.pdf]`, `ok right-click [e12 row Report.pdf]` |
 | `type` with no target | `ok type in [e3 textbox Search]` (the focused field); no focused field read back: `ok type` |
-| Scroll readback [C§5 `Readback::Scroll`] | `ok scroll down`, `ok scroll down: at end`, `ok scroll down: did not move, at end` (no pixel count) |
+| Scroll readback [C§5 `Readback::Scroll`] | moved: `ok scroll down` / `ok scroll down: at end`; did not move: `ok scroll down: did not move` / `ok scroll down: did not move, at end` (no pixel count) |
 | `NotDelivered` (effect already present) | `ok check [e8 checkbox Terms (checked)]; already so` |
 
 Desktop records [C§4]:
@@ -233,7 +243,7 @@ Desktop error codes, added to §A11's table. `usage` (surface) is a command line
 | Code | Line(s) |
 |---|---|
 | `ref_other_app` (surface) | `error ref_other_app: e12 belongs to app "Finder", not "TextEdit"` + `hint: deskref open "Finder"` |
-| `target_kind` (surface) | `error target_kind: a menu path names a menu item, which only click takes` |
+| `target_kind` (surface, §A11) | `error target_kind: fill takes a control, not a menu path` (`<verb> takes a control, not a menu path / a block`) |
 | `menu_path_not_found` | `error menu_path_not_found: no "Export" in menu "File"; it has: New, Open…, Save, Save As…, Close` |
 | `app_not_found` | `error app_not_found: no app named "Txt Edit"; running: TextEdit, Finder, Safari` |
 | `window_not_found` | `error window_not_found: TextEdit has no window 3; it has 2` + `hint: deskref open "TextEdit"` |
@@ -241,7 +251,8 @@ Desktop error codes, added to §A11's table. `usage` (surface) is a command line
 | `app_unresponsive` | `error app_unresponsive: TextEdit did not answer in 5s` + `hint: deskref wait --window "<title>"` |
 | `action_not_supported` | `error action_not_supported: [e9 item Preview] takes no expand` |
 | `action_failed` | `error action_failed: TextEdit refused the press on [e3 button Bold]` |
-| `timeout` | `error timeout: the time limit ran out` (a busy session adds `hint: another command of this session is still running; wait for it, or raise --timeout`) |
+| `timeout` | `error timeout: the time limit ran out while reading TextEdit` (a read, search or observe ran out; an action that ran out before sending is §A11's `deadline_before_send`). A busy session: `error timeout: another command of this session holds its lock` + `hint: another command of this session is still running; wait for it, or raise --timeout` |
+| `wait_timeout` (surface, §A11) | `--text`: `error wait_timeout: "Saved" did not appear in 10s`; `--gone`: `error wait_timeout: "Saving…" was still shown after 10s`; `--window`: `error wait_timeout: no window "Export" appeared in 10s`; `--ref --state`: `error wait_timeout: [e5 button Save] was not enabled after 10s`; each + the delta since the wait began |
 | `invalid_args` | `error invalid_args: <the engine's message>` |
 | `policy_denied` | `error policy_denied: <the engine's message>` |
 | `platform_not_supported` | `error platform_not_supported: <verb> needs macOS` |
@@ -249,14 +260,15 @@ Desktop error codes, added to §A11's table. `usage` (surface) is a command line
 
 ## D8. Rare flags (`deskref help more`)
 
-`click T --double`, `click T --right`, `do` steps `hover T`, `focus T`, `drag T to T2`, `snap --png FILE`
-(screenshot), `snap --all`, `--app A`, `--json`, `--timeout MS`, `--session ID` (or `DESKREF_SESSION`), and
-`deskref --stop-resident` (§D9).
+`open APP --window N`; `snap --window N`, `--root T`, `--from A --to B`, `--rows A-B`, `--all`, `--png FILE`
+(screenshot); `click T --double`, `click T --right`; `scroll ... --until TEXT`, `--to-end`; `find TEXT --role R`;
+`wait --ref T --state S`; `do` steps `hover T`, `focus T`, `drag T to T2`; global `--app A`, `--json`,
+`--timeout MS`, `--session ID` (or `DESKREF_SESSION`); and `deskref --stop-resident` (§D9).
 
 ## D9. Resident process control
 
 One resident process per state root (`DESKREF_HOME`, default `~/.deskref`; with the default root that is one per
-user, contract §8), listening on `<root>/resident.sock`.
+user, as contract §8 says), listening on `<root>/resident.sock`.
 - It writes its pid to `<root>/resident.pid` once its socket is listening and removes both files when it exits.
 - `SIGTERM` to that pid makes it drop every AXObserver, close the socket and exit within 1 s.
 - `deskref --stop-resident` does that for the current root and waits for the exit: `ok stopped resident process`,
@@ -275,7 +287,8 @@ menu, an alert and an Electron app.
 ## D11. Pinned here, not built yet
 
 The binary on `feat/deskref-2` does not yet do these; each lands with the view renderer or the resident process:
-text output (the binary prints JSON in both modes until the renderer), `scroll down|up eN` and
+text output (the binary prints JSON in both modes until the renderer), `do STEP` as arguments, the §D7 texts of
+`target_kind` and the menu-path refusals, `scroll down|up eN` and
 `scroll down|up in "<label>"` (`Target::Block`), `snap --all`, `deskref --stop-resident` and
 `DESKREF_RESIDENT`, and the resident process itself.
 
