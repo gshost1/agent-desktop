@@ -1,0 +1,148 @@
+{
+  "contract_version": 17,
+  "calls": [
+    {
+      "call": {
+        "method": "launch",
+        "name": "Editor"
+      },
+      "result": "ok",
+      "value": {
+        "pid": 42,
+        "name": "Editor",
+        "started_ms": 1700000000000
+      }
+    },
+    {
+      "call": {
+        "method": "observe",
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1700000000000
+        },
+        "window": null,
+        "since": null
+      },
+      "result": "ok",
+      "value": {
+        "model": {
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "version": 7,
+          "windows": [
+            {
+              "id": 10,
+              "kind": "window",
+              "title": "Report",
+              "on_screen": true,
+              "body": {
+                "id": 11,
+                "kind": "group",
+                "items": [
+                  {
+                    "id": 12,
+                    "type": "control",
+                    "stable": {
+                      "key": "editor/12"
+                    },
+                    "role": "textbox",
+                    "name": "Field 1",
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "id": 13,
+                    "type": "control",
+                    "stable": {
+                      "key": "editor/13"
+                    },
+                    "role": "textbox",
+                    "name": "Field 2",
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "id": 14,
+                    "type": "control",
+                    "stable": {
+                      "key": "editor/14"
+                    },
+                    "role": "textbox",
+                    "name": "Field 3",
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "id": 15,
+                    "type": "control",
+                    "stable": {
+                      "key": "editor/15"
+                    },
+                    "role": "textbox",
+                    "name": "Field 4",
+                    "state": {
+                      "visible": true
+                    }
+                  },
+                  {
+                    "id": 16,
+                    "type": "control",
+                    "stable": {
+                      "key": "editor/16"
+                    },
+                    "role": "textbox",
+                    "name": "Field 5",
+                    "state": {
+                      "visible": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": {
+        "method": "act",
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1700000000000
+        },
+        "target": {
+          "type": "id",
+          "id": 16
+        },
+        "action": {
+          "type": "fill",
+          "text": "-5"
+        }
+      },
+      "result": "ok",
+      "value": {
+        "target": 16,
+        "delivery": {
+          "type": "delivered"
+        },
+        "settle": {
+          "type": "quiet",
+          "ms": 1
+        },
+        "changes": {
+          "from": 7,
+          "to": 8,
+          "records": []
+        }
+      }
+    }
+  ]
+}

@@ -109,6 +109,16 @@ pub trait ObservationOps: Send + Sync {
         None
     }
 
+    /// When the process with `pid` started, in milliseconds since the Unix epoch, or `None` when no process has
+    /// that pid. A relaunched app that reuses a pid starts later, so the pair names one app instance.
+    fn process_started_ms(
+        &self,
+        _pid: crate::ProcessId,
+        _deadline: Deadline,
+    ) -> Result<Option<u64>, AdapterError> {
+        Err(AdapterError::not_supported("process_started_ms"))
+    }
+
     fn list_apps(&self, _deadline: Deadline) -> Result<Vec<AppInfo>, AdapterError> {
         Err(AdapterError::not_supported("list_apps"))
     }

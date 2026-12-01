@@ -70,6 +70,13 @@ impl ProcessIdentity {
         self.start_seconds as f64 + self.start_microseconds as f64 / 1_000_000.0
     }
 
+    /// The start time in whole milliseconds since the Unix epoch.
+    pub(crate) fn started_ms(self) -> u64 {
+        self.start_seconds
+            .saturating_mul(1_000)
+            .saturating_add(self.start_microseconds / 1_000)
+    }
+
     pub(crate) fn token(self) -> String {
         format!(
             "{TOKEN_PREFIX}:{}:{}",
@@ -242,6 +249,22 @@ fn process_identity_permission_error(pid: i32, error: std::io::Error) -> Adapter
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn started_ms_is_the_process_start_in_epoch_milliseconds() {
+        let pid = i32::try_from(std::process::id()).expect("test pid fits macOS pid_t");
+        let identity = super::ProcessIdentity::capture(pid)
+            .expect("own process identity read")
+            .expect("own process identity");
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock after the epoch")
+            .as_millis() as u64;
+        let started = identity.started_ms();
+        assert!(started <= now_ms);
+        assert!(now_ms - started < 86_400_000);
+        assert_eq!(started / 1_000, identity.launch_time_seconds() as u64);
+    }
+
     use super::*;
 
     #[test]

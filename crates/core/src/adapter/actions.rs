@@ -66,4 +66,27 @@ pub trait ActionOps: Send + Sync {
         self.scroll_into_view(handle, lease)?;
         Ok(None)
     }
+
+    /// Presses the menu item at the end of `request.segments`. Every segment is resolved against the live menu
+    /// bar before anything is pressed, so a missing, ambiguous or disabled segment is refused with nothing sent.
+    fn press_menu_path(
+        &self,
+        request: &crate::actions::menu_path_request::MenuPathRequest,
+        deadline: crate::Deadline,
+    ) -> Result<ActionResult, AdapterError> {
+        let _ = (request, deadline);
+        Err(AdapterError::not_supported("press_menu_path"))
+    }
+
+    /// Selects one occurrence of `request.text` inside the editable element at `handle`. Text that is missing, or
+    /// repeated with no context to tell the repeats apart, is refused before the selection changes.
+    fn select_text(
+        &self,
+        handle: &NativeHandle,
+        request: &crate::actions::select_text_request::SelectTextRequest,
+        deadline: crate::Deadline,
+    ) -> Result<ActionResult, AdapterError> {
+        let _ = (handle, request, deadline);
+        Err(AdapterError::not_supported("select_text"))
+    }
 }

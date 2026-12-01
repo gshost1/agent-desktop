@@ -1,9 +1,8 @@
 name: linux-e2e
 
+# The 2.0 branch's CLI no longer speaks the 1.x commands this suite drives, and Linux leaves the branch with
+# the cut; the suite runs on release/1.x. Here it starts only by hand.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions: {}

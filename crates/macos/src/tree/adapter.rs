@@ -39,6 +39,19 @@ impl ObservationOps for MacOSAdapter {
         crate::tree::native_menu::is_native_menu(ax_element(handle)?, deadline)
     }
 
+    fn process_started_ms(
+        &self,
+        pid: agent_desktop_core::ProcessId,
+        _deadline: Deadline,
+    ) -> Result<Option<u64>, AdapterError> {
+        let pid = i32::try_from(pid.get())
+            .map_err(|_| AdapterError::internal("process id does not fit a macOS pid_t"))?;
+        Ok(
+            crate::system::process::process_identity::ProcessIdentity::capture(pid)?
+                .map(|identity| identity.started_ms()),
+        )
+    }
+
     fn focused_app(&self, deadline: Deadline) -> Result<Option<AppInfo>, AdapterError> {
         crate::system::focus::focused_app(deadline)
     }
