@@ -5,7 +5,7 @@ use super::super::{
     model_walk::{self, ModelNode},
 };
 use crate::adapter::minimal_accessibility_node;
-use crate::refs::refs_test_support::HomeGuard;
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::{
     AccessibilityNode, Anchor, AppId, AppModel, Deadline, Engine, EngineAction, EngineLocator,
     NodeId, PointerButton, RefusalCode, Target,
@@ -77,7 +77,7 @@ fn control_ids(model: &AppModel) -> Vec<NodeId> {
 
 #[test]
 fn normalized_labels_rank_like_tabref_and_mid_word_names_do_not_match() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let mut exact_description = control("button", "▲", 2);
     exact_description.identity.description = Some("Price".into());
     let mut description_words = control("button", "▼", 5);
@@ -123,7 +123,7 @@ fn normalized_labels_rank_like_tabref_and_mid_word_names_do_not_match() {
 
 #[test]
 fn closest_tabref_labels_keep_score_order_and_remove_repeats() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline, model) = fixture(vec![
         control("button", "Back", 1),
         control("button", "Save", 2),
@@ -148,7 +148,7 @@ fn closest_tabref_labels_keep_score_order_and_remove_repeats() {
 
 #[test]
 fn scope_text_ranks_whole_text_then_words_then_substrings_and_reports_ties() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let mut value = control("textfield", "Input", 1);
     value.identity.value = Some("Row 1".into());
     let (engine, app, deadline, model) = fixture(vec![
@@ -188,7 +188,7 @@ fn scope_text_ranks_whole_text_then_words_then_substrings_and_reports_ties() {
 
 #[test]
 fn row_text_scope_keeps_edits_in_their_own_row_and_reports_a_tie() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let row = |label: &str, children| node("row", label, children);
     let (engine, app, deadline, model) = fixture(vec![node(
         "table",
@@ -230,7 +230,7 @@ fn row_text_scope_keeps_edits_in_their_own_row_and_reports_a_tie() {
 
 #[test]
 fn card_and_form_scopes_keep_adjacent_records_separate() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let card = |title: &str, child| node("group", "", vec![text(title), child]);
     let form = |inside| node("form", "", inside);
     let (engine, app, deadline, model) = fixture(vec![
@@ -263,7 +263,7 @@ fn card_and_form_scopes_keep_adjacent_records_separate() {
 
 #[test]
 fn a_row_id_cannot_reach_a_sibling_control_but_the_record_id_can() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline, model) = fixture(vec![node(
         "group",
         "Record",
@@ -291,7 +291,7 @@ fn a_row_id_cannot_reach_a_sibling_control_but_the_record_id_can() {
 
 #[test]
 fn typed_locators_support_name_only_role_only_and_role_with_scope_and_nth() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline, model) = fixture(vec![node(
         "group",
         "Row 3",

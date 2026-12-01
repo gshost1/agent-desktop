@@ -15,6 +15,8 @@ pub(crate) mod fake_action_seams;
 #[cfg(test)]
 pub(crate) mod fake_adapter;
 pub(crate) mod legacy_engine;
+#[cfg(test)]
+pub(crate) mod legacy_home;
 pub(crate) mod lifecycle;
 pub(crate) mod live_app;
 pub(crate) mod locate;

@@ -1,6 +1,6 @@
 use super::{LegacyAppState, MAX_STATE_BYTES};
 use crate::engine::legacy::fake_adapter::FakeAdapter;
-use crate::refs::refs_test_support::HomeGuard;
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::{
     AppId, AppModel, Deadline, Engine, LegacyEngine, NodeId, RefusalCode, Target, Truncation,
     WaitCondition,
@@ -22,7 +22,7 @@ fn model(app: &AppId, version: u64, bytes: usize) -> AppModel {
 
 #[test]
 fn corrupt_and_oversized_state_resets_and_makes_old_ids_stale() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::standard().unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
@@ -50,7 +50,7 @@ fn corrupt_and_oversized_state_resets_and_makes_old_ids_stale() {
 
 #[test]
 fn saving_drops_only_as_many_old_models_as_needed() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let app = AppId {
         pid: 42,
         started_ms: 1,

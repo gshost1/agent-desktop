@@ -1,12 +1,12 @@
 use super::tests::{fixture, named};
 use crate::adapter::minimal_accessibility_node;
 use crate::engine::legacy::fake_adapter::button;
-use crate::refs::refs_test_support::HomeGuard;
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::{Engine, EngineLocator, RefusalCode};
 
 #[test]
 fn closest_looks_at_text_without_a_name_and_skips_role_only_queries() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let mut root = minimal_accessibility_node("window", "Fixture");
     let mut save = button("axtok1:save");
