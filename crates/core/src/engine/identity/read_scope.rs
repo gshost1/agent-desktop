@@ -1,7 +1,9 @@
 use crate::engine::model::projector::escape_segment;
 use crate::engine::node_key::NodeKey;
 
-/// Identifies which keys were actually re-read in a pass so unseen keys in other windows or pids do not age.
+/// Identifies which keys were actually re-read in a pass so unseen keys in other windows or pids do not age. A
+/// token key names no window, so it ages on any read of its pid: an element still on screen stays in the held
+/// models (an engine carries unread windows forward), which protects it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ReadScope {
     pub pid: i32,
@@ -23,7 +25,7 @@ impl ReadScope {
     /// True when `key` belongs to this read's pid and (when `window_keys` is non-empty) one of its windows.
     pub(crate) fn matches(&self, key: &NodeKey) -> bool {
         match key {
-            NodeKey::Token { pid, .. } => *pid == self.pid && self.window_keys.is_empty(),
+            NodeKey::Token { pid, .. } => *pid == self.pid,
             NodeKey::Path { pid, path } => {
                 if *pid != self.pid {
                     return false;
