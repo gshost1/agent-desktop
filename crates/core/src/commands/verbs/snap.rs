@@ -18,7 +18,7 @@ pub fn execute(ctx: &mut VerbContext<'_>, options: SnapOptions) -> Result<Reply,
     let result = ctx.engine.observe(&app, selected, None, ctx.deadline);
     let observation = ctx.result(result, Some(&app))?;
     let root = root_target
-        .map(|target| model_target::node_id(ctx, &app, target))
+        .map(|target| model_target::node_in(ctx, &app, target, selected))
         .transpose()?;
     if let Some(path) = &options.png {
         let result = ctx.engine.screenshot(&app, root.or(selected), ctx.deadline);

@@ -107,13 +107,6 @@ fn replay_model_check_pair(role: RoleWord, target: TargetSpec) {
     };
     let mut calls = Vec::new();
     for (index, expected) in actions.into_iter().enumerate() {
-        calls.push(record(
-            EngineCall::Model {
-                app: app.clone(),
-                window: None,
-            },
-            &model,
-        ));
         if let TargetSpec::Name { name, .. } = &target {
             calls.push(record(
                 EngineCall::Locate {
@@ -130,6 +123,13 @@ fn replay_model_check_pair(role: RoleWord, target: TargetSpec) {
                 vec![id],
             ));
         }
+        calls.push(record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            &model,
+        ));
         calls.push(action(
             &app,
             Target::Id { id },

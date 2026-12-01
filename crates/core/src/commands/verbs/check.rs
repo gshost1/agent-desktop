@@ -20,9 +20,9 @@ pub(crate) fn checked(
         } => Some(*role),
         TargetSpec::Menu(_) => None,
         _ => {
+            let id = model_target::node_id(ctx, &app, resolved)?;
             let result = ctx.engine.model(&app, None, ctx.deadline);
             let model = ctx.result(result, Some(&app))?;
-            let id = model_target::node_id(ctx, &app, resolved)?;
             resolved = Target::Id { id };
             model_target::control_at(&model, id).map(|control| control.role)
         }
