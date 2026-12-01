@@ -665,8 +665,9 @@ jobs:
           npm install -g $tarball.FullName --prefix $prefix
           if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: npm install exited $LASTEXITCODE"; exit $LASTEXITCODE }
           foreach ($command in 'agent-desktop', 'deskref') {
-            & (Join-Path $prefix "$command.cmd") version
-            if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: $command version through the npm shim exited $LASTEXITCODE"; exit $LASTEXITCODE }
+            $printed = & (Join-Path $prefix "$command.cmd") --version
+            if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: $command --version through the npm shim exited $LASTEXITCODE"; exit $LASTEXITCODE }
+            if ($printed -notmatch '^deskref \d+\.\d+\.\d+') { Write-Host "FAIL: $command --version printed '$printed'"; exit 1 }
           }
           Write-Host 'OK: the win32-arm64 table entry resolves and runs through the npm shim'
 
