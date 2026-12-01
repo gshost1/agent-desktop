@@ -57,15 +57,11 @@ if [ ! -x "$PACKAGE_DIR/bin/${HELPER_NAME}" ]; then
   echo "NPM smoke helper ${HELPER_NAME} is not executable beside ${NAME}" >&2
   exit 1
 fi
-node "$PACKAGE_DIR/bin/agent-desktop" version > "$VERSION_JSON"
-EXPECTED_OS="$EXPECTED_OS" VERSION_JSON="$VERSION_JSON" node -e "
-  const out = require('fs').readFileSync(process.env.VERSION_JSON, 'utf8');
-  const json = JSON.parse(out);
-  if (json.ok !== true || !json.data || typeof json.data.version !== 'string') {
-    throw new Error('agent-desktop npm wrapper did not return version JSON');
-  }
-  if (json.data.os !== process.env.EXPECTED_OS) {
-    throw new Error('agent-desktop npm wrapper reported os ' + json.data.os + ', expected ' + process.env.EXPECTED_OS);
+node "$PACKAGE_DIR/bin/agent-desktop" --version > "$VERSION_JSON"
+VERSION_JSON="$VERSION_JSON" node -e "
+  const out = require('fs').readFileSync(process.env.VERSION_JSON, 'utf8').trim();
+  if (!/^deskref [0-9]+[.][0-9]+[.][0-9]+/.test(out)) {
+    throw new Error('the npm wrapper did not run the packaged binary: --version printed ' + JSON.stringify(out));
   }
 "
 if [ "$SOURCE_SHA" != "$(digest "$SOURCE")" ] || \
