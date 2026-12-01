@@ -1,7 +1,7 @@
 ### Bug Fixes
 
 * LegacyEngine retries macOS accessibility surface timeouts when the read budget allows and returns the identified app when its first window is still pending.
-* Targeted typing and key presses prompt for `--pointer` when they require focus fallback.
+* Targeted typing and key presses can suggest `--pointer` when the interaction policy denies focus fallback.
 
 ### Testing
 

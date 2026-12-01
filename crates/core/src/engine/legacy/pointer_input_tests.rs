@@ -192,41 +192,53 @@ fn type_and_press() -> [EngineAction; 2] {
 }
 
 #[test]
-fn targeted_keyboard_fallback_requires_pointer_permission_before_dispatch() {
+fn targeted_type_fallback_requires_pointer_permission_before_dispatch() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     for pointer in [false, true] {
         let engine = LegacyEngine::new(keyboard_adapter(&[SET_VALUE])).with_pointer_input(pointer);
         let deadline = Deadline::standard().unwrap();
         let app = engine.apps(&deadline).unwrap().remove(0);
-        for action in type_and_press() {
-            let result = engine.act(&app, &named("Entry"), &action, &deadline);
-            if pointer {
-                assert_eq!(result.unwrap().delivery, Delivery::Delivered);
-            } else {
-                let error = result.unwrap_err();
-                assert_eq!(error.code, RefusalCode::PolicyDenied);
-                assert_eq!(error.details, Some(json!({ "needs": "pointer" })));
-                assert!(
-                    error
-                        .message
-                        .contains("semantic action is unavailable and focus fallback is denied")
-                );
-                assert!(engine.adapter.actions.lock().unwrap().is_empty());
-            }
-        }
+        let [typing, _] = type_and_press();
+        let result = engine.act(&app, &named("Entry"), &typing, &deadline);
         let requests = engine.adapter.actions.lock().unwrap();
         if pointer {
-            assert_eq!(requests.len(), 2);
+            assert_eq!(result.unwrap().delivery, Delivery::Delivered);
+            assert_eq!(requests.len(), 1);
             assert!(matches!(requests[0].action, Action::TypeText(_)));
-            assert!(matches!(requests[1].action, Action::PressKey(_)));
+            assert_eq!(requests[0].policy, InteractionPolicy::headed());
+        } else {
+            let error = result.unwrap_err();
+            assert_eq!(error.code, RefusalCode::PolicyDenied);
+            assert_eq!(error.details, Some(json!({ "needs": "pointer" })));
             assert!(
-                requests
-                    .iter()
-                    .all(|request| request.policy == InteractionPolicy::headed())
+                error
+                    .message
+                    .contains("semantic action is unavailable and focus fallback is denied")
             );
+            assert!(requests.is_empty());
         }
     }
+}
+
+#[test]
+fn targeted_press_keeps_focus_fallback_without_pointer_permission() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(keyboard_adapter(&[SET_VALUE])).with_pointer_input(false);
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let [_, press] = type_and_press();
+
+    let outcome = engine
+        .act(&app, &named("Entry"), &press, &deadline)
+        .unwrap();
+
+    assert_eq!(outcome.delivery, Delivery::Delivered);
+    let requests = engine.adapter.actions.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(matches!(requests[0].action, Action::PressKey(_)));
+    assert_eq!(requests[0].policy, InteractionPolicy::focus_fallback());
 }
 
 #[test]

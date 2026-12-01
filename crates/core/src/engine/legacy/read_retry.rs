@@ -5,7 +5,7 @@ use crate::{
 };
 use std::time::Duration;
 
-const RETRY_INTERVAL: Duration = Duration::from_millis(150);
+pub(super) const RETRY_INTERVAL: Duration = Duration::from_millis(150);
 
 pub(super) fn until<T>(
     deadline: Deadline,
@@ -52,14 +52,17 @@ pub(super) fn retryable(error: &AdapterError) -> bool {
 }
 
 pub(super) fn window_pending_timeout(error: &AdapterError) -> bool {
-    error.code == ErrorCode::Timeout
-        && matches!(
-            error
-                .details
-                .as_ref()
-                .and_then(|details| details["kind"].as_str()),
-            Some(WINDOW_INVENTORY_TIMEOUT_KIND | SURFACE_RESOLUTION_TIMEOUT_KIND)
-        )
+    matches!(
+        timeout_kind(error),
+        Some(WINDOW_INVENTORY_TIMEOUT_KIND | SURFACE_RESOLUTION_TIMEOUT_KIND)
+    )
+}
+
+pub(super) fn timeout_kind(error: &AdapterError) -> Option<&str> {
+    if error.code != ErrorCode::Timeout {
+        return None;
+    }
+    error.details.as_ref()?.get("kind")?.as_str()
 }
 
 #[cfg(test)]

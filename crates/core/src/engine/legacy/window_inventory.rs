@@ -25,8 +25,14 @@ pub(super) fn list(
         focused_only: false,
         app: Some(app.name.clone()),
     };
+    let mut cap = INVENTORY_ATTEMPT;
     let mut windows = read_retry::until(deadline, "inventory_retry", |budget| {
-        let attempt = budget.capped(INVENTORY_ATTEMPT);
+        let attempt = if budget.remaining() <= cap.saturating_add(read_retry::RETRY_INTERVAL) {
+            budget
+        } else {
+            budget.capped(cap)
+        };
+        cap = cap.saturating_mul(2);
         let _timing = EngineTiming::start("inventory", attempt);
         adapter.list_windows(&filter, attempt)
     })?;
@@ -143,3 +149,7 @@ pub(super) fn select(
 pub(super) fn missing_window() -> EngineError {
     refusal(RefusalCode::WindowNotFound, "Window is no longer available")
 }
+
+#[cfg(test)]
+#[path = "window_inventory_tests.rs"]
+mod tests;
