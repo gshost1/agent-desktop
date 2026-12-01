@@ -231,6 +231,7 @@ pub use tree::point::Point;
 pub use tree::rect::Rect;
 pub use tree::renderer_kind::RendererKind;
 pub use tree::role::Role;
+pub use tree::surface_resolution_error::SURFACE_RESOLUTION_TIMEOUT_KIND;
 pub use tree::tree_options::TreeOptions;
 pub use tree::value_matches::value_matches;
 pub use view::replay::engine_call::EngineCall;

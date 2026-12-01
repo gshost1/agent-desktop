@@ -41,7 +41,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 deadline,
             )?,
             Err(error)
-                if read_retry::window_inventory_timeout(&error)
+                if read_retry::window_pending_timeout(&error)
                     || (matches!(
                         error.disposition,
                         DeliverySemantics::DeliveredUnverified
