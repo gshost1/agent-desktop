@@ -151,7 +151,7 @@ fn read_signature(
     pids: &FxHashSet<i32>,
     deadline: Deadline,
 ) -> Result<FocusSignature, AdapterError> {
-    use super::cg_window::{WindowRecordScope, records_from_dictionaries, window_dictionaries};
+    use super::cg_window::{WindowRecordScope, capture};
 
     let instant = crate::tree::locator_deadline::from_operation(deadline)?;
     let focused = crate::tree::surface_read::element(app, "AXFocusedUIElement", instant);
@@ -161,7 +161,7 @@ fn read_signature(
         .as_ref()
         .and_then(|element| read_state(element, deadline));
     deadline.ensure_remaining()?;
-    let windows = records_from_dictionaries(window_dictionaries()?, WindowRecordScope::Pids(pids))?;
+    let windows = capture::capture_records(instant, WindowRecordScope::Pids(pids))?;
     Ok(FocusSignature {
         focused,
         state,

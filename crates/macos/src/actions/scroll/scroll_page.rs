@@ -53,6 +53,24 @@ pub(super) fn capture_settled(
     signals
 }
 
+/// [`capture_settled`] with the light sampling of [`capture_for_search`]: the
+/// position read taken around every scroll to report movement and the end.
+/// Content that does not fit, or whose fit cannot be read, leaves the end
+/// unknown rather than reported as not reached.
+pub(super) fn capture_position(
+    area: &AXElement,
+    direction: &Direction,
+    deadline: Deadline,
+) -> ScrollSignals {
+    let mut signals = capture_for_search(area, direction, deadline);
+    if signals.bar.is_none() {
+        signals.at_end = area_at_end(None, direction, || {
+            content_fits(area, direction, deadline).then_some(true)
+        });
+    }
+    signals
+}
+
 fn capture_sampling(
     area: &AXElement,
     direction: &Direction,
@@ -258,7 +276,7 @@ pub(super) fn settle_observed(
     Err(unavailable_page_action(action, &error))
 }
 
-fn pause_for_settle(deadline: Deadline) -> bool {
+pub(super) fn pause_for_settle(deadline: Deadline) -> bool {
     let Ok(pause) = deadline.remaining_slice(SETTLE_PAUSE) else {
         return false;
     };
@@ -284,7 +302,7 @@ fn unavailable_page_action(action: &str, source: &AdapterError) -> AdapterError 
         ),
     )
     .with_details(serde_json::json!({
-        "kind": "scroll_action_unavailable",
+        "kind": agent_desktop_core::SCROLL_ACTION_UNAVAILABLE_KIND,
         "operation": action,
         "ax_error": accessibility_sys::kAXErrorCannotComplete,
         "scroll_signals_unchanged": true,

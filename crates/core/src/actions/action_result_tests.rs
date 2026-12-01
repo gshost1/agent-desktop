@@ -175,3 +175,16 @@ fn verified_text_value_does_not_claim_application_commit() {
     assert_eq!(details["verification_scope"], "element_value");
     assert_eq!(details["application_commit"], "not_verified");
 }
+
+#[test]
+fn a_scroll_position_round_trips_and_keeps_other_details() {
+    let result = ActionResult::delivered_unverified("scroll")
+        .with_details(serde_json::json!({ "kind": "kept" }))
+        .with_scroll_position(Some(true), None);
+    assert_eq!(result.scroll_position(), Some((Some(true), None)));
+    assert_eq!(result.details.as_ref().unwrap()["kind"], "kept");
+    assert_eq!(
+        ActionResult::delivered_unverified("click").scroll_position(),
+        None
+    );
+}

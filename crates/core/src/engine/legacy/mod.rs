@@ -6,6 +6,7 @@ mod action_settle;
 mod app_locks;
 pub(crate) mod app_state;
 pub(crate) mod closest;
+mod degraded_inventory;
 pub(crate) mod delivery_for;
 pub(crate) mod engine_impl;
 #[cfg(test)]

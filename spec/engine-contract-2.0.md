@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v18.1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v19 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -30,7 +30,7 @@ Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokeni
 
 | Measure | 1.6 today | 2.0 target |
 |---|---|---|
-| View tokens per step on the Mac fixture set (R1), p50 / p90 | measured by R1 (SFT views, 87% web pages through AX: 2,987 / 9,240; native GNOME: 570 / 1,149) | ≤ 1,200 / ≤ 4,000, and ≤ 0.5x 1.6 on every fixture |
+| View tokens per step on the Mac fixture set (R1), p50 / p90 | measured by R1 (SFT views, 87% web pages through AX: 2,987 / 9,240; native GNOME: 570 / 1,149) | ≤ 1,200 / ≤ 4,000, and ≤ 0.5x 1.6 on every fixture except where the 2.0 view prints content 1.6 omitted (each exception named in its PR) |
 | Usage text the model reads | 9.6 KB skills | ≤ 1.5 KB, printed by `deskref` with no args |
 | MCP tools / tools/list bytes | 68 / 44,050 | ≤ 14 / ≤ 6,000 |
 | Commands | 61 | ≤ 14 |
@@ -210,9 +210,14 @@ Settle   = Quiet { ms } | Capped { ms }
 - `locate(app, locator) -> Vec<NodeId>`: every match of a locator under the engine's rules, so the surface never
   resolves names itself and one resolver decides for every verb.
   Zero matches is `Err(locate_not_found)` with the closest elements in `candidates`, never an empty `Ok`.
-- `search(app, text, role) -> Vec<Hit { id: Option<NodeId>, text, visible: bool, path: Vec<NodeId>,
-  expander: Option<NodeId> }>`: `path` is the hit's block ancestors, `expander` the control that reveals it.
-- `read(app, scope: Option<NodeId>) -> String`: the text content of a window, block or element.
+- `search(app, text, role) -> SearchOut { hits: Vec<Hit { id: Option<NodeId>, text, visible: bool,
+  path: Vec<NodeId>, expander: Option<NodeId> }>, truncated: Option<Truncation> }`: `path` is the hit's block
+  ancestors, `expander` the control that reveals it.
+- `read(app, scope: Option<NodeId>) -> ReadOut { text: String, truncated: Option<Truncation> }`: the text
+  content of a window, block or element.
+- `truncated` on `search` and `read` has the same meaning as on the model (§3): what the engine could not read,
+  for example windows missing after a CoreGraphics stall (`core_graphics_window_inventory_stalled`). The surface
+  prints it as one note line, so an agent never takes a partial answer for a complete one.
 - `screenshot(app, Option<NodeId>) -> Png`.
 - `apps()`, `windows(app)`, `launch(name)`, `quit(app)`, `focus(window)`.
 

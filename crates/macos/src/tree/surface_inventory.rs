@@ -17,7 +17,7 @@ pub(crate) fn list_raised_surfaces_for_process(
     deadline: Instant,
 ) -> Result<Vec<SurfaceInfo>, AdapterError> {
     list_surfaces_with_window_evidence(identity, deadline, |pid| {
-        menu_window_numbers(pid)
+        menu_window_numbers(pid, deadline)
             .ok()
             .map(|windows| !windows.is_empty())
     })
@@ -36,7 +36,7 @@ fn list_surfaces_with_window_evidence(
         })?;
         read_menu_surfaces(menus, deadline)
     });
-    finish_surface_inventory(windows, menus, || menu_window_numbers(pid))
+    finish_surface_inventory(windows, menus, || menu_window_numbers(pid, deadline))
 }
 
 fn finish_surface_inventory(

@@ -85,7 +85,16 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<ChangesSince, EngineError> {
         self.with_state(app, *deadline, |_, state, _| {
-            Ok(state.history.changes_since(version))
+            let mut changes = state.history.changes_since(version);
+            if state
+                .history
+                .latest()
+                .is_some_and(super::degraded_inventory::cg_truncated)
+                && let ChangesSince::Changes(changes) = &mut changes
+            {
+                changes.overflow = true;
+            }
+            Ok(changes)
         })
     }
 

@@ -13,6 +13,7 @@ pub mod menu_pick;
 pub mod menu_title_match;
 pub(crate) mod post_action;
 pub mod scroll_page;
+pub(crate) mod scroll_unavailable;
 pub mod select_text_request;
 pub mod step_mechanism;
 pub mod text_range_locate;

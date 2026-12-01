@@ -1,0 +1,4 @@
+app "Editor" window "Fixture"
+Loaded
+not read: part of the app past the engine budget (2,400 nodes read); deskref find <text> searches all of it
+-- 1 line, 7 chars, all shown

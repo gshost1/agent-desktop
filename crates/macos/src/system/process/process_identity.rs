@@ -1,5 +1,6 @@
 use agent_desktop_core::{AdapterError, ErrorCode, ProcessId};
 use std::mem::{MaybeUninit, size_of};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const TOKEN_PREFIX: &str = "macos-proc-v1";
 const MAX_LAUNCH_TIME_DELTA_SECONDS: f64 = 5.0;
@@ -82,6 +83,15 @@ impl ProcessIdentity {
             "{TOKEN_PREFIX}:{}:{}",
             self.start_seconds, self.start_microseconds
         )
+    }
+
+    /// Attribution of an earlier CG sample cannot use a process started after that sample began.
+    pub(crate) fn started_by(self, sampled: SystemTime) -> bool {
+        sampled.duration_since(UNIX_EPOCH).is_ok_and(|sample| {
+            let started = Duration::from_secs(self.start_seconds)
+                + Duration::from_micros(self.start_microseconds);
+            started <= sample
+        })
     }
 
     pub(crate) fn matches_launch_time(self, launch_time: f64) -> bool {
@@ -266,6 +276,14 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_process_started_after_a_window_sample_cannot_own_its_cached_records() {
+        let identity = parse_token(42, "macos-proc-v1:100:20").unwrap();
+        let started = UNIX_EPOCH + Duration::from_micros(100_000_020);
+        assert!(!identity.started_by(started - Duration::from_micros(1)));
+        assert!(identity.started_by(started));
+    }
 
     #[test]
     fn current_process_token_roundtrips_and_matches() {

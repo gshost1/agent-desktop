@@ -1,0 +1,117 @@
+{
+  "command": [
+    "deskref",
+    "snap"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1
+    }
+  },
+  "recording": {
+    "contract_version": 18,
+    "calls": [
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1
+          },
+          "window": null,
+          "since": null
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1
+            },
+            "version": 7,
+            "windows": [
+              {
+                "id": 1,
+                "title": "Fixture",
+                "kind": "window",
+                "on_screen": true,
+                "body": {
+                  "id": 1,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "block",
+                      "id": 10,
+                      "kind": "outline",
+                      "items": [
+                        {
+                          "type": "block",
+                          "id": 11,
+                          "kind": "row",
+                          "items": [
+                            {
+                              "type": "control",
+                              "id": 2,
+                              "role": "row",
+                              "name": "Parent",
+                              "stable": {
+                                "key": "node 2"
+                              },
+                              "state": {
+                                "visible": true,
+                                "states": [
+                                  "expanded"
+                                ]
+                              }
+                            },
+                            {
+                              "type": "block",
+                              "id": 12,
+                              "kind": "outline",
+                              "items": [
+                                {
+                                  "type": "control",
+                                  "id": 3,
+                                  "role": "row",
+                                  "name": "Child",
+                                  "stable": {
+                                    "key": "node 3"
+                                  },
+                                  "state": {
+                                    "visible": true
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "control",
+                          "id": 4,
+                          "role": "row",
+                          "name": "Peer",
+                          "stable": {
+                            "key": "node 4"
+                          },
+                          "state": {
+                            "visible": true
+                          }
+                        }
+                      ],
+                      "label": "Files"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "changes": null
+        }
+      }
+    ]
+  }
+}

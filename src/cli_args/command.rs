@@ -34,6 +34,8 @@ pub(crate) enum Command {
         root: Option<Vec<String>>,
         #[arg(long, value_name = "FILE")]
         png: Option<String>,
+        #[arg(long, help = "Show the view without a print budget")]
+        all: bool,
     },
     #[command(about = "Click a control")]
     Click {
@@ -134,6 +136,7 @@ impl Command {
                 rows,
                 root,
                 png,
+                all,
             } => {
                 numbers::ordered_lines(from, to)?;
                 Verb::Snap(SnapOptions {
@@ -143,6 +146,7 @@ impl Command {
                     rows,
                     root: root.as_deref().map(target::parse_model).transpose()?,
                     png: png.map(target::owned).map(PathBuf::from),
+                    all,
                 })
             }
             Click {
@@ -189,6 +193,12 @@ impl Command {
                 let direction = match target.as_slice() {
                     [word] if word == "up" => ScrollDirection::Up,
                     [word] if word == "down" => ScrollDirection::Down,
+                    [word, scope, label] if word == "down" && scope == "in" => {
+                        ScrollDirection::DownIn(target::owned(label.clone()))
+                    }
+                    [word, scope, label] if word == "up" && scope == "in" => {
+                        ScrollDirection::UpIn(target::owned(label.clone()))
+                    }
                     _ => ScrollDirection::Into(target::parse_model(&target)?),
                 };
                 Verb::Scroll {

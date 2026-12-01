@@ -1,0 +1,5 @@
+\# Heading
+\-- footer
+literal \[e4\]
+Second paragraph
+-- 4 lines, 54 chars, all shown

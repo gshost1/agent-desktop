@@ -1,0 +1,7 @@
+app "TextEdit" window "Format"
+menu "Format":
+  [e1 menuitem Font] [e2 menuitem Text] [e3 menuitem (disabled)] [e4 menuitem Make Rich Text]
+  [e5 menuitem Prevent Editing] [e6 menuitem Wrap to Page] [e7 menuitem Allow Hyphenation]
+  [e8 menuitem Make Layout Vertical] [e9 menuitem (disabled)] [e10 menuitem List… (disabled)]
+  [e11 menuitem Table… (disabled)]
+-- 5 lines, 329 chars, all shown

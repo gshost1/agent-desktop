@@ -1,0 +1,9 @@
+app "TextEdit" window "save"
+sheet "save":
+  [e1 select Where: = "Documents" (readonly)]
+  [e2 disclosure show more options = "0"]
+  [e3 textbox Save As: = "Untitled 4" (focused)]
+  [e4 textbox Tags:]
+  [e5 select File Format: = "Rich Text Document" (readonly)]
+  [e6 button Cancel] [e7 button Save]
+-- 7 lines, 271 chars, all shown

@@ -51,7 +51,9 @@ pub(crate) fn closed_menu_pid(element: &AXElement, deadline: Deadline) -> Option
 
 fn gate_read(pid: i32, deadline: Deadline) -> MenuObservation {
     gate_answer(
-        crate::system::window::popup_menu_window::menu_window_numbers(pid),
+        crate::tree::locator_deadline::from_operation(deadline).and_then(|instant| {
+            crate::system::window::popup_menu_window::menu_window_numbers(pid, instant)
+        }),
         || {
             crate::tree::locator_deadline::from_operation(deadline)
                 .and_then(|instant| crate::tree::surfaces::is_menu_open(pid, instant))

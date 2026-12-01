@@ -1,0 +1,20 @@
+app "Safari" window "Example Domain"
+tabs:
+  web "Example Domain":
+    This domain is for use in do…
+    هذا النطاق مُخصص للاستخدام ف…
+    该域名仅用于文档示例，无需获得许可。这并非一项服务，请勿将其用于测试和监控目的。
+    L’usage de ce domaine est ré…
+    Данный домен предназначен дл…
+    Este dominio está destinado …
+  [e1 item = "0"]
+toolbar:
+  [e2 button show sidebar] [e3 button Tab Group picker] [e4 button Go back (disabled)]
+  [e5 button Go forward (disabled)] [e6 button Show Reader] [e7 button Add page to Reading List]
+  [e8 textbox smart search field = "https://example.com"]
+  [e9 button Reload this page] [e10 button Share] [e11 button New Tab] [e12 button Tab Overview]
+Tab bar, 2 tabs:
+  [e13 radio Start Page = "false"]
+  [e14 radio Example Domain = "true" (checked)]
+[e15 button Close] [e16 button Full Screen] [e17 button Minimize]
+-- 18 lines, 777 chars; cut: 5 paragraphs; more: deskref read

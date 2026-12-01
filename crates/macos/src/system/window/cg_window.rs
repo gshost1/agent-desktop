@@ -6,6 +6,15 @@ use std::time::Instant;
 
 use crate::system::window::window_presence::WindowPresence;
 
+#[path = "ax_window_read.rs"]
+pub(crate) mod ax;
+#[path = "cg_window_cache_scope.rs"]
+pub(super) mod cache_scope;
+#[path = "cg_window_capture.rs"]
+pub(crate) mod capture;
+#[path = "cg_window_worker.rs"]
+pub(super) mod worker;
+
 pub(in crate::system) type WindowDictionary = CFDictionary<CFString, CFType>;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,6 +60,7 @@ pub(crate) enum WindowRecordScope<'a> {
     Pid(i32),
     Pids(&'a rustc_hash::FxHashSet<i32>),
     Window(i64),
+    All,
 }
 
 impl WindowRecordScope<'_> {
@@ -59,6 +69,7 @@ impl WindowRecordScope<'_> {
             Self::Pid(expected) => pid == expected,
             Self::Pids(expected) => expected.contains(&pid),
             Self::Window(expected) => window_number == expected,
+            Self::All => true,
         }
     }
 }
@@ -75,7 +86,7 @@ pub(crate) fn window_records_until(
             &pids.iter().copied().collect::<Vec<_>>(),
             deadline,
         ),
-        WindowRecordScope::Window(_) => {}
+        WindowRecordScope::Window(_) | WindowRecordScope::All => {}
     }
     let mut records = stabilize_records_until(deadline, || capture_once(deadline, scope))?;
     super::window_presence::retain_published_floating(&mut records, |pid| {
@@ -89,8 +100,7 @@ fn capture_once(
     scope: WindowRecordScope<'_>,
 ) -> Result<Vec<WindowRecord>, AdapterError> {
     ensure_before_deadline(deadline)?;
-    let mut records =
-        records_from_dictionaries(window_dictionaries_with_deadline(Some(deadline))?, scope)?;
+    let mut records = capture::capture_records(deadline, scope)?;
     capture_process_instances(&mut records, deadline)?;
     ensure_before_deadline(deadline)?;
     Ok(records)
@@ -185,19 +195,14 @@ pub(in crate::system) fn records_from_dictionaries(
     Ok(records)
 }
 
-pub(in crate::system) fn window_dictionaries() -> Result<Vec<WindowDictionary>, AdapterError> {
-    window_dictionaries_with_deadline(None)
-}
-
 fn window_dictionaries_with_deadline(
-    deadline: Option<Instant>,
+    options: core_graphics::window::CGWindowListOption,
+    deadline: Instant,
 ) -> Result<Vec<WindowDictionary>, AdapterError> {
     use crate::tree::properties::cf_type::borrowed_cf_dictionary;
     use core_graphics::display::CGDisplay;
-    let options = window_list_options();
     let array = {
-        let _timing =
-            deadline.map(|end| agent_desktop_core::EngineTiming::until("cg_window_list", end));
+        let _timing = agent_desktop_core::EngineTiming::until("cg_window_list", deadline);
         CGDisplay::window_list_info(options, None)
     }
     .ok_or_else(|| {
