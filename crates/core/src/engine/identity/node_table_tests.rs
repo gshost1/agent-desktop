@@ -193,3 +193,69 @@ fn try_assign_errors_when_counter_is_exhausted() {
     assert_eq!(last.0 & COUNTER_MASK, COUNTER_MASK);
     assert!(table.try_assign(&path("overflow")).is_err());
 }
+
+fn token(text: &str) -> NodeKey {
+    NodeKey::Token {
+        pid: 7,
+        token: text.to_string(),
+    }
+}
+
+#[test]
+fn token_keys_age_on_a_window_scoped_read_of_their_pid() {
+    let mut table = NodeTable::with_salt(5);
+    let gone = table.assign(&token("axtok1:gone")).unwrap();
+    let held = table.assign(&token("axtok1:held")).unwrap();
+    let history = history_holding(held);
+    let scope = ReadScope::windows(7, vec!["w1".to_string()]);
+    let keep = HashSet::new();
+    assert_eq!(table.retain_after_read(&scope, &history, &keep, 2), 0);
+    assert_eq!(table.retain_after_read(&scope, &history, &keep, 2), 1);
+    assert!(!table.knows(gone));
+    assert!(table.knows(held));
+}
+
+#[test]
+fn a_truncated_latest_read_ages_nothing() {
+    let mut table = NodeTable::with_salt(5);
+    let unread = table.assign(&token("axtok1:unread")).unwrap();
+    let mut history = history_holding(NodeId(1));
+    let mut truncated = history.latest().cloned().unwrap();
+    truncated.version = 2;
+    truncated.truncated = Some(crate::Truncation {
+        nodes_read: 10,
+        reason: "budget".to_string(),
+    });
+    history.push(truncated);
+    let scope = ReadScope::full_app(7);
+    for _ in 0..5 {
+        assert_eq!(
+            table.retain_after_read(&scope, &history, &HashSet::new(), 2),
+            0
+        );
+    }
+    assert!(table.knows(unread));
+}
+
+#[test]
+fn a_table_with_aliases_added_out_of_order_equals_its_reloaded_copy() {
+    let mut table = NodeTable::with_salt(5);
+    let id = table.assign(&path("window:w#0/button:B#0")).unwrap();
+    table.alias(&path("window:w#0/button:Z#0"), id);
+    table.alias(&path("window:w#0/button:A#0"), id);
+    let reloaded: NodeTable =
+        serde_json::from_str(&serde_json::to_string(&table).unwrap()).unwrap();
+    assert_eq!(reloaded, table);
+}
+
+#[test]
+fn alias_and_rebind_never_bring_back_a_forgotten_id() {
+    let mut table = NodeTable::with_salt(5);
+    let id = table.assign(&path("window:w#0/button:B#0")).unwrap();
+    table.forget(id);
+    table.alias(&path("window:w#0/button:C#0"), id);
+    table.rebind_key(&path("window:w#0/button:D#0"), id);
+    assert!(!table.knows(id));
+    assert_eq!(table.lookup(&path("window:w#0/button:C#0")), None);
+    assert_eq!(table.lookup(&path("window:w#0/button:D#0")), None);
+}

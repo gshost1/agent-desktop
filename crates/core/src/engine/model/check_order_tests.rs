@@ -145,3 +145,47 @@ fn menu_opened_before_menu_closed_is_rejected_and_closed_before_opened_is_accept
     ];
     assert!(check_order(&old, &right).is_ok());
 }
+
+#[test]
+fn records_inside_a_block_moved_out_before_the_removal_are_not_tied_to_it() {
+    let old = app_model(
+        1,
+        vec![window_model(
+            1,
+            "Main",
+            vec![block_item(
+                3,
+                BlockKind::Group,
+                None,
+                vec![block_item(
+                    6,
+                    BlockKind::List,
+                    None,
+                    vec![text_item(7, "first"), text_item(8, "second")],
+                )],
+            )],
+        )],
+    );
+    let records = vec![
+        Change::Moved {
+            id: NodeId(6),
+            parent: NodeId(1),
+            after: None,
+        },
+        Change::Removed {
+            id: NodeId(3),
+            item: block_item(3, BlockKind::Group, None, vec![]),
+        },
+        Change::Added {
+            parent: NodeId(6),
+            after: Some(NodeId(7)),
+            item: text_item(9, "inserted"),
+        },
+        Change::Moved {
+            id: NodeId(7),
+            parent: NodeId(6),
+            after: Some(NodeId(8)),
+        },
+    ];
+    assert!(check_order(&old, &records).is_ok());
+}

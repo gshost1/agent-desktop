@@ -6,7 +6,11 @@ use std::collections::{HashMap, HashSet};
 use std::mem::{Discriminant, discriminant};
 
 type OldRanges = HashMap<NodeId, (usize, usize)>;
-type Removals<'a> = (&'a OldRanges, &'a [(NodeId, usize)]);
+type Removals<'a> = (
+    &'a OldRanges,
+    &'a [(NodeId, usize)],
+    &'a HashMap<NodeId, usize>,
+);
 
 fn collect_item_ids(item: &Item, index: usize, out: &mut HashMap<NodeId, usize>) {
     out.insert(item_id(item), index);
@@ -51,6 +55,19 @@ fn old_contains(ranges: &HashMap<NodeId, (usize, usize)>, root: NodeId, id: Node
         .get(&root)
         .zip(ranges.get(&id))
         .is_some_and(|(&(r_start, r_end), &(i_start, _))| (r_start..r_end).contains(&i_start))
+}
+
+/// Whether `id` still sits inside the removed block `root` when its `Removed` at `removed_at` applies: it did in
+/// the old model, and no ancestor of it inside `root` was moved out by an earlier record.
+fn inside_at_removal(removals: Removals<'_>, root: NodeId, removed_at: usize, id: NodeId) -> bool {
+    let (ranges, _, moved_at) = removals;
+    old_contains(ranges, root, id)
+        && !moved_at.iter().any(|(&moved, &at)| {
+            at < removed_at
+                && moved != root
+                && old_contains(ranges, root, moved)
+                && old_contains(ranges, moved, id)
+        })
 }
 
 fn window_rank(record: &Change) -> Option<u8> {
@@ -133,6 +150,7 @@ pub(crate) fn check_order(old: &AppModel, records: &[Change]) -> Result<(), Appl
     let mut added_at: HashMap<NodeId, usize> = HashMap::new();
     let mut removed_roots: Vec<(NodeId, usize)> = Vec::new();
     let mut moved_ids: HashSet<NodeId> = HashSet::new();
+    let mut moved_at: HashMap<NodeId, usize> = HashMap::new();
 
     for (index, record) in records.iter().enumerate() {
         match record {
@@ -140,6 +158,7 @@ pub(crate) fn check_order(old: &AppModel, records: &[Change]) -> Result<(), Appl
             Change::Removed { id, .. } => removed_roots.push((*id, index)),
             Change::Moved { id, .. } => {
                 moved_ids.insert(*id);
+                moved_at.entry(*id).or_insert(index);
             }
             _ => {}
         }
@@ -155,13 +174,14 @@ pub(crate) fn check_order(old: &AppModel, records: &[Change]) -> Result<(), Appl
                         *anchor,
                         &added_at,
                         &moved_ids,
-                        (&old_ranges, &removed_roots),
+                        (&old_ranges, &removed_roots, &moved_at),
                     )?;
                 }
             }
             Change::Moved { id, parent, after } => {
                 for &(rem_id, rem_idx) in &removed_roots {
-                    if index > rem_idx && old_contains(&old_ranges, rem_id, *id) {
+                    let removals = (&old_ranges, removed_roots.as_slice(), &moved_at);
+                    if index > rem_idx && inside_at_removal(removals, rem_id, rem_idx, *id) {
                         return Err(ApplyError {
                             index,
                             message: format!(
@@ -178,7 +198,7 @@ pub(crate) fn check_order(old: &AppModel, records: &[Change]) -> Result<(), Appl
                         *anchor,
                         &added_at,
                         &moved_ids,
-                        (&old_ranges, &removed_roots),
+                        (&old_ranges, &removed_roots, &moved_at),
                     )?;
                 }
             }
@@ -224,9 +244,9 @@ fn check_anchor_order(
     }
     let anchor_survives = moved_ids.contains(&anchor) || added_at.contains_key(&anchor);
     if !anchor_survives {
-        let (old_ranges, removed_roots) = removals;
+        let (_, removed_roots, _) = removals;
         for &(rem_id, rem_idx) in removed_roots {
-            if index > rem_idx && old_contains(old_ranges, rem_id, anchor) {
+            if index > rem_idx && inside_at_removal(removals, rem_id, rem_idx, anchor) {
                 return Err(ApplyError {
                     index,
                     message: format!(

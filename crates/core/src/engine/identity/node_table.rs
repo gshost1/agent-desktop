@@ -82,6 +82,9 @@ impl NodeTable {
 
     /// Moves `key` to point at `id`, removing it from any previous id so a key never appears under two ids.
     pub(crate) fn alias(&mut self, key: &NodeKey, id: NodeId) {
+        if !self.knows(id) {
+            return;
+        }
         if let Some(old_id) = self.keys.insert(key.clone(), id)
             && old_id != id
         {
@@ -90,6 +93,7 @@ impl NodeTable {
         let list = self.by_id.entry(id).or_default();
         if !list.iter().any(|existing| existing == key) {
             list.push(key.clone());
+            list.sort();
         }
         self.primaries.entry(id).or_insert_with(|| key.clone());
         self.stale_reads.remove(&id);
@@ -97,6 +101,9 @@ impl NodeTable {
 
     /// Moves `id` onto `key`, dropping every previous key that mapped to `id` in O(aliases) time.
     pub(crate) fn rebind_key(&mut self, key: &NodeKey, id: NodeId) {
+        if !self.knows(id) {
+            return;
+        }
         if let Some(old_keys) = self.by_id.remove(&id) {
             for old_key in old_keys {
                 self.keys.remove(&old_key);
@@ -124,7 +131,9 @@ impl NodeTable {
     }
 
     /// Updates persisted staleness for ids in `scope` after a read and evicts those absent for at least
-    /// `max_stale_reads` consecutive in-scope reads that are neither in `history` nor in `keep`.
+    /// `max_stale_reads` consecutive in-scope reads that are neither in `history` nor in `keep`. Push the model
+    /// just read into `history` first: its ids are protected only through it. A truncated latest read ages
+    /// nothing, because elements the read never reached are not gone.
     pub(crate) fn retain_after_read(
         &mut self,
         scope: &ReadScope,
@@ -136,6 +145,12 @@ impl NodeTable {
         protected.extend(keep.iter().copied());
         for id in &protected {
             self.stale_reads.remove(id);
+        }
+        if history
+            .latest()
+            .is_some_and(|model| model.truncated.is_some())
+        {
+            return 0;
         }
         let mut evict = Vec::new();
         for (&id, primary) in &self.primaries {
@@ -163,7 +178,9 @@ impl NodeTable {
         let id = self.mint()?;
         self.keys.insert(key.clone(), id);
         self.primaries.insert(id, key.clone());
-        self.by_id.entry(id).or_default().push(key.clone());
+        let list = self.by_id.entry(id).or_default();
+        list.push(key.clone());
+        list.sort();
         Ok(id)
     }
 
@@ -239,6 +256,9 @@ impl TryFrom<NodeTableRecord> for NodeTable {
                 .entry(entry.id)
                 .or_insert_with(|| entry.key.clone());
             table.by_id.entry(entry.id).or_default().push(entry.key);
+        }
+        for keys in table.by_id.values_mut() {
+            keys.sort();
         }
         for (id, count) in record.stale_reads {
             if count > 0 && table.primaries.contains_key(&id) {
