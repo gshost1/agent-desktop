@@ -264,6 +264,7 @@ pub(in crate::system) fn ensure_before_deadline(deadline: Instant) -> Result<(),
 fn inventory_timeout(message: &str) -> AdapterError {
     AdapterError::timeout(message).with_details(serde_json::json!({
         "kind": WINDOW_INVENTORY_TIMEOUT_KIND,
+        "retryable": true,
     }))
 }
 
