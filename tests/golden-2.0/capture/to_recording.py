@@ -61,7 +61,7 @@ class Builder:
 
     def block(self, role, name, items):
         kind = BLOCK_KINDS.get(role, "group")
-        block = {"id": self.new_id(), "kind": kind}
+        block = {"type": "block", "id": self.new_id(), "kind": kind}
         if name:
             block["label"] = name
         if items:
