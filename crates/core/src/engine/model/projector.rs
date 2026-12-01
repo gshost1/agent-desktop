@@ -2,8 +2,9 @@ use super::block_kind_for::{
     block_kind_for, is_container_role, is_elidable, is_interactive_container_role,
 };
 use super::item_walk::item_id;
-use super::node_text::{control_name, is_shown, option_names, own_label, own_text, shown_value};
+use super::node_text::{control_name, is_shown, leaf_text, option_names, own_label, shown_value};
 use super::role_word::{role_word, role_word_text};
+use crate::actions::capability::{RIGHT_CLICK, SCROLL, SCROLL_TO, SET_FOCUS};
 use crate::tree::roles::is_interactive_role;
 use crate::tree::state::{FOCUSED, has_state};
 use crate::{
@@ -55,8 +56,27 @@ fn has_unread_rows(node: &AccessibilityNode) -> bool {
         .is_some_and(|total| usize::try_from(total).unwrap_or(usize::MAX) > node.children.len())
 }
 
+/// Actions a container carries without being something to operate: scrolling it, focusing it, its context menu.
+const CONTAINER_ONLY_ACTIONS: &[&str] = &[SCROLL, SCROLL_TO, SET_FOCUS, RIGHT_CLICK];
+
+/// A structural container (a scroll area, a group, a table of text) that carries a ref only because it scrolls
+/// still holds content: it projects as a Block that keeps its ref, so its text survives. One with an action of
+/// its own (a clickable group) stays a control, so locators still find it.
+fn is_ref_bearing_structure(node: &AccessibilityNode) -> bool {
+    !node.children.is_empty()
+        && node
+            .presentation
+            .available_actions
+            .iter()
+            .all(|action| CONTAINER_ONLY_ACTIONS.contains(&action.as_str()))
+        && !is_interactive_role(&node.role)
+        && is_container_role(&node.role)
+        && block_kind_for(&node.role) != BlockKind::Row
+}
+
 fn projects_as_container(node: &AccessibilityNode) -> bool {
     !is_control(node)
+        || is_ref_bearing_structure(node)
         || (is_interactive_container_role(&node.role)
             && (has_interactive_descendant(node) || has_unread_rows(node)))
 }
@@ -228,6 +248,9 @@ impl<'a> Projector<'a> {
         }
         let kind = block_kind_for(&node.role);
         let rows_below = rows_below_for(&kind, node);
+        if items.is_empty() && rows_below.is_none() && is_control(node) {
+            return self.visit_control(node, path, labels);
+        }
         if items.is_empty() {
             if (label.is_some() && is_container_role(&node.role)) || rows_below.is_some() {
                 let id = self.claim_id(node, path)?;
@@ -242,7 +265,7 @@ impl<'a> Projector<'a> {
                     rows_below,
                 })]);
             }
-            return match own_text(node).map(str::to_string) {
+            return match leaf_text(node) {
                 Some(text) => {
                     let id = self.claim_id(node, path)?;
                     Ok(vec![Item::Text(TextItem { id, text })])
@@ -252,6 +275,7 @@ impl<'a> Projector<'a> {
         }
         if is_elidable(&kind)
             && label.is_none()
+            && node.ref_id.is_none()
             && node.presentation.available_actions.is_empty()
             && items.len() == 1
         {
