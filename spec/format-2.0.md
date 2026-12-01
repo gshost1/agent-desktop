@@ -151,6 +151,12 @@ The engine maps platform roles to the core's role words (§A3); the view never p
 
 The core grammar (§A14) plus:
 
+- `scroll down|up in "<block label>"`: scrolls the scrollable block with that label (blocks carry no ref). The
+  surface finds the label among the current view's scrollable blocks, exact then ignoring case. None:
+  `error locate_scope_not_found: no scrollable block "<label>"; scrollable: "Files", "Sidebar"`. Several:
+  `error locate_ambiguous: 2 scrollable blocks are labelled "<label>": list "Files", table "Files"` and
+  `hint: scroll a control inside the one you want: deskref scroll e12 down`. `scroll down` with no `in` scrolls the
+  window's main scrollable area.
 - `menu "File > Export > PDF"`: a path from the menubar. Each segment matches the live menu's item title exactly,
   then ignoring case, then ignoring a trailing `…`. A missing or disabled segment fails before anything is pressed
   (`menu_path_not_found` in §D7, `element_disabled` in §A11).
@@ -195,7 +201,19 @@ Desktop error codes, added to §A11's table:
 ## D8. Rare flags (`deskref help more`)
 
 `click T --double`, `click T --right`, `do` steps `hover T`, `focus T`, `drag T to T2`, `snap --png FILE`
-(screenshot), `--json` and `--timeout MS` on every verb, `--session ID` (or `DESKREF_SESSION`).
+(screenshot), `--json` and `--timeout MS` on every verb, `--session ID` (or `DESKREF_SESSION`), and
+`deskref --stop-resident` (§D11).
+
+## D11. Resident process control
+
+One resident process per state root (`DESKREF_HOME`, default `~/.deskref`), listening on `<root>/resident.sock`.
+- It writes its pid to `<root>/resident.pid` once its socket is listening and removes both files when it exits.
+- `SIGTERM` to that pid makes it drop every AXObserver, close the socket and exit within 1 s.
+- `deskref --stop-resident` does that for the current root and waits for the exit: `ok stopped resident process
+  (pid 4120)`, or `ok no resident process` when none runs (exit 0 either way). It is not one of the 14 verbs and
+  appears only in `deskref help more`.
+- `DESKREF_RESIDENT=off` makes every command run in-process and never start one.
+- Idle exit after 10 minutes without a command (contract §8).
 
 ## D9. Goldens
 
@@ -217,6 +235,5 @@ app and the fixture app.
    deskref prints them with the core's lines. `ref_other_tab` stays in the core for tabref; deskref prints
    `ref_other_app` (§D7).
 3. `(verified: …)` in receipts (Part C point 3): left out, `--json` only, unless agent-data-gen asks for it.
-4. Scrolling a block: blocks carry no ref (§A2 refs go to controls), so `scroll down in "<label>"` needs the
-   `in "<text>"` qualifier of §A14 to accept a block label as a scroll scope. Both tools have scrollable regions;
-   proposed for core.
+4. Scrolling a block: decided for deskref as `scroll down|up in "<block label>"` (§D5). Proposed to tabref's core
+   as the shared form; if the core picks another, deskref follows it.
