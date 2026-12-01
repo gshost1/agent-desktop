@@ -78,7 +78,7 @@ impl<'data> Body<'data, '_> {
         self.push(Line::text(format!("{}{heading}", indent(depth))));
         self.items(&block.items, depth + 2, menu);
         if self.lines.len() == header + 2 && !contains_block(&block.items) {
-            self.inline(header, depth + 2);
+            self.inline(header);
         }
     }
 
@@ -147,8 +147,8 @@ impl<'data> Body<'data, '_> {
             } else {
                 value.to_owned()
             };
-            let escaped = literal::line_start(&literal::brackets(&capped));
-            let mut line = Line::text(format!("{}{escaped}", indent(depth)));
+            let mut line = Line::text(indent(depth));
+            line.parts.push(Part::PageText(literal::brackets(&capped)));
             if capped != value {
                 line.cuts.push(Cut::new(1, "paragraph", "deskref read"));
             }
@@ -156,21 +156,20 @@ impl<'data> Body<'data, '_> {
         }
     }
 
-    fn inline(&mut self, header: usize, child_depth: usize) {
+    fn inline(&mut self, header: usize) {
         let Some(mut child) = self.lines.pop() else {
             return;
         };
         let first = &mut self.lines[header];
-        let len = literal::width(&first.render(&self.numbers, &mut Vec::new(), usize::MAX));
-        let child_len = literal::width(&child.render(&self.numbers, &mut Vec::new(), usize::MAX));
-        if len + 1 + child_len.saturating_sub(child_depth) <= LINE_WIDTH
-            && let Some(Part::Text(text)) = child.parts.first_mut()
-            && let Some(unindented) = text.get(child_depth..)
-        {
-            *text = format!(" {unindented}");
-            first.parts.extend(child.parts);
+        let prefix = first.parts.len();
+        first.parts.push(Part::Text(" ".into()));
+        first.parts.extend(child.parts.drain(1..));
+        let combined = first.render(&self.numbers, &mut Vec::new(), usize::MAX);
+        if literal::width(&combined) <= LINE_WIDTH {
             first.cuts.extend(child.cuts);
         } else {
+            child.parts.extend(first.parts.drain(prefix + 1..));
+            first.parts.pop();
             self.lines.push(child);
         }
     }

@@ -33,6 +33,8 @@ impl<'a> Line<'a> {
             let saved = pending.len();
             let text = match part {
                 Part::Text(text) => text.clone(),
+                Part::PageText(text) if out.trim_start().is_empty() => literal::line_start(text),
+                Part::PageText(text) => text.clone(),
                 Part::Control(control) => {
                     token::control(control, Some(numbers.preview(control.id, pending)))
                 }

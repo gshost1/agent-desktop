@@ -242,6 +242,30 @@ fn alert_text_and_controls_pack_on_the_modal_header_when_they_fit() {
 }
 
 #[test]
+fn structural_text_after_a_block_header_needs_no_line_start_escape() {
+    let first = format!("#{}", "a".repeat(33));
+    let second = "b".repeat(34);
+    let third = "c".repeat(28);
+    let model = model(vec![Item::Block(Block {
+        id: NodeId(2),
+        kind: BlockKind::Group,
+        label: Some("footer".into()),
+        items: vec![text(3, &first), text(4, &second), text(5, &third)],
+        rows_below: None,
+    })]);
+    let (output, _) = render(
+        &model,
+        &mut MemorySessionState::new(),
+        &[],
+        Options::default(),
+    );
+    assert_eq!(
+        output.lines().nth(1).unwrap(),
+        format!("footer: {first} · {second} · {third}")
+    );
+}
+
+#[test]
 fn view_never_numbers_off_screen_controls_or_menubar_titles() {
     let mut session = MemorySessionState::new();
     let mut model = model(vec![control(2, "Shown".into())]);

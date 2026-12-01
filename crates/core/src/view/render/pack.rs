@@ -50,13 +50,12 @@ impl<'a> Pack<'a> {
         if self.wraps(literal::width(&text), true) {
             self.flush(body);
         }
-        let text = if self.tail_is_text.is_none() {
-            literal::line_start(&text)
+        let width = if self.tail_is_text.is_none() {
+            literal::width(&literal::line_start(&text))
         } else {
-            text
+            literal::width(&text)
         };
-        let width = literal::width(&text);
-        self.add(Part::Text(text), width, true);
+        self.add(Part::PageText(text), width, true);
     }
 
     pub(super) fn flush(&mut self, body: &mut Body<'a, '_>) {
