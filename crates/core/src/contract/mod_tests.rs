@@ -125,6 +125,7 @@ fn every_change_record_round_trips_through_json() {
             id: NodeId(2),
             kind: BlockKind::List,
             label: Some("Files".into()),
+            rows_below: Some(40),
         },
         Change::WindowMeta {
             id: NodeId(1),
