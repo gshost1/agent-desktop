@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v10 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v11 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -10,7 +10,10 @@ each change bumps `CONTRACT_VERSION` and is announced to every lead.
   token in a view is waiting time.
 - One command language with tabref: the same verbs, the same view grammar (`[e5 button "Save"]`), the same
   delta rules. A model that drives tabref drives deskref.
-- The binary and the usage text are named `deskref`, like the npm package.
+- The binary and the usage text are named `deskref`, like the npm package; the helper is `deskref-macos-helper`.
+  2.0 drops the `agent-desktop` command name, so a 1.x script fails with "command not found" instead of
+  meeting the new grammar. State lives under `~/.deskref` (`DESKREF_HOME`), and environment variables are
+  `DESKREF_*`, so a 1.x install and 2.0 never share refmaps or sessions.
 - Web page content belongs to tabref. deskref reads native apps, including a browser's own UI (menus,
   sheets, dialogs, permission prompts).
 - Windows, Linux, the C ABI and the CDP web surface stay on `release/1.x` (cut from main `5af9c310e`).
