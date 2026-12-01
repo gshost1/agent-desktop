@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v2 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -13,7 +13,9 @@ each change bumps `CONTRACT_VERSION` and is announced to every lead.
 - Web page content belongs to tabref. deskref reads native apps, including a browser's own UI (menus,
   sheets, dialogs, permission prompts).
 - Windows, Linux, the C ABI and the CDP web surface stay on `release/1.x` (cut from main `5af9c310e`).
-  They leave `feat/deskref-2` only after gate 10.4. The 1.6.x binary is the compatibility path for models
+  They leave `feat/deskref-2` at gate 10.4. Launching a debuggable Chromium is tabref's job now. 1.6.x patches
+  ship from `release/1.x` with its own `release.yml`; the 2.0 branch's release workflow never fires on 1.x tags.
+  The 1.6.x binary is the compatibility path for models
   trained on today's output; 2.0 carries no legacy format.
 
 Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokenizer):
@@ -24,7 +26,8 @@ Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokeni
 | Usage text the model reads | 9.6 KB skills | ≤ 1.5 KB, printed by `deskref` with no args |
 | MCP tools / tools/list bytes | 68 / 44,050 | ≤ 14 / ≤ 6,000 |
 | Commands | 61 | ≤ 14 |
-| Rust lines on the branch | 475K | ≤ 235K |
+| Rust lines on the branch (every tracked `.rs`, tests included) | 476K | ≤ 235K |
+| macOS release binary | measured first on the macOS runner | smaller than 1.6.0's; 15 MB cap stays |
 | Calls per task on the dev set | 27 | ≤ 14, pass rate not lower |
 
 ## 1. The seam
@@ -38,6 +41,8 @@ Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokeni
   `PlatformAdapter` that is built first so the surface lead works from day 1, and `ResidentEngine`,
   which keeps AX elements and AXObserver subscriptions alive in the resident process. Selected by
   `DESKREF_ENGINE=legacy|resident`; the default flips after gate 10.5, then the legacy adapter is deleted.
+- A non-macOS stub `Engine` (every call `PLATFORM_NOT_SUPPORTED`) keeps `src/` building and the replay
+  tests running on Linux CI and on worker VMs.
 - Every contract type is `serde`. It crosses the socket, and the surface is tested by replaying recorded
   JSON with no app running.
 
@@ -150,6 +155,17 @@ Settle   = Quiet { ms } | Capped { ms }
 | Cut and gates lead | deletions of `crates/{windows,linux,ffi,web}/**` and their tests, probes, e2e harnesses and docs pages; `.github/**`, `scripts/**`, `tests/e2e/**`, `apps/docs/**`, `release/1.x`, and macOS CI, e2e and perf runs on xnulinux (macOS on Linux, GCP), which replaces the hosted macOS jobs #326 turned off |
 | Orchestrator | `crates/core/src/contract/**`, this file, every `Cargo.toml`, `AGENTS.md`, `CONCEPTS.md`, merges into `feat/deskref-2` |
 
+Shared removals:
+- The CDP web surface outside `crates/web` (core `system` CDP endpoint and download-dir code, `launch --cdp`,
+  snapshot channel, CDP adapter methods, `main.rs` web channel) is removed by the lead who owns each file, as one
+  stacked series the cut lead sequences with the crate deletion, so every step compiles.
+- Platform-only skills (`skills/agent-desktop-{windows,linux,ffi,web}`) are deleted by the cut lead.
+- `crates/macos/build.rs` gains a non-Apple-host path (engine lead) so `cargo check` of the macOS crate runs on Linux.
+
+CI lanes for `feat/deskref-2` (cut lead): Linux build, lint and replay tests; the macOS cross-check from Linux;
+the existing self-hosted ARM macOS queue for tests and e2e on every PR into `feat/deskref-2`; hosted macOS by
+dispatch only. xnulinux replaces the self-hosted queue only when it runs WindowServer and AX.
+
 A change outside your area: ask the orchestrator; do not make it.
 
 ## 10. Gates
@@ -158,6 +174,7 @@ A change outside your area: ask the orchestrator; do not make it.
    lead check §2 and §4 against tabref's contract.
 2. `core::contract` lands first: types, serde and the `Engine` trait, no behaviour.
 3. `LegacyEngine` lands second; the new surface runs against it on macOS.
-4. The cut lands after gate 3: `release/1.x` exists, then Windows, Linux, FFI and web leave the branch.
+4. The cut lands right after gate 3 is green on the self-hosted macOS queue: Windows, Linux, FFI and web leave
+   the branch (`release/1.x` already exists).
 5. `ResidentEngine` replaces the legacy one when the goldens and the Mac dev bench match or beat it.
 6. `feat/deskref-2` merges to main only when the §0 targets are met and George says so.
