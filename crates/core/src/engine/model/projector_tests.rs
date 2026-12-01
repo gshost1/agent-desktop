@@ -302,3 +302,29 @@ fn a_secure_field_shows_only_the_mask_whatever_the_platform_hands_over() {
         ]
     );
 }
+
+#[test]
+fn a_secure_field_never_puts_its_text_into_names_keys_or_descriptions() {
+    let password = "hunter2-correct-horse";
+    let mut field = node("textfield");
+    field.ref_id = Some("@e1".to_string());
+    field.identity.name = Some(password.to_string());
+    field.identity.description = Some(password.to_string());
+    field.identity.value = Some(password.to_string());
+    field.presentation.states = vec![crate::tree::state::SECURE.to_string()];
+    let mut echo = named_node("statictext", password);
+    echo.identity.value = Some(password.to_string());
+    field.children = vec![echo];
+    let mut root = node("window");
+    root.children = vec![field];
+    let mut ids = SeqIds::new();
+    let projection = single_window(&root, "Login", &mut ids);
+    let model = serde_json::to_string(&projection.model).unwrap();
+    assert!(!model.contains(password), "{model}");
+    assert!(
+        projection
+            .descriptions
+            .iter()
+            .all(|(_, description)| !description.contains(password))
+    );
+}
