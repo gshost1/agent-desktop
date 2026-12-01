@@ -8,7 +8,8 @@
 # Output:  OUT_DIR (default ~/deskref2-smoke-<timestamp>) with one JSON reply per step, results.tsv
 #          (step, command, expected, got, PASS/FAIL) and OUT_DIR.tar.gz.
 #
-# It takes focus for about 2 minutes on TextEdit, Calculator, Finder and the fixture app. It never saves a
+# It takes focus for about 2 minutes on TextEdit, Calculator, Finder and the fixture app, and moves the real
+# pointer once (type --pointer into the fixture's secure field). It never saves a
 # document: the only TextEdit document is a fixture file it writes, and nothing types into it. It quits only apps
 # whose process started during the run, by pid.
 set -uo pipefail
@@ -71,6 +72,31 @@ script_step() {
   printf '%-4s %-5s do %s (expected %s, got %s)\n' "$step_number" "$result" "$(printf '%s' "$text" | tr '\n' ';')" "$expected" "${got:-none}"
 }
 
+# reply_check STEP_LABEL PATTERN FILE: records whether FILE (an earlier step's reply) matches the extended regex
+# PATTERN, so a step is proved by what the app shows and not by its own ok.
+reply_check() {
+  local label="$1" pattern="$2" file="$3"
+  step_number=$((step_number + 1))
+  local result=FAIL
+  grep -qE "$pattern" "$file" && result=PASS
+  printf '%s\tcheck %s\t%s\t-\t%s\n' "$step_number" "$label" "$pattern" "$result" >> "$RESULTS"
+  printf '%-4s %-5s check %s (%s)\n' "$step_number" "$result" "$label" "$pattern"
+}
+
+# reply_absent STEP_LABEL TEXT FIRST_STEP: records whether no reply from FIRST_STEP on contains TEXT.
+reply_absent() {
+  local label="$1" text="$2" first="$3" number file result=PASS
+  for ((number = first; number <= step_number; number++)); do
+    file="$(printf '%s/steps/%02d.json' "$OUT" "$number")"
+    [ -f "$file" ] && grep -qF -- "$text" "$file" && result=FAIL
+  done
+  step_number=$((step_number + 1))
+  printf '%s\tcheck %s\tabsent\t-\t%s\n' "$step_number" "$label" "$result" >> "$RESULTS"
+  printf '%-4s %-5s check %s (absent)\n' "$step_number" "$result" "$label"
+}
+
+last_reply() { printf '%s/steps/%02d.json' "$OUT" "$step_number"; }
+
 usage_bytes="$("$BIN" 2>/dev/null | wc -c | tr -d ' ')"
 echo "usage text: $usage_bytes bytes" | tee -a "$LOG"
 
@@ -115,6 +141,14 @@ if [ "${SKIP_FIXTURE_APP:-0}" != "1" ] && command -v swiftc > /dev/null; then
     step ok uncheck "toggle-box" --app AgentDeskFixture
     step ok click "primary-button" --app AgentDeskFixture
     step ok wait --text "click-1" --app AgentDeskFixture --timeout 5000
+    step ok read --app AgentDeskFixture
+    reply_check "secure-echo starts empty" 'secure-echo[^\\"]*empty' "$(last_reply)"
+    secure_first="$step_number"
+    step ok type --pointer textbox "secure-input" "smoke-pw-4d1c" --app AgentDeskFixture
+    step ok read --app AgentDeskFixture
+    reply_check "secure-echo shows the entry" 'secure-echo[^\\"]*set' "$(last_reply)"
+    step ok snap --app AgentDeskFixture
+    reply_absent "typed secret never printed" "smoke-pw-4d1c" "$secure_first"
     script_step ok AgentDeskFixture "$(printf 'focus textbox "text-input"\nnote "smoke"')"
     script_step policy_denied AgentDeskFixture 'hover "primary-button"'
     step ok snap --app AgentDeskFixture
