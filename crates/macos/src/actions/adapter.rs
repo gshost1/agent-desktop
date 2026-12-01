@@ -64,6 +64,23 @@ impl ActionOps for MacOSAdapter {
             lease.deadline(),
         )
     }
+
+    fn press_menu_path(
+        &self,
+        request: &agent_desktop_core::actions::menu_path_request::MenuPathRequest,
+        deadline: agent_desktop_core::Deadline,
+    ) -> Result<ActionResult, AdapterError> {
+        crate::actions::menu_path::menu_path_press::press_menu_path(request, deadline)
+    }
+
+    fn select_text(
+        &self,
+        handle: &NativeHandle,
+        request: &agent_desktop_core::actions::select_text_request::SelectTextRequest,
+        deadline: agent_desktop_core::Deadline,
+    ) -> Result<ActionResult, AdapterError> {
+        crate::actions::select_text::select_text(ax_element(handle)?, request, deadline)
+    }
 }
 
 fn execute_global_action(
