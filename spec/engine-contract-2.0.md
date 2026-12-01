@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v19 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v19.1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -180,7 +180,8 @@ Readback = Value { value } | Scroll { moved: bool, at_end: bool } | Focus { id: 
 Delivery = Verified { signal } | Delivered | NotDelivered { signal } | Uncertain { code, message }
 EngineError { code: RefusalCode, message, candidates: Vec<NodeId>, details: Option<Json> }
             (serde, crosses the socket; `candidates` lists the matches of an `ambiguous_target`)
-Settle   = Quiet { ms } | Capped { ms }
+Settle   = Quiet { ms } | Capped { ms } | Deadline { ms }
+WaitOutcome { met: bool, version: u64, elapsed_ms: u64, changes: ChangeSet }
 ```
 
 - The surface spells a menu target as `click menu "File > Export"`; there is no menu verb.
@@ -192,6 +193,8 @@ Settle   = Quiet { ms } | Capped { ms }
   app gone) is `Err(EngineError)`. `NotDelivered` means the effect was already present, so nothing was sent
   (today's `not_delivered` rule). An error after input was sent is `Ok` with `Uncertain`.
 - `wait` that runs out of time is `Ok(WaitOutcome { met: false })`; `Err` is only for refusals.
+  `changes` is the net change from the model version when the wait started to `version`, under §4's rules,
+  so the surface can print what happened while it waited.
 - `RefusalCode` is a closed snake_case enum. Locate and element refusals use the shared core table from tabref's
   format spec (`locate_not_found`, `locate_ambiguous`, `locate_nth_out_of_range`, `locate_scope_not_found`,
   `element_disabled`, `element_hidden`, `element_readonly`, `element_zero_size`, `element_not_pressable`,
@@ -231,8 +234,9 @@ Settle   = Quiet { ms } | Capped { ms }
   is never mistaken for settled.
 - A read right after launch or activation may be partial (probes: Safari, Settings and Activity Monitor grew between
   reads); the engine treats a first read as possibly incomplete and re-reads before answering.
-- Hard cap per action: `min(5 s, time left in the deadline)`. At the cap the outcome is `Capped`, and the
-  surface prints the fixed line pinned in the format spec.
+- Hard cap per action: `min(5 s, time left in the deadline)`. When the 5 s cap ends the wait the outcome is
+  `Capped`; when the caller's deadline ends it first the outcome is `Deadline`. The surface prints the fixed
+  line pinned in the format spec for each.
 - `wait` conditions (text, gone, window, focus, element state) are evaluated by the engine against its
   model, bounded by the deadline.
 
