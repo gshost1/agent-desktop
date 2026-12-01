@@ -2,7 +2,7 @@ use super::block_kind_for::{
     block_kind_for, is_container_role, is_elidable, is_interactive_container_role,
 };
 use super::item_walk::item_id;
-use super::node_text::{control_name, is_shown, option_names, own_label, own_text};
+use super::node_text::{control_name, is_shown, option_names, own_label, own_text, shown_value};
 use super::role_word::{role_word, role_word_text};
 use crate::tree::roles::is_interactive_role;
 use crate::tree::state::{FOCUSED, has_state};
@@ -341,7 +341,7 @@ impl<'a> Projector<'a> {
             },
             role,
             name,
-            value: node.identity.value.clone(),
+            value: shown_value(node).map(str::to_string),
             state: ControlState {
                 visible: is_shown(&states),
                 states,

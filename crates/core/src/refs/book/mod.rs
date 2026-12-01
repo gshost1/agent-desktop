@@ -2,6 +2,7 @@
 //! the current app and the pinned notes. `SessionState` is the seam between the commands that use it and the
 //! store that keeps it; `MemorySessionState` keeps it for one process.
 
+pub(crate) mod disk;
 pub(crate) mod memory_session_state;
 pub(crate) mod ref_number;
 pub(crate) mod ref_owner;
