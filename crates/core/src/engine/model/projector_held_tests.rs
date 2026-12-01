@@ -223,3 +223,61 @@ fn a_text_leaf_whose_value_repeats_its_name_shows_it_once() {
         body(&projection.model)
     );
 }
+
+#[test]
+fn a_readout_named_by_its_value_reads_its_description_as_the_label() {
+    let mut readout = named_node("statictext", "empty");
+    readout.identity.value = Some("empty".to_string());
+    readout.identity.description = Some("secure-echo".to_string());
+    let projection = project_root(&window_with(vec![readout]), 1, &mut SeqIds::new());
+    assert!(
+        matches!(body(&projection.model), [Item::Text(text)] if text.text == "secure-echo: empty"),
+        "{:?}",
+        body(&projection.model)
+    );
+}
+
+fn leaf(
+    role: &str,
+    name: Option<&str>,
+    value: &str,
+    description: Option<&str>,
+) -> AccessibilityNode {
+    let mut node = node(role);
+    node.identity.name = name.map(str::to_string);
+    node.identity.value = Some(value.to_string());
+    node.identity.description = description.map(str::to_string);
+    node
+}
+
+fn leaf_texts(leaves: Vec<AccessibilityNode>) -> Vec<String> {
+    let projection = project_root(&window_with(leaves), 1, &mut SeqIds::new());
+    let mut shown = Vec::new();
+    texts(body(&projection.model), &mut shown);
+    shown
+}
+
+#[test]
+fn a_leaf_label_prefers_the_name_and_never_repeats_the_value() {
+    let shown = leaf_texts(vec![
+        leaf(
+            "statictext",
+            Some("click-status"),
+            "click-1",
+            Some("tooltip"),
+        ),
+        leaf("statictext", Some("idle"), "idle", Some("idle")),
+    ]);
+    assert_eq!(shown, vec!["click-status: click-1", "idle"]);
+}
+
+#[test]
+fn a_heading_named_by_its_content_keeps_its_tooltip_out_of_its_text() {
+    let shown = leaf_texts(vec![leaf(
+        "heading",
+        Some("Billing"),
+        "Billing",
+        Some("Opens the billing settings panel"),
+    )]);
+    assert_eq!(shown, vec!["Billing"]);
+}
