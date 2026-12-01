@@ -34,8 +34,9 @@ add() { names+=("$1"); values+=("$2"); }
 
 add rust_lines "$(cd "$root" && git ls-files -z '*.rs' | xargs -0 cat | wc -l | tr -d ' ')"
 add binary_bytes "$(size_of "$binary")"
-helper="$(dirname "$binary")/agent-desktop-macos-helper"
-if [ -f "$helper" ]; then add helper_bytes "$(size_of "$helper")"; fi
+for helper in "$(dirname "$binary")/deskref-macos-helper" "$(dirname "$binary")/agent-desktop-macos-helper"; do
+    if [ -f "$helper" ]; then add helper_bytes "$(size_of "$helper")"; break; fi
+done
 add noarg_usage_bytes "$("$binary" 2>&1 </dev/null | wc -c | tr -d ' ' || true)"
 
 if "$binary" skills get desktop >/dev/null 2>&1; then
