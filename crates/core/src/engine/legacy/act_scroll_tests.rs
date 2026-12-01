@@ -99,3 +99,42 @@ fn a_scroll_reads_back_whether_the_area_moved_and_reached_its_end() {
         assert_eq!(readback, expected, "position {moved:?}/{at_end:?}");
     }
 }
+
+#[test]
+fn a_page_scroll_refused_at_the_end_reads_back_the_end_instead_of_failing() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture_with("table", "Files");
+    *engine.adapter.next_action.lock().unwrap() = Some(Err(crate::AdapterError::new(
+        crate::ErrorCode::ActionNotSupported,
+        "page down is not available",
+    )
+    .with_details(serde_json::json!({ "kind": crate::SCROLL_ACTION_UNAVAILABLE_KIND }))
+    .unsent()));
+    let outcome = scroll_down(&engine, &app, "Files", &deadline).unwrap();
+    assert!(matches!(
+        outcome.delivery,
+        crate::Delivery::NotDelivered { .. }
+    ));
+    assert_eq!(
+        outcome.readback,
+        Some(Readback::Scroll {
+            moved: false,
+            at_end: true
+        })
+    );
+}
+
+#[test]
+fn any_other_unsent_scroll_refusal_still_fails() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture_with("table", "Files");
+    *engine.adapter.next_action.lock().unwrap() = Some(Err(crate::AdapterError::new(
+        crate::ErrorCode::ActionNotSupported,
+        "inert",
+    )
+    .with_details(serde_json::json!({ "kind": "scroll_advertised_but_inert" }))
+    .unsent()));
+    assert!(scroll_down(&engine, &app, "Files", &deadline).is_err());
+}

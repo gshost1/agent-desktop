@@ -184,8 +184,12 @@ mod imp {
                         .with_mechanism(report.mechanism)
                         .with_verified(report.verified),
                 );
-                return Ok(ActionResult::from_execution(action, steps)
-                    .with_scroll_position(report.moved, report.at_end));
+                let result = ActionResult::from_execution(action, steps);
+                return Ok(if report.moved.is_none() && report.at_end.is_none() {
+                    result
+                } else {
+                    result.with_scroll_position(report.moved, report.at_end)
+                });
             }
 
             Action::Check => {

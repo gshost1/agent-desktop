@@ -1,9 +1,15 @@
 //! A scroll with its area's position read before and after it, so the caller learns whether the area moved and
 //! whether it reached its end on the scrolled axis.
 
+use std::time::Duration;
+
 use agent_desktop_core::{AdapterError, Deadline, Direction, InteractionPolicy, StepMechanism};
 
+use super::scroll_signals::ScrollSignals;
 use crate::tree::AXElement;
+
+const POSITION_READ_BUDGET: Duration = Duration::from_millis(250);
+const LATE_MOVEMENT_READS: usize = 6;
 
 pub(crate) struct ScrollReport {
     pub(crate) mechanism: StepMechanism,
@@ -14,7 +20,8 @@ pub(crate) struct ScrollReport {
 
 /// Scrolls `element` and reports the position change. A physical wheel scroll
 /// lands asynchronously, so a read right after it proves nothing and its
-/// position stays unknown.
+/// position stays unknown. Each position read gets a small slice of the
+/// deadline, so a slow read never eats the time left for the caller.
 pub(crate) fn scroll_and_report(
     element: &AXElement,
     direction: &Direction,
@@ -33,13 +40,44 @@ pub(crate) fn scroll_and_report(
     }
     let area = super::find_scroll_area(element, deadline)?;
     let target = area.as_ref().unwrap_or(element);
-    let before = super::scroll_page::capture_position(target, direction, deadline);
+    let read = || {
+        super::scroll_page::capture_position(
+            target,
+            direction,
+            deadline.capped(POSITION_READ_BUDGET),
+        )
+    };
+    let before = read();
     let (mechanism, verified) = super::ax_scroll(element, direction, amount, policy, deadline)?;
-    let after = super::scroll_page::capture_position(target, direction, deadline);
+    let (moved, at_end) = position_after(before, read, || {
+        super::scroll_page::pause_for_settle(deadline)
+    });
     Ok(ScrollReport {
         mechanism,
         verified,
-        moved: before.movement(after),
-        at_end: after.at_end,
+        moved,
+        at_end,
     })
 }
+
+/// Movement and end after a scroll. An area that reads unchanged and not at
+/// its end is read again a few times, because an animated page action can
+/// start moving after the first read.
+fn position_after(
+    before: ScrollSignals,
+    mut read: impl FnMut() -> ScrollSignals,
+    mut pause: impl FnMut() -> bool,
+) -> (Option<bool>, Option<bool>) {
+    let mut after = read();
+    for _ in 0..LATE_MOVEMENT_READS {
+        if before.movement(after) != Some(false) || after.at_end == Some(true) || !pause() {
+            break;
+        }
+        after = read();
+    }
+    (before.movement(after), after.at_end)
+}
+
+#[cfg(test)]
+#[path = "scroll_report_tests.rs"]
+mod tests;
