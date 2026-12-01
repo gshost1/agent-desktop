@@ -1,11 +1,9 @@
 app "TextEdit" window "save"
 sheet "save":
-  Where:
-  [e1 select Where: = "Documents" (readonly)] [e2 disclosure show more options = "0"]
-  Save As:
+  [e1 select Where: = "Documents" (readonly)]
+  [e2 disclosure show more options = "0"]
   [e3 textbox Save As: = "Untitled 4" (focused)]
-  Tags:
   [e4 textbox Tags:]
-  File Format:
-  [e5 select File Format: = "Rich Text Document" (readonly)] [e6 button Cancel] [e7 button Save]
+  [e5 select File Format: = "Rich Text Document" (readonly)]
+  [e6 button Cancel] [e7 button Save]
 -- 0 lines, 0 chars, all shown

@@ -1,4 +1,4 @@
 app "Editor" window "Fixture"
-Second
-[e1 textbox Third]
--- 2 lines, 26 chars; cut: 2 lines; more: deskref snap --from 4
+Second · [e1 textbox Third]
+Fourth is a long item that cannot share a line
+-- 2 lines, 75 chars; cut: 1 line; more: deskref snap --from 4

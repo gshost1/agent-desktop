@@ -11,8 +11,10 @@ tabs:
 toolbar:
   [e2 button show sidebar] [e3 button Tab Group picker] [e4 button Go back (disabled)]
   [e5 button Go forward (disabled)] [e6 button Show Reader] [e7 button Add page to Reading List]
-  [e8 textbox smart search field = "https://example.com"] [e9 button Reload this page] [e10 button Share]
-  [e11 button New Tab] [e12 button Tab Overview]
-Tab bar, 2 tabs: [e13 radio Start Page = "false"] [e14 radio Example Domain = "true" (checked)]
+  [e8 textbox smart search field = "https://example.com"]
+  [e9 button Reload this page] [e10 button Share] [e11 button New Tab] [e12 button Tab Overview]
+Tab bar, 2 tabs:
+  [e13 radio Start Page = "false"]
+  [e14 radio Example Domain = "true" (checked)]
 [e15 button Close] [e16 button Full Screen] [e17 button Minimize]
--- 16 lines, 732 chars; cut: 6 paragraphs; more: deskref read
+-- 18 lines, 736 chars; cut: 6 paragraphs; more: deskref read

@@ -51,7 +51,7 @@
                       "type": "control",
                       "id": 2,
                       "role": "button",
-                      "name": "Skipped",
+                      "name": "Skipped long control that must start the view",
                       "stable": {
                         "key": "node 2"
                       },
@@ -79,7 +79,7 @@
                     {
                       "type": "text",
                       "id": 5,
-                      "text": "Fourth"
+                      "text": "Fourth is a long item that cannot share a line"
                     },
                     {
                       "type": "control",

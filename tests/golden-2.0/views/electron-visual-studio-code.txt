@@ -7,18 +7,20 @@ Welcome:
         [e3 button Open Quick Access] [e4 button Toggle Chat] [e5 select More Actions (readonly)]
     toolbar: [e6 button Open in Agents Window (⇧⌥⌘A)] [e7 button Sign In]
     toolbar "Title actions":
-      [e8 button Customize Layout...] [e9 checkbox Toggle Primary Side Bar (⌘B)]
-      [e10 checkbox Toggle Panel (⌘J)] [e11 checkbox Toggle Secondary Side Bar (⌥⌘B)]
+      [e8 button Customize Layout...]
+      [e9 checkbox Toggle Primary Side Bar (⌘B)]
+      [e10 checkbox Toggle Panel (⌘J)]
+      [e11 checkbox Toggle Secondary Side Bar (⌥⌘B)]
     tabs "Active View Switcher":
       [e12 radio Explorer (⇧⌘E) = "0"] [e13 radio Search (⇧⌘F) = "0"] [e14 radio Source Control (⌃⇧G) = "0"]
       [e15 radio Run and Debug (⇧⌘D) = "0"] [e16 radio Extensions (⇧⌘X) = "0"]
     toolbar "Manage": [e17 select Accounts (readonly)] [e18 select Manage (readonly)]
     tabs: [e19 radio Welcome, preview = "1" (selected) (checked)]
     toolbar "Editor actions":
-      [e20 button Split Editor Right (⌘\) \[⌥\] Split Editor Down] [e21 select More Actions... (readonly)]
+      [e20 button Split Editor Right (⌘\) \[⌥\] Split Editor Down]
+      [e21 select More Actions... (readonly)]
     Overview of how to get up to speed with your editor.:
-      Visual Studio Code
-      Start
+      Visual Studio Code · Start
       4 items:
         - [e22 button  New File...]
         - [e23 button  Open...]
@@ -35,16 +37,18 @@ Welcome:
         - [e28 button  Learn the Fundamentals]
       Editor window
       Work on one task at a time, with AI at your side.
-      Agents window
-      New
+      Agents window · New
       Run multiple tasks at the same time, isolated from each other.
-      [e29 button Sign in to GitHub] [e30 checkbox When checked, this page will be shown on startup.]
+      [e29 button Sign in to GitHub]
+      [e30 checkbox When checked, this page will be shown on startup.]
       Show welcome page on startup
     tabs "Active View Switcher": [e31 radio Chat (⌃⌘I) = "1" (selected) (checked) (expanded)]
     toolbar "Chat actions":
       [e32 button New Chat (⌘N)] [e33 select New Chat (readonly)] [e34 button Open Customizations]
       [e35 select Views and More Actions... (readonly)]
-    toolbar: [e36 checkbox Maximize Secondary Side Bar] [e37 button Hide Secondary Side Bar (⌥⌘B)]
+    toolbar:
+      [e36 checkbox Maximize Secondary Side Bar]
+      [e37 button Hide Secondary Side Bar (⌥⌘B)]
     list "Chat" 0 items:
     [e38 textbox The editor is not accessible at this time. To enable screen reader optimized mod…]
     toolbar:
@@ -52,9 +56,11 @@ Welcome:
       Models, sign in to use Copilot: [e40 select Models, sign in to use Copilot (readonly)]
       [e41 button Configure Tools...]
     toolbar: [e42 button Send \[⌥\] Send to New Chat (⇧⌘Enter) (disabled)]
-    toolbar: [e43 select Copilot (readonly)] [e44 select Permission picker, Default permissions (readonly)]
+    toolbar:
+      [e43 select Copilot (readonly)]
+      [e44 select Permission picker, Default permissions (readonly)]
     remote: [e45 button remote]
     Notifications: [e46 button Notifications]
     Copilot status: [e47 button Copilot status]
 [e48 button Close] [e49 button Full Screen] [e50 button Minimize]
--- 58 lines, 3.0k chars, all shown
+-- 64 lines, 3.0k chars, all shown

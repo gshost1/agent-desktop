@@ -1,6 +1,7 @@
 app "Editor" window "Fixture" · window 1 of 2
 sheet "Save":
-  [e30 textbox Save As = "deskref fixture.txt"] [e31 textbox Tags]
+  [e30 textbox Save As = "deskref fixture.txt"]
+  [e31 textbox Tags]
   [e32 select Where = "Documents" options: Desktop | Documents | Downloads]
   [e33 select File Format = "Plain Text"] [e34 button Cancel] [e35 button Save]
 Main body
