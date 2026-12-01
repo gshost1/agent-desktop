@@ -6,4 +6,4 @@ sheet "save":
   [e4 textbox Tags:]
   [e5 select File Format: = "Rich Text Document" (readonly)]
   [e6 button Cancel] [e7 button Save]
--- 0 lines, 0 chars, all shown
+-- 7 lines, 271 chars, all shown

@@ -4,4 +4,4 @@ menu "Format":
   [e5 menuitem Prevent Editing] [e6 menuitem Wrap to Page] [e7 menuitem Allow Hyphenation]
   [e8 menuitem Make Layout Vertical] [e9 menuitem (disabled)] [e10 menuitem List… (disabled)]
   [e11 menuitem Table… (disabled)]
--- 0 lines, 0 chars, all shown
+-- 5 lines, 329 chars, all shown

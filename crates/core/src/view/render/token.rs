@@ -28,7 +28,7 @@ fn format_control(control: &Control, number: Option<RefNumber>, escaped: bool) -
     let role = role_word_text(control.role);
     let mut output =
         number.map_or_else(|| format!("[{role}"), |number| format!("[{number} {role}"));
-    if !control.name.is_empty() {
+    if !control.name.trim().is_empty() {
         output.push(' ');
         let name = literal::cap(&literal::plain_label(&control.name), 80);
         if escaped {

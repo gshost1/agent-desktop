@@ -13,7 +13,6 @@ Formatting:
   [e17 button list style]
   [e18 select line spacing = "1.0" (readonly)]
 [e19 button Close (disabled)] [e20 button Zoom] [e21 button Minimize] [e22 button document actions (disabled)]
-Untitled 4
 save:
   [e23 select Where: = "Documents" (readonly)]
   [e24 disclosure show more options = "0"]
@@ -21,4 +20,4 @@ save:
   [e26 textbox Tags:]
   [e27 select File Format: = "Rich Text Document" (readonly)]
   [e28 button Cancel] [e29 button Save]
--- 22 lines, 1.0k chars, all shown
+-- 21 lines, 1.0k chars, all shown

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::{AppModel, Block, BlockKind, Control, Item, NodeId};
+use crate::{AppModel, Block, BlockKind, Control, Item, NodeId, WindowModel};
 
 pub(super) struct Index<'a> {
     pub(super) controls: HashMap<NodeId, &'a Control>,
@@ -10,15 +10,25 @@ pub(super) struct Index<'a> {
 
 impl<'a> Index<'a> {
     pub(super) fn new(model: &'a AppModel) -> Self {
-        let mut index = Self {
-            controls: HashMap::new(),
-            blocks: HashMap::new(),
-            held: HashMap::new(),
-        };
+        let mut index = Self::empty();
         for window in model.windows.iter().filter(|window| window.on_screen) {
             index.walk(&window.body);
         }
         index
+    }
+
+    pub(super) fn window(window: &'a WindowModel) -> Self {
+        let mut index = Self::empty();
+        index.walk(&window.body);
+        index
+    }
+
+    fn empty() -> Self {
+        Self {
+            controls: HashMap::new(),
+            blocks: HashMap::new(),
+            held: HashMap::new(),
+        }
     }
 
     fn walk(&mut self, block: &'a Block) {

@@ -16,11 +16,11 @@ Radio Group:
   [e19 radio One = "1" (selected) (checked)]
   [e20 radio Two = "0"] [e21 radio Three = "0"]
 list "item-list" 5 items:
-  - [e22 row list-item-1]
-  - [e23 row list-item-2]
-  - [e24 row list-item-3]
-  - [e25 row list-item-4]
-  - [e26 row list-item-5]
+- [e22 row list-item-1]
+- [e23 row list-item-2]
+- [e24 row list-item-3]
+- [e25 row list-item-4]
+- [e26 row list-item-5]
 [e27 item = "0"] [e28 button] [e29 button] [e30 button enable-later] [e31 button delayed-button (disabled)]
 waiting · 0 · One · [e32 button reset-delayed-button] · none
 tabs "tab-view": [e33 radio Tab One = "1" (checked)] [e34 radio Tab Two = "0"] · tab-one-body
@@ -28,8 +28,8 @@ tabs "tab-view": [e33 radio Tab One = "1" (checked)] [e34 radio Tab Two = "0"] �
 [e36 button permanently-disabled (disabled)]
 0
 list "short-item-list" 2 items:
-  - [e37 row short-item-1]
-  - [e38 row short-item-2]
+- [e37 row short-item-1]
+- [e38 row short-item-2]
 [e39 button open-duplicate-windows] [e40 button close-duplicate-windows] · Drag & Drop · Surfaces · Scroll
 Lazy List
 drag-canvas:
@@ -52,5 +52,4 @@ first text · empty
 row-drop-zone:
 0 · empty · 0 · 0 · plain · 0 · 0 · [e41 item = "0"] [e42 button] [e43 button] [e44 button] [e45 button]
 [e46 item = "0"] [e47 button] [e48 button] [e49 button Close] [e50 button Full Screen] [e51 button Minimize]
-AgentDesk Fixture
--- 54 lines, 2.9k chars, all shown
+-- 53 lines, 2.9k chars, all shown

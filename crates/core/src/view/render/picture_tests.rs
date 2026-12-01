@@ -14,7 +14,7 @@ fn app() -> AppId {
     }
 }
 
-fn control(id: u64, name: String) -> Item {
+pub(super) fn control(id: u64, name: String) -> Item {
     Item::Control(Control {
         id: NodeId(id),
         stable: StableKey {
@@ -34,14 +34,14 @@ fn control(id: u64, name: String) -> Item {
     })
 }
 
-fn text(id: u64, value: &str) -> Item {
+pub(super) fn text(id: u64, value: &str) -> Item {
     Item::Text(TextItem {
         id: NodeId(id),
         text: value.into(),
     })
 }
 
-fn model(items: Vec<Item>) -> AppModel {
+pub(super) fn model(items: Vec<Item>) -> AppModel {
     AppModel {
         app: app(),
         version: 3,
@@ -105,6 +105,7 @@ fn view_clips_a_long_line_at_the_character_budget_without_splitting_an_escape() 
     let model = model(vec![
         text(2, "abc[defghijklmnop"),
         control(3, "Next".repeat(10)),
+        text(4, "End"),
     ]);
     let (output, refs) = render(
         &model,
@@ -317,9 +318,11 @@ fn a_held_block_is_part_of_its_owning_row_and_does_not_number_when_cut() {
         &[],
         Options::default(),
     );
-    assert!(output.contains(
-        "2 items:\n  - [e1 button Owner]\n    [e2 button Child]\n  - [e3 button Next row]\n"
-    ));
+    assert!(
+        output.contains(
+            "2 items:\n- [e1 button Owner]\n  [e2 button Child]\n- [e3 button Next row]\n"
+        )
+    );
     let mut session = MemorySessionState::new();
     let (output, refs) = render(
         &model,
@@ -330,7 +333,7 @@ fn a_held_block_is_part_of_its_owning_row_and_does_not_number_when_cut() {
             ..Options::default()
         },
     );
-    assert!(output.contains("  - [e1 button Next row]"));
+    assert!(output.contains("\n- [e1 button Next row]"));
     assert!(!output.contains("Owner"));
     assert!(!output.contains("Child"));
     assert_eq!(refs.0.len(), 1);

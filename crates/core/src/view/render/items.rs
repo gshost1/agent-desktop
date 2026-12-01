@@ -2,18 +2,21 @@ use crate::{Item, TextItem};
 
 use super::body::held_by;
 
-pub(super) fn without_repeated_labels(items: &[Item]) -> impl Iterator<Item = &Item> {
+pub(super) fn without_repeated_labels<'a>(
+    items: &'a [Item],
+    title: &'a str,
+) -> impl Iterator<Item = &'a Item> {
     let mut items = items
         .iter()
         .enumerate()
-        .filter_map(|(index, item)| {
+        .filter_map(move |(index, item)| {
             let visible = match index.checked_sub(1).and_then(|index| items.get(index)) {
                 Some(Item::Control(control)) if !control.state.visible => {
                     held_by(item, control.id).is_none()
                 }
                 _ => true,
             };
-            (visible && prints(item)).then_some(item)
+            (visible && prints(item, title)).then_some(item)
         })
         .peekable();
     let mut previous = None;
@@ -34,10 +37,13 @@ pub(super) fn without_repeated_labels(items: &[Item]) -> impl Iterator<Item = &I
     })
 }
 
-fn prints(item: &Item) -> bool {
+pub(super) fn prints(item: &Item, title: &str) -> bool {
     match item {
         Item::Control(control) => control.state.visible,
-        Item::Text(text) => !text.text.trim().is_empty(),
+        Item::Text(text) => {
+            let text = text.text.trim();
+            !text.is_empty() && text != title.trim()
+        }
         Item::Block(_) => true,
     }
 }

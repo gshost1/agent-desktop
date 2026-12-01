@@ -1,18 +1,18 @@
 app "Font Book" window "All Fonts"
 list "Sidebar" 13 items:
-  - [e1 row Fonts (expanded)]
-  - [e2 row All Fonts (selected)]
-  - [e3 row My Fonts]
-  - [e4 row Languages (expanded)]
-  - [e5 row English]
-  - [e6 row Collections (expanded)]
-  - [e7 row Fun]
-  - [e8 row Modern]
-  - [e9 row PDF]
-  - [e10 row Traditional]
-  - [e11 row Web]
-  - [e12 row Smart Collections (expanded)]
-  … 1 more item (13 in all): deskref snap --rows 13-
+- [e1 row Fonts (expanded)]
+- [e2 row All Fonts (selected)]
+- [e3 row My Fonts]
+- [e4 row Languages (expanded)]
+- [e5 row English]
+- [e6 row Collections (expanded)]
+- [e7 row Fun]
+- [e8 row Modern]
+- [e9 row PDF]
+- [e10 row Traditional]
+- [e11 row Web]
+- [e12 row Smart Collections (expanded)]
+… 1 more item (13 in all): deskref snap --rows 13-
 Show Academy Engraved LET: Aa · 1 style
 Academy Engraved LET
 Show Adelle Sans Devanagari: क · 7 styles
@@ -115,4 +115,4 @@ toolbar:
   [e22 slider Font Size = "3.4"] [e23 button Font Size] [e24 switch Show info pane = "0"] [e25 textbox Search]
 [e26 button Close] [e27 button Full Screen] [e28 button Minimize] [e29 item All Fonts = "All Fonts"]
 357 typefaces
--- 116 lines, 3.1k chars; cut: 1 item; more: deskref snap --rows 13-
+-- 116 lines, 3.0k chars; cut: 1 item; more: deskref snap --rows 13-

@@ -47,7 +47,7 @@ impl<'a> Line<'a> {
                     }),
             };
             let room = limit.saturating_sub(literal::width(&out));
-            if literal::width(&text) > room {
+            if literal::width(&text) >= room {
                 if let Part::Control(control) = part {
                     let number = numbers.preview(control.id, pending);
                     let head = format!("[{number} ");

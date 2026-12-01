@@ -2,5 +2,5 @@ app "TextEdit" window "deskref fixture.txt"
 [e1 textbox = "deskref 2.0 fixture document.⏎⏎This file exists so the capture has a text view w…" (focused)]
 [e2 item = "0.18518517911434174" (disabled)]
 [e3 item = "0" (disabled)] [e4 button Close] [e5 button Full Screen] [e6 button Minimize]
-[e7 button document actions (disabled)] · deskref fixture.txt · deskref fixture.txt
--- 4 lines, 328 chars, all shown
+[e7 button document actions (disabled)]
+-- 4 lines, 284 chars, all shown

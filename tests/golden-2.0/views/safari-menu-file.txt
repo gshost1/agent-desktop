@@ -11,4 +11,4 @@ menu "File":
   [e23 menuitem Import Browsing Data from File or Folder…]
   [e24 menuitem Export Browsing Data to File…]
   [e25 menuitem (disabled)] [e26 menuitem Print…]
--- 0 lines, 0 chars, all shown
+-- 12 lines, 814 chars, all shown

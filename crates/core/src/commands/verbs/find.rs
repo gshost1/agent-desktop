@@ -2,6 +2,10 @@ use crate::{Reply, RoleWord, VerbError, view::render::find};
 
 use super::{context::VerbContext, target::role_name};
 
+#[cfg(test)]
+#[path = "find_tests.rs"]
+mod tests;
+
 pub fn execute(
     ctx: &mut VerbContext<'_>,
     text: &str,
@@ -12,6 +16,6 @@ pub fn execute(
     let result = ctx.engine.search(&app, text, role.as_deref(), ctx.deadline);
     let hits = ctx.result(result, Some(&app))?;
     let model = ctx.engine.model(&app, None, ctx.deadline).ok();
-    let output = find::render(text, &app, &hits, model.as_ref(), ctx.session);
-    Ok(Reply::Find(hits, output))
+    let (output, refs) = find::render(text, &app, &hits, model.as_ref(), ctx.session);
+    Ok(Reply::Find(hits, output, refs))
 }

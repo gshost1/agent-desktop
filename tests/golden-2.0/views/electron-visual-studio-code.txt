@@ -22,19 +22,19 @@ Welcome:
     Overview of how to get up to speed with your editor.:
       Visual Studio Code · Start
       4 items:
-        - [e22 button  New File...]
-        - [e23 button  Open...]
-        - [e24 button  Clone Git Repository...]
-        - [e25 button  Connect to...]
+      - [e22 button  New File...]
+      - [e23 button  Open...]
+      - [e24 button  Clone Git Repository...]
+      - [e25 button  Connect to...]
       Recent
       3 items:
-        - You have no recent folders,
-        - [e26 button open a folder]
-        - to start.
+      - You have no recent folders,
+      - [e26 button open a folder]
+      - to start.
       Walkthroughs
       2 items:
-        - [e27 button  Get started with VS Code Customize your editor, learn the basics, and start co…]
-        - [e28 button  Learn the Fundamentals]
+      - [e27 button  Get started with VS Code Customize your editor, learn the basics, and start co…]
+      - [e28 button  Learn the Fundamentals]
       Editor window
       Work on one task at a time, with AI at your side.
       Agents window · New

@@ -3,4 +3,4 @@ menu "Format":
   [e40 menuitem Font (collapsed)] [e41 menuitem Bold] [e42 menuitem Show Ruler (checked)]
   [e43 menuitem Copy Style (disabled)]
 Main body
--- 1 line, 10 chars, all shown
+-- 4 lines, 154 chars, all shown

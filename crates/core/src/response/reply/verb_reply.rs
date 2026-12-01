@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use serde_json::{Value, json};
 
 use crate::{
-    SearchHit, WaitOutcome,
+    RefNumber, SearchHit, WaitOutcome,
     view::render::{apps, read},
 };
 
@@ -16,7 +16,7 @@ use super::{
 pub enum Reply {
     View(Box<ViewReply>),
     Action(ActionReply),
-    Find(Vec<SearchHit>, String),
+    Find(Vec<SearchHit>, String, Vec<Option<RefNumber>>),
     Read(String),
     Apps(Vec<AppWindows>),
     Wait(WaitOutcome),
@@ -60,7 +60,7 @@ impl Reply {
     pub fn text(&self) -> Option<Cow<'_, str>> {
         match self {
             Self::View(view) => Some(Cow::Borrowed(&view.text)),
-            Self::Find(_, text) => Some(Cow::Borrowed(text)),
+            Self::Find(_, text, _) => Some(Cow::Borrowed(text)),
             Self::Read(text) => Some(Cow::Owned(read::render(text))),
             Self::Apps(entries) => Some(Cow::Owned(apps::render(entries))),
             _ => None,
@@ -99,7 +99,20 @@ impl Reply {
                 action.refs.annotate(&mut data);
                 data
             }
-            Self::Find(hits, _) => json!({"hits": hits}),
+            Self::Find(hits, _, refs) => {
+                let hits: Vec<_> = hits
+                    .iter()
+                    .enumerate()
+                    .map(|(index, hit)| {
+                        let mut hit = json!(hit);
+                        if let Some(Some(number)) = refs.get(index) {
+                            hit["ref"] = json!(number.to_string());
+                        }
+                        hit
+                    })
+                    .collect();
+                json!({"hits": hits})
+            }
             Self::Read(text) => json!({"text": text}),
             Self::Apps(apps) => json!({"apps": apps}),
             Self::Wait(outcome) => json!({"outcome": outcome}),

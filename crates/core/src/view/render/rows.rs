@@ -3,14 +3,14 @@ use crate::{Block, BlockKind, Item, NodeId};
 use super::{
     body::{Body, held_by, indent},
     cut::Cut,
-    items::without_repeated_labels,
+    items::{prints, without_repeated_labels},
     line::Line,
     literal,
     part::Part,
 };
 
 impl<'data> Body<'data, '_> {
-    pub(super) fn rows(&mut self, block: &'data Block, depth: usize) {
+    pub(super) fn rows(&mut self, block: &'data Block, depth: usize, heading: bool) {
         let table = block.kind == BlockKind::Table;
         let word = if table { "row" } else { "item" };
         let label = block
@@ -22,7 +22,7 @@ impl<'data> Body<'data, '_> {
             .items
             .iter()
             .enumerate()
-            .filter(|(_, item)| is_row(item))
+            .filter(|(_, item)| is_row(item, self.title))
             .collect();
         let total = rows.len();
         let title = match (&label, table) {
@@ -36,13 +36,19 @@ impl<'data> Body<'data, '_> {
         };
         let mut header = format!("{}{title}{}:", indent(depth), literal::count(total, word));
         if table {
-            let columns: Vec<_> = block.items.iter().filter_map(column).collect();
+            let columns: Vec<_> = block
+                .items
+                .iter()
+                .filter_map(|item| column(item, self.title))
+                .collect();
             if !columns.is_empty() {
                 header.push(' ');
                 header.push_str(&columns.join(" | "));
             }
         }
-        self.push(Line::text(header));
+        if heading {
+            self.push(Line::text(header));
+        }
         let (start, end) =
             self.options
                 .rows
@@ -54,7 +60,7 @@ impl<'data> Body<'data, '_> {
                 });
         let start = start.min(total);
         let end = end.min(total).max(start);
-        let row_depth = depth + 2;
+        let row_depth = if table { depth + 2 } else { depth };
         let line_start = self.lines.len();
         if start > 0 {
             self.row_cut(row_depth, word, start, total, None);
@@ -74,7 +80,7 @@ impl<'data> Body<'data, '_> {
                     self.row(&row.items, row_depth, &prefix)
                 }
                 Item::Block(nested) if is_collection(nested) && !table => {
-                    self.block(nested, row_depth)
+                    self.nested_rows(nested, row_depth + 2)
                 }
                 item => self.row(
                     &block.items[index..index + row_span(item, &block.items[index + 1..])],
@@ -93,6 +99,14 @@ impl<'data> Body<'data, '_> {
             word,
             label.as_deref(),
         );
+    }
+
+    fn nested_rows(&mut self, block: &'data Block, depth: usize) {
+        if block.kind == BlockKind::Outline {
+            self.rows(block, depth, false);
+        } else {
+            self.block(block, depth);
+        }
     }
 
     pub(super) fn unloaded(
@@ -152,10 +166,10 @@ impl<'data> Body<'data, '_> {
         let table = !prefix.starts_with("- ");
         let mut cells = Vec::new();
         let mut nested = Vec::new();
-        for item in without_repeated_labels(items) {
+        for item in without_repeated_labels(items, self.title) {
             match item {
                 Item::Block(block) if is_collection(block) && !table => nested.push(block),
-                item => flatten(item, &mut cells),
+                item => flatten(item, self.title, &mut cells),
             }
         }
         let mut cells = cells.into_iter().peekable();
@@ -191,16 +205,16 @@ impl<'data> Body<'data, '_> {
             self.push(line);
         }
         for block in nested {
-            self.block(block, depth + 2);
+            self.nested_rows(block, depth + 2);
         }
     }
 }
 
-fn flatten<'a>(item: &'a Item, cells: &mut Vec<&'a Item>) {
+fn flatten<'a>(item: &'a Item, title: &'a str, cells: &mut Vec<&'a Item>) {
     match item {
         Item::Block(block) if !matches!(block.kind, BlockKind::Held { .. }) => {
-            for item in without_repeated_labels(&block.items) {
-                flatten(item, cells);
+            for item in without_repeated_labels(&block.items, title) {
+                flatten(item, title, cells);
             }
         }
         item => cells.push(item),
@@ -220,15 +234,14 @@ fn row_span(item: &Item, following: &[Item]) -> usize {
     }
 }
 
-fn is_row(item: &Item) -> bool {
+fn is_row(item: &Item, title: &str) -> bool {
     match item {
-        Item::Control(control) => control.state.visible,
-        Item::Text(text) => !text.text.trim().is_empty(),
         Item::Block(block) => {
             !matches!(block.kind, BlockKind::Held { .. })
                 && !is_column(block)
-                && block.items.iter().any(is_row)
+                && block.items.iter().any(|item| is_row(item, title))
         }
+        item => prints(item, title),
     }
 }
 
@@ -243,7 +256,7 @@ fn is_column(block: &Block) -> bool {
     matches!(&block.kind, BlockKind::Other(word) if word == "columnheader")
 }
 
-fn column(item: &Item) -> Option<String> {
+fn column(item: &Item, title: &str) -> Option<String> {
     let Item::Block(block) = item else {
         return None;
     };
@@ -252,7 +265,7 @@ fn column(item: &Item) -> Option<String> {
     }
     block.label.as_deref().map(literal::label).or_else(|| {
         block.items.iter().find_map(|item| match item {
-            Item::Text(text) => Some(literal::label(&text.text)),
+            Item::Text(text) if prints(item, title) => Some(literal::label(&text.text)),
             _ => None,
         })
     })

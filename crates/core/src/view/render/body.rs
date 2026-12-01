@@ -11,12 +11,11 @@ use super::{
     part::Part,
 };
 
-const PROSE_START: usize = 40;
-
 pub(super) struct Body<'data, 'state> {
     pub(super) lines: Vec<Line<'data>>,
     pub(super) numbers: Numbers<'state>,
     pub(super) options: Options,
+    pub(super) title: &'data str,
 }
 
 impl<'data> Body<'data, '_> {
@@ -27,7 +26,8 @@ impl<'data> Body<'data, '_> {
         self.lines.push(line);
     }
 
-    pub(super) fn modal(&mut self, kind: WindowKind, label: &str, block: &'data Block) {
+    pub(super) fn modal(&mut self, kind: WindowKind, label: &'data str, block: &'data Block) {
+        self.title = label;
         self.labelled(
             block,
             kind_label(window_word(kind), Some(label)),
@@ -43,7 +43,7 @@ impl<'data> Body<'data, '_> {
             .filter(|label| !label.trim().is_empty());
         let word = match &block.kind {
             BlockKind::List | BlockKind::Table | BlockKind::Outline => {
-                self.rows(block, depth);
+                self.rows(block, depth, true);
                 return;
             }
             BlockKind::Row => {
@@ -84,7 +84,7 @@ impl<'data> Body<'data, '_> {
 
     pub(super) fn items(&mut self, items: &'data [Item], depth: usize, menu: bool) {
         let mut line = Pack::new(depth);
-        let mut items = without_repeated_labels(items).peekable();
+        let mut items = without_repeated_labels(items, self.title).peekable();
         while let Some(item) = items.next() {
             if let Item::Control(control) = item {
                 line.control(self, control);
@@ -105,18 +105,23 @@ impl<'data> Body<'data, '_> {
                         prose.push(text);
                         items.next();
                     }
-                    let paragraphs = prose
+                    let mut paragraphs = 0;
+                    let mut uncut_width = 0;
+                    for width in prose
                         .iter()
                         .flat_map(|text| text.text.lines())
-                        .filter(|line| literal::width(line) >= PROSE_START)
-                        .count();
-                    let cap = self.options.prose_limit(paragraphs);
+                        .map(literal::width)
+                    {
+                        if width > ITEM_WIDTH {
+                            paragraphs += 1;
+                        } else if width == ITEM_WIDTH {
+                            uncut_width += width;
+                        }
+                    }
+                    let cap = self.options.prose_limit(paragraphs, uncut_width);
                     for text in prose {
                         let width = literal::width(&text.text);
-                        if width <= ITEM_WIDTH
-                            && (width < PROSE_START || width <= cap)
-                            && !text.text.contains(['\r', '\n'])
-                        {
+                        if width <= ITEM_WIDTH && !text.text.contains(['\r', '\n']) {
                             line.text(self, &text.text);
                         } else {
                             line.flush(self);
@@ -142,7 +147,7 @@ impl<'data> Body<'data, '_> {
 
     fn text(&mut self, text: &str, depth: usize, prose_cap: usize) {
         for value in text.lines().filter(|line| !line.trim().is_empty()) {
-            let capped = if literal::width(value) >= PROSE_START {
+            let capped = if literal::width(value) > ITEM_WIDTH {
                 literal::cap(value, prose_cap)
             } else {
                 value.to_owned()

@@ -5,4 +5,4 @@ sheet "Save":
   [e32 select Where = "Documents" options: Desktop | Documents | Downloads]
   [e33 select File Format = "Plain Text"] [e34 button Cancel] [e35 button Save]
 Main body
--- 1 line, 10 chars, all shown
+-- 6 lines, 249 chars, all shown

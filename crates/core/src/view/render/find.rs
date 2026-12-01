@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use crate::{AppId, AppModel, BlockKind, SearchHit, SessionState};
+use crate::{AppId, AppModel, BlockKind, RefNumber, SearchHit, SessionState};
 
 use super::{index::Index, literal, numbers::owner, token};
 
@@ -12,10 +12,10 @@ pub(crate) fn render(
     hits: &[SearchHit],
     model: Option<&AppModel>,
     session: &mut dyn SessionState,
-) -> String {
+) -> (String, Vec<Option<RefNumber>>) {
     let query = literal::quote(&literal::one_line(search));
     if hits.is_empty() {
-        return format!("no match for {query}\n");
+        return (format!("no match for {query}\n"), Vec::new());
     }
     let mut out = format!("{} for {query}", literal::count(hits.len(), "match"));
     let hidden = hits.iter().filter(|hit| !hit.visible).count();
@@ -24,6 +24,7 @@ pub(crate) fn render(
     }
     out.push('\n');
     let index = model.map(Index::new);
+    let mut refs = Vec::with_capacity(hits.len().min(HIT_LIMIT));
     for hit in hits.iter().take(HIT_LIMIT) {
         out.push_str("- ");
         let path: Vec<_> = hit
@@ -41,8 +42,9 @@ pub(crate) fn render(
         if !path.is_empty() {
             let _ = write!(out, "{} | ", path.join(" > "));
         }
+        let mut number = None;
         if let Some(control) = hit.id.and_then(|id| index.as_ref()?.controls.get(&id)) {
-            let number = (hit.visible && control.state.visible)
+            number = (hit.visible && control.state.visible)
                 .then(|| session.number(&owner(app, control.id)));
             out.push_str(&token::control(control, number));
         } else {
@@ -54,16 +56,17 @@ pub(crate) fn render(
                 .and_then(|id| index.as_ref()?.controls.get(&id))
                 .filter(|control| control.state.visible)
             {
-                let number = session.number(&owner(app, expander.id));
+                number = Some(session.number(&owner(app, expander.id)));
                 let _ = write!(
                     out,
                     " (hidden; expand {})",
-                    token::control(expander, Some(number))
+                    token::control(expander, number)
                 );
             } else {
                 out.push_str(" (hidden)");
             }
         }
+        refs.push(number);
         out.push('\n');
     }
     if hits.len() > HIT_LIMIT {
@@ -74,5 +77,5 @@ pub(crate) fn render(
             "… {remainder} more {noun}: deskref find \"<longer text>\""
         );
     }
-    out
+    (out, refs)
 }
