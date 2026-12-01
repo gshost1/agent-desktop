@@ -126,11 +126,13 @@ fn texts(items: &[Item], out: &mut Vec<String>) {
 fn a_scroll_area_with_a_ref_projects_as_a_block_that_keeps_its_text_and_its_ref() {
     let mut status = node("group");
     status.children.push(named_node("statictext", "set"));
+    let mut readout = named_node("statictext", "click-status");
+    readout.identity.value = Some("click-1".to_string());
     let mut scroll = actionable("scrollarea", "fixture-title", "scroll");
     scroll.presentation.available_actions = vec!["Scroll".to_string()];
     scroll.children = vec![
         actionable("button", "primary-button", "primary"),
-        named_node("statictext", "click-1"),
+        readout,
         status,
     ];
     let projection = project_root(&window_with(vec![scroll]), 1, &mut SeqIds::new());
@@ -144,7 +146,10 @@ fn a_scroll_area_with_a_ref_projects_as_a_block_that_keeps_its_text_and_its_ref(
     assert!(!matches!(area.kind, BlockKind::Held { .. }));
     let mut shown = Vec::new();
     texts(&area.items, &mut shown);
-    assert_eq!(shown, vec!["click-1".to_string(), "set".to_string()]);
+    assert_eq!(
+        shown,
+        vec!["click-status: click-1".to_string(), "set".to_string()]
+    );
     let scroll_refs: Vec<_> = projection
         .refs
         .iter()
@@ -202,6 +207,18 @@ fn a_ref_bearing_row_stays_a_control_holding_its_cells() {
             body(&projection.model),
             [Item::Control(_), Item::Block(held)] if matches!(held.kind, BlockKind::Held { .. })
         ),
+        "{:?}",
+        body(&projection.model)
+    );
+}
+
+#[test]
+fn a_text_leaf_whose_value_repeats_its_name_shows_it_once() {
+    let mut line = named_node("statictext", "Ready");
+    line.identity.value = Some("Ready".to_string());
+    let projection = project_root(&window_with(vec![line]), 1, &mut SeqIds::new());
+    assert!(
+        matches!(body(&projection.model), [Item::Text(text)] if text.text == "Ready"),
         "{:?}",
         body(&projection.model)
     );

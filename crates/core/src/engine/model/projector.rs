@@ -2,7 +2,7 @@ use super::block_kind_for::{
     block_kind_for, is_container_role, is_elidable, is_interactive_container_role,
 };
 use super::item_walk::item_id;
-use super::node_text::{control_name, is_shown, option_names, own_label, own_text, shown_value};
+use super::node_text::{control_name, is_shown, leaf_text, option_names, own_label, shown_value};
 use super::role_word::{role_word, role_word_text};
 use crate::actions::capability::{RIGHT_CLICK, SCROLL, SCROLL_TO, SET_FOCUS};
 use crate::tree::roles::is_interactive_role;
@@ -265,7 +265,7 @@ impl<'a> Projector<'a> {
                     rows_below,
                 })]);
             }
-            return match own_text(node).map(str::to_string) {
+            return match leaf_text(node) {
                 Some(text) => {
                     let id = self.claim_id(node, path)?;
                     Ok(vec![Item::Text(TextItem { id, text })])

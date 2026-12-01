@@ -116,8 +116,8 @@ fn resolves_control_names_text_items_visibility_and_options() {
     select.children = vec![named_node("option", "PDF"), named_node("option", "HTML")];
 
     let mut text_from_val = node("statictext");
-    text_from_val.identity.value = Some("Value wins".to_string());
-    text_from_val.identity.name = Some("Name loses".to_string());
+    text_from_val.identity.value = Some("click-1".to_string());
+    text_from_val.identity.name = Some("click-status".to_string());
 
     let mut root = node("window");
     root.children = vec![from_desc, from_child, hidden_btn, select, text_from_val];
@@ -137,7 +137,7 @@ fn resolves_control_names_text_items_visibility_and_options() {
             if c.role == RoleWord::Select
                 && c.state.options == Some(vec!["PDF".to_string(), "HTML".to_string()])
     ));
-    assert!(matches!(items.last(), Some(Item::Text(t)) if t.text == "Value wins"));
+    assert!(matches!(items.last(), Some(Item::Text(t)) if t.text == "click-status: click-1"));
 }
 
 #[test]
