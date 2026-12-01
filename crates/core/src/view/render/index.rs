@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 
-use crate::{AppModel, Block, Control, Item, NodeId};
+use crate::{AppModel, Block, BlockKind, Control, Item, NodeId};
 
 pub(super) struct Index<'a> {
     pub(super) controls: HashMap<NodeId, &'a Control>,
     pub(super) blocks: HashMap<NodeId, &'a Block>,
+    pub(super) held: HashMap<NodeId, &'a Block>,
 }
 
 impl<'a> Index<'a> {
@@ -12,6 +13,7 @@ impl<'a> Index<'a> {
         let mut index = Self {
             controls: HashMap::new(),
             blocks: HashMap::new(),
+            held: HashMap::new(),
         };
         for window in model.windows.iter().filter(|window| window.on_screen) {
             index.walk(&window.body);
@@ -21,6 +23,9 @@ impl<'a> Index<'a> {
 
     fn walk(&mut self, block: &'a Block) {
         self.blocks.insert(block.id, block);
+        if let BlockKind::Held { owner } = block.kind {
+            self.held.insert(owner, block);
+        }
         for item in &block.items {
             match item {
                 Item::Block(block) => self.walk(block),

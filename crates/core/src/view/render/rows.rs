@@ -1,7 +1,7 @@
 use crate::{Block, BlockKind, Item, NodeId};
 
 use super::{
-    body::{Body, indent},
+    body::{Body, held_by, indent},
     cut::Cut,
     line::Line,
     literal,
@@ -17,7 +17,12 @@ impl<'data> Body<'data, '_> {
             .as_deref()
             .map(literal::plain_label)
             .filter(|label| !label.is_empty());
-        let rows: Vec<_> = block.items.iter().filter(|item| is_row(item)).collect();
+        let rows: Vec<_> = block
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| is_row(item))
+            .collect();
         let total = rows.len();
         let title = match (&label, table) {
             (Some(label), _) => format!(
@@ -53,7 +58,7 @@ impl<'data> Body<'data, '_> {
         if start > 0 {
             self.row_cut(row_depth, word, start, total, None);
         }
-        for (position, item) in rows.iter().enumerate().take(end).skip(start) {
+        for (position, &(index, item)) in rows.iter().enumerate().take(end).skip(start) {
             let prefix = if table {
                 if self.options.rows.is_some() {
                     format!("#{} ", position + 1)
@@ -70,28 +75,46 @@ impl<'data> Body<'data, '_> {
                 Item::Block(nested) if is_collection(nested) && !table => {
                     self.block(nested, row_depth)
                 }
-                item => self.row(std::slice::from_ref(*item), row_depth, &prefix),
+                item => self.row(
+                    &block.items[index..index + row_span(item, &block.items[index + 1..])],
+                    row_depth,
+                    &prefix,
+                ),
             }
         }
         if end < total {
             self.row_cut(row_depth, word, total - end, total, Some(end + 1));
         }
-        if let Some(unloaded) = block.rows_below.filter(|n| *n > 0) {
+        self.unloaded(
+            block.rows_below,
+            line_start,
+            row_depth,
+            word,
+            label.as_deref(),
+        );
+    }
+
+    pub(super) fn unloaded(
+        &mut self,
+        count: Option<u32>,
+        start: usize,
+        depth: usize,
+        word: &str,
+        label: Option<&str>,
+    ) {
+        if let Some(unloaded) = count.filter(|n| *n > 0) {
             let mut line = Line::text(format!(
                 "{}… {unloaded} more {word}{} below",
-                indent(row_depth),
+                indent(depth),
                 if unloaded == 1 { "" } else { "s" }
             ));
             if let Some(label) = label {
                 line.parts.push(Part::Text(format!(
                     ": deskref scroll down in {}",
-                    literal::quote(&label)
+                    literal::quote(label)
                 )));
             } else {
-                let ids = self.lines[line_start..]
-                    .iter()
-                    .flat_map(control_ids)
-                    .collect();
+                let ids = self.lines[start..].iter().flat_map(control_ids).collect();
                 line.parts.push(Part::Scroll(ids));
             }
             self.push(line);
@@ -134,20 +157,36 @@ impl<'data> Body<'data, '_> {
                 item => flatten(item, &mut cells),
             }
         }
-        if !cells.is_empty() {
-            let mut line = Line::text(format!("{}{prefix}", indent(depth)));
-            for (index, cell) in cells.into_iter().enumerate() {
-                if index > 0 {
-                    line.parts
-                        .push(Part::Text(if table { " | ".into() } else { " ".into() }));
+        let mut cells = cells.into_iter().peekable();
+        let mut line = Line::text(format!("{}{prefix}", indent(depth)));
+        while let Some(item) = cells.next() {
+            let cell = match item {
+                Item::Control(control) if control.state.visible => Part::Control(control),
+                Item::Text(text) if !text.text.trim().is_empty() => {
+                    let label = literal::label(&text.text);
+                    Part::Text(if line.parts.len() == 1 && prefix.is_empty() {
+                        literal::line_start(&label)
+                    } else {
+                        label
+                    })
                 }
-                line.parts.push(match cell {
-                    Part::Text(text) if index == 0 && prefix.is_empty() => {
-                        Part::Text(literal::line_start(&text))
-                    }
-                    cell => cell,
-                });
+                _ => continue,
+            };
+            if line.parts.len() > 1 {
+                line.parts
+                    .push(Part::Text(if table { " | ".into() } else { " ".into() }));
             }
+            line.parts.push(cell);
+            if let Item::Control(control) = item
+                && let Some(held) = cells.peek().and_then(|next| held_by(next, control.id))
+            {
+                cells.next();
+                self.push(line);
+                self.held(held, depth + 2);
+                line = Line::text(indent(depth));
+            }
+        }
+        if line.parts.len() > 1 {
             self.push(line);
         }
         for block in nested {
@@ -156,18 +195,27 @@ impl<'data> Body<'data, '_> {
     }
 }
 
-fn flatten<'a>(item: &'a Item, parts: &mut Vec<Part<'a>>) {
+fn flatten<'a>(item: &'a Item, cells: &mut Vec<&'a Item>) {
     match item {
-        Item::Control(control) if control.state.visible => parts.push(Part::Control(control)),
-        Item::Text(text) if !text.text.trim().is_empty() => {
-            parts.push(Part::Text(literal::label(&text.text)))
-        }
-        Item::Block(block) => {
+        Item::Block(block) if !matches!(block.kind, BlockKind::Held { .. }) => {
             for item in &block.items {
-                flatten(item, parts);
+                flatten(item, cells);
             }
         }
-        _ => {}
+        item => cells.push(item),
+    }
+}
+
+fn row_span(item: &Item, following: &[Item]) -> usize {
+    if let Item::Control(control) = item
+        && following
+            .first()
+            .and_then(|next| held_by(next, control.id))
+            .is_some()
+    {
+        2
+    } else {
+        1
     }
 }
 
@@ -175,7 +223,11 @@ fn is_row(item: &Item) -> bool {
     match item {
         Item::Control(control) => control.state.visible,
         Item::Text(text) => !text.text.trim().is_empty(),
-        Item::Block(block) => !is_column(block) && block.items.iter().any(is_row),
+        Item::Block(block) => {
+            !matches!(block.kind, BlockKind::Held { .. })
+                && !is_column(block)
+                && block.items.iter().any(is_row)
+        }
     }
 }
 

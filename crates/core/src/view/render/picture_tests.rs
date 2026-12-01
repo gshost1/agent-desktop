@@ -147,3 +147,48 @@ fn view_never_numbers_off_screen_controls_or_menubar_titles() {
     assert_eq!(refs.0.len(), 1);
     assert_eq!(session.next_number(), RefNumber(2));
 }
+
+#[test]
+fn a_held_block_is_part_of_its_owning_row_and_does_not_number_when_cut() {
+    let model = model(vec![Item::Block(Block {
+        id: NodeId(10),
+        kind: BlockKind::List,
+        label: None,
+        items: vec![
+            control(2, "Owner".into()),
+            Item::Block(Block {
+                id: NodeId(11),
+                kind: BlockKind::Held { owner: NodeId(2) },
+                label: Some("Not shown".into()),
+                items: vec![control(3, "Child".into())],
+                rows_below: None,
+            }),
+            control(4, "Next row".into()),
+        ],
+        rows_below: None,
+    })]);
+    let (output, _) = render(
+        &model,
+        &mut MemorySessionState::new(),
+        &[],
+        Options::default(),
+    );
+    assert!(output.contains(
+        "2 items:\n  - [e1 button Owner]\n    [e2 button Child]\n  - [e3 button Next row]\n"
+    ));
+    let mut session = MemorySessionState::new();
+    let (output, refs) = render(
+        &model,
+        &mut session,
+        &[],
+        Options {
+            rows: Some((2, None)),
+            ..Options::default()
+        },
+    );
+    assert!(output.contains("  - [e1 button Next row]"));
+    assert!(!output.contains("Owner"));
+    assert!(!output.contains("Child"));
+    assert_eq!(refs.0.len(), 1);
+    assert_eq!(session.next_number(), RefNumber(2));
+}

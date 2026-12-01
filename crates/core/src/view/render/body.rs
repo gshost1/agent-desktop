@@ -1,4 +1,4 @@
-use crate::{Block, BlockKind, Control, Item, WindowKind};
+use crate::{Block, BlockKind, Control, Item, NodeId, WindowKind};
 
 use super::{cut::Cut, line::Line, literal, numbers::Numbers, options::Options, part::Part};
 
@@ -47,6 +47,7 @@ impl<'data> Body<'data, '_> {
             BlockKind::TabGroup => "tabs",
             BlockKind::WebArea => "web",
             BlockKind::Menu => "menu",
+            BlockKind::Held { .. } => return,
             BlockKind::Other(word) => word,
         };
         let heading = if word.is_empty() {
@@ -75,6 +76,14 @@ impl<'data> Body<'data, '_> {
             if let Item::Control(control) = item {
                 if control.state.visible {
                     adjacent.push(control);
+                }
+                if let Some(held) = items.peek().and_then(|item| held_by(item, control.id)) {
+                    items.next();
+                    if control.state.visible {
+                        self.pack(&adjacent, depth);
+                        adjacent.clear();
+                        self.held(held, depth + 2);
+                    }
                 }
                 continue;
             }
@@ -105,6 +114,12 @@ impl<'data> Body<'data, '_> {
             }
         }
         self.pack(&adjacent, depth);
+    }
+
+    pub(super) fn held(&mut self, block: &'data Block, depth: usize) {
+        let start = self.lines.len();
+        self.items(&block.items, depth, false);
+        self.unloaded(block.rows_below, start, depth, "row", None);
     }
 
     fn text(&mut self, text: &str, depth: usize, prose_cap: usize) {
@@ -172,6 +187,13 @@ impl<'data> Body<'data, '_> {
 
 fn contains_block(items: &[Item]) -> bool {
     items.iter().any(|item| matches!(item, Item::Block(_)))
+}
+
+pub(super) fn held_by(item: &Item, owner: NodeId) -> Option<&Block> {
+    match item {
+        Item::Block(block) if block.kind == (BlockKind::Held { owner }) => Some(block),
+        _ => None,
+    }
 }
 
 pub(super) fn kind_label(word: &str, label: Option<&str>) -> String {

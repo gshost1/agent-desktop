@@ -48,6 +48,9 @@ pub(crate) fn render(
             .filter(|control| control.state.visible)
         {
             plan.push(Line::text("").with_control(control));
+            if let Some(block) = index.held.get(&root) {
+                plan.held(block, 2);
+            }
         }
     } else if let Some((_, window)) = window.filter(|(_, window)| window.kind == WindowKind::Window)
     {

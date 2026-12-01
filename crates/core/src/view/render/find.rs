@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use crate::{AppId, AppModel, SearchHit, SessionState};
+use crate::{AppId, AppModel, BlockKind, SearchHit, SessionState};
 
 use super::{index::Index, literal, numbers::owner, token};
 
@@ -30,13 +30,11 @@ pub(crate) fn render(
             .path
             .iter()
             .filter_map(|id| {
-                index
-                    .as_ref()?
-                    .blocks
-                    .get(id)?
-                    .label
-                    .as_deref()
-                    .map(literal::label)
+                let block = index.as_ref()?.blocks.get(id)?;
+                if matches!(block.kind, BlockKind::Held { .. }) {
+                    return None;
+                }
+                block.label.as_deref().map(literal::label)
             })
             .filter(|label| !label.is_empty())
             .collect();
