@@ -1,0 +1,37 @@
+use super::ref_number::RefNumber;
+use super::ref_owner::RefOwner;
+use super::session_error::SessionError;
+use crate::contract::app_id::AppId;
+
+/// What one session (one caller) keeps between commands.
+///
+/// A command reads and changes the state, then calls `commit` once, and prints its reply only after `commit`
+/// succeeds; when `commit` fails the command prints the error instead, so no ref reaches the caller unless it is
+/// durable. A persistent store holds an exclusive session lock from the moment it reads the state until it is
+/// dropped, so two commands of one session never hand out the same number, and a command that fails before
+/// `commit` leaves the stored session as it was.
+///
+/// Identity: a node is keyed by its app's `pid` and its `NodeId`; the app's name and bundle id are carried for
+/// display and never change which number a node has. Cursors are keyed by `pid` alone.
+pub trait SessionState {
+    /// The ref for this node, giving it the next number if it has none. Call it when the node is printed. A store
+    /// whose counter is exhausted returns `RefNumber(0)` and refuses the next `commit`.
+    fn number(&mut self, owner: &RefOwner) -> RefNumber;
+    /// The ref this node already has, without giving it one.
+    fn existing(&self, owner: &RefOwner) -> Option<RefNumber>;
+    /// The node a ref names, or `None` for a number this session never gave.
+    fn owner(&self, number: RefNumber) -> Option<RefOwner>;
+    /// The model version this caller last saw of this app.
+    fn cursor(&self, app: &AppId) -> Option<u64>;
+    fn set_cursor(&mut self, app: &AppId, version: u64);
+    /// The app of the last view printed to this caller.
+    fn current_app(&self) -> Option<AppId>;
+    fn set_current_app(&mut self, app: &AppId);
+    /// Pinned notes, oldest first.
+    fn notes(&self) -> Vec<String>;
+    /// Pins a note and returns how many are now kept; the oldest go while there are already `MAX_NOTES`.
+    fn add_note(&mut self, text: &str) -> Result<usize, SessionError>;
+    fn clear_notes(&mut self);
+    /// Makes this command's changes durable.
+    fn commit(&mut self) -> Result<(), SessionError>;
+}

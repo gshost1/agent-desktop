@@ -345,6 +345,7 @@ pub(crate) fn home_override_active() -> bool {
     HOME_OVERRIDE.with(|cell| cell.borrow().is_some())
 }
 
+pub(crate) mod book;
 pub(crate) mod capture_verdict;
 pub mod ref_alloc;
 pub(crate) mod ref_alloc_compact;
