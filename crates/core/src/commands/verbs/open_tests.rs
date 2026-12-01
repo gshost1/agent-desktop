@@ -55,28 +55,28 @@ fn open(
 
 #[test]
 fn a_launched_app_whose_window_is_not_ready_is_reported_pending_not_timed_out() {
-    for code in [RefusalCode::Timeout, RefusalCode::WindowNotFound] {
-        let app = app(1, "Editor");
-        let (data, state) = open(&app, vec![launched(&app), observe_refused(&app, code)]);
-        let data = data.unwrap();
-        assert_eq!(data["apps"][0]["window_pending"], json!(true), "{code:?}");
-        assert_eq!(data["apps"][0]["app"]["name"], json!("Editor"));
-        assert!(data["apps"][0].get("error").is_none());
-        assert_eq!(state.current_app(), Some(app));
-    }
+    let app = app(1, "Editor");
+    let (data, state) = open(
+        &app,
+        vec![launched(&app), observe_refused(&app, RefusalCode::Timeout)],
+    );
+    let data = data.unwrap();
+    assert_eq!(data["apps"][0]["window_pending"], json!(true));
+    assert_eq!(data["apps"][0]["app"]["name"], json!("Editor"));
+    assert!(data["apps"][0].get("error").is_none());
+    assert_eq!(state.current_app(), Some(app));
 }
 
 #[test]
 fn other_observation_refusals_after_a_launch_still_fail() {
-    let app = app(1, "Editor");
-    let (result, _) = open(
-        &app,
-        vec![
-            launched(&app),
-            observe_refused(&app, RefusalCode::AppUnresponsive),
-        ],
-    );
-    assert_eq!(result.unwrap_err(), "app_unresponsive");
+    for (code, name) in [
+        (RefusalCode::AppUnresponsive, "app_unresponsive"),
+        (RefusalCode::WindowNotFound, "window_not_found"),
+    ] {
+        let app = app(1, "Editor");
+        let (result, _) = open(&app, vec![launched(&app), observe_refused(&app, code)]);
+        assert_eq!(result.unwrap_err(), name);
+    }
 }
 
 #[test]

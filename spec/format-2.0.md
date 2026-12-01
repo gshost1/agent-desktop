@@ -104,7 +104,8 @@ deskref acts through accessibility actions and never moves the real pointer unle
 `drag`, and `click --double` / `click --right` on an element that offers no accessibility action for them need the
 pointer: by default they fail before anything is sent, with
 `error policy_denied: hover moves the real pointer` + `hint: add --pointer to let this command move it`; the JSON
-error carries `"details": {"needs": "pointer"}`, and the hint keys on that, never on the message. The global flag `--pointer` (or `DESKREF_POINTER=1`) allows it for that command only; the pointer is not put back
+error carries `"details": {"needs": "pointer"}` (`details.cause.needs` when a `do` step failed), and the hint keys on
+that, never on the message. The global flag `--pointer` (or `DESKREF_POINTER=1`) allows it for that command only; the pointer is not put back
 afterwards.
 
 ### D3.1 Names
@@ -221,9 +222,9 @@ apps (frontmost first):
 
 An app whose windows could not be read prints `Mail: windows not read (app_unresponsive)`.
 
-`open APP` that started the app but could not read its window before the deadline prints that app's line,
+`open APP` that started the app or brought it forward but ran out of time reading its window prints that app's line,
 `TextEdit: window pending; next: deskref snap` (JSON: the app list with `"window_pending": true`), and makes it the
-current app; it never reports a timeout for an app that launched. Any other refusal of that first read is the error.
+current app: the open itself succeeded, so it is not a `timeout`. Any other refusal of that first read is the error.
 
 ## D7. Action replies and errors: desktop rows
 

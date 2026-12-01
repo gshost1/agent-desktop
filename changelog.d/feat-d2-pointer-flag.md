@@ -5,4 +5,4 @@
 
 ### Bug Fixes
 
-* `open APP` no longer times out when the app launched but its window was not ready before the deadline; it reports the app with `window pending` and makes it the current app.
+* `open APP` no longer reports a timeout when it started the app or brought it forward but ran out of time reading its window; it reports the app with `window pending` and makes it the current app.

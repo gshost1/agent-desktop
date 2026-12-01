@@ -35,7 +35,7 @@ pub fn execute(
     };
     let result = ctx.engine.observe(&app, selected, None, ctx.deadline);
     let observation = match result {
-        Err(error) if launched && selected.is_none() && window_pending(error.code) => {
+        Err(error) if launched && selected.is_none() && error.code == RefusalCode::Timeout => {
             ctx.session.set_current_app(&app);
             return Ok(Reply::Apps(vec![AppWindows::pending(app)]));
         }
@@ -48,12 +48,6 @@ pub fn execute(
         SnapOptions::default(),
         None,
     ))
-}
-
-/// After a launch, a window the deadline ran out on, or one not up yet, is still coming: `open` reports the app it
-/// started instead of failing a command whose launch succeeded.
-fn window_pending(code: RefusalCode) -> bool {
-    matches!(code, RefusalCode::Timeout | RefusalCode::WindowNotFound)
 }
 
 #[cfg(test)]
