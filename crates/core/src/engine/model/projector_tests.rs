@@ -247,3 +247,19 @@ fn list_projects_rows_below_from_children_count_and_none_when_unknown() {
     assert_eq!(unknown.kind, BlockKind::List);
     assert_eq!(unknown.rows_below, None);
 }
+
+#[test]
+fn an_interactive_list_with_unread_rows_stays_a_block_with_rows_below() {
+    let mut listbox = named_node("listbox", "Files");
+    listbox.ref_id = Some("@e1".to_string());
+    listbox.children_count = Some(200);
+    let mut root = node("window");
+    root.children = vec![listbox];
+    let mut ids = SeqIds::new();
+    let projection = single_window(&root, "Unread", &mut ids);
+    let Item::Block(block) = &projection.model.windows[0].body.items[0] else {
+        panic!("an unread listbox must stay a block");
+    };
+    assert_eq!(block.kind, BlockKind::List);
+    assert_eq!(block.rows_below, Some(200));
+}

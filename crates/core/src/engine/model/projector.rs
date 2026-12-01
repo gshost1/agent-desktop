@@ -50,9 +50,15 @@ fn has_interactive_descendant(node: &AccessibilityNode) -> bool {
         .any(|child| is_control(child) || has_interactive_descendant(child))
 }
 
+fn has_unread_rows(node: &AccessibilityNode) -> bool {
+    node.children_count
+        .is_some_and(|total| usize::try_from(total).unwrap_or(usize::MAX) > node.children.len())
+}
+
 fn projects_as_container(node: &AccessibilityNode) -> bool {
     !is_control(node)
-        || (is_interactive_container_role(&node.role) && has_interactive_descendant(node))
+        || (is_interactive_container_role(&node.role)
+            && (has_interactive_descendant(node) || has_unread_rows(node)))
 }
 
 fn rows_below_for(kind: &BlockKind, node: &AccessibilityNode) -> Option<u32> {
