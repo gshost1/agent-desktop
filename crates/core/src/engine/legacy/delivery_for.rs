@@ -1,5 +1,7 @@
 use super::legacy_engine::refusal;
-use crate::{ActionResult, AdapterError, Delivery, DeliverySemantics, EngineError, RefusalCode};
+use crate::{
+    ActionResult, AdapterError, Delivery, DeliverySemantics, EngineError, ErrorCode, RefusalCode,
+};
 
 pub(super) fn result(
     app: &str,
@@ -7,7 +9,6 @@ pub(super) fn result(
 ) -> Result<Delivery, EngineError> {
     match result {
         Ok(result) => Ok(delivery(&result)),
-        Err(error) if is_exact_focus_refusal(&error) => Err(focus_refusal(app, error)),
         Err(error) if error.disposition == DeliverySemantics::NotDelivered => {
             Err(adapter_refusal(app, error))
         }
@@ -23,17 +24,19 @@ fn focus_refusal(app: &str, error: AdapterError) -> EngineError {
     }
 }
 
-fn is_exact_focus_refusal(error: &AdapterError) -> bool {
-    error
-        .details
-        .as_ref()
-        .and_then(|details| details.get("cause"))
-        .and_then(serde_json::Value::as_str)
-        == Some("exact_window_focus_unconfirmed")
+fn is_unsent_focus_refusal(error: &AdapterError) -> bool {
+    error.disposition == DeliverySemantics::NotDelivered
+        && error.details.as_ref().is_some_and(|details| {
+            details["cause"].as_str() == Some("exact_window_focus_unconfirmed")
+                || (error.code == ErrorCode::ActionFailed
+                    && details["physical_delivery_started"].as_bool() == Some(false)
+                    && error.message
+                        == "Application has no verified focused element for keyboard delivery")
+        })
 }
 
 pub(super) fn adapter_refusal(app: &str, error: AdapterError) -> EngineError {
-    if is_exact_focus_refusal(&error) {
+    if is_unsent_focus_refusal(&error) {
         return focus_refusal(app, error);
     }
     let mut error = EngineError::from(error);

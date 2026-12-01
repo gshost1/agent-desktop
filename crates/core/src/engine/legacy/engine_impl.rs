@@ -5,9 +5,9 @@ use super::{
     window_read::WindowRead,
 };
 use crate::{
-    ActionOutcome, AppId, AppModel, ChangesSince, Deadline, Delivery, Engine, EngineAction,
-    EngineError, EngineLocator, NodeId, Observation, PlatformAdapter, SearchHit, Target,
-    WaitCondition, WaitOutcome, WindowSummary,
+    ActionOutcome, AppId, AppModel, ChangeSet, ChangesSince, Deadline, Delivery, Engine,
+    EngineAction, EngineError, EngineLocator, NodeId, Observation, PlatformAdapter, SearchHit,
+    Target, WaitCondition, WaitOutcome, WindowSummary,
 };
 
 impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
@@ -64,7 +64,19 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
                 WindowRead::Observation(window),
                 *deadline,
             )?;
-            let changes = since.map(|version| state.history.changes_since(version));
+            let changes = since.map(|version| {
+                if state.observation_busy {
+                    ChangesSince::Changes(ChangeSet {
+                        from: version,
+                        to: model.version,
+                        records: Vec::new(),
+                        churn: Vec::new(),
+                        overflow: true,
+                    })
+                } else {
+                    state.history.changes_since(version)
+                }
+            });
             state.save(file)?;
             Ok(Observation { model, changes })
         })

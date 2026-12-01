@@ -15,6 +15,8 @@ use std::sync::{
 };
 use std::time::Duration;
 
+const PRUNE_BUDGET_MS: u64 = 500;
+
 /// Implements the desktop engine contract through a platform adapter.
 pub struct LegacyEngine<A> {
     pub(super) adapter: A,
@@ -69,6 +71,16 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         deadline: Deadline,
         run: impl FnOnce(&LiveApp, &mut LegacyAppState, &StateFile) -> Result<T, EngineError>,
     ) -> Result<T, EngineError> {
+        deadline.ensure_remaining()?;
+        let directory = self.state_directory()?;
+        if !self.state_pruned.swap(true, Ordering::Relaxed) {
+            state_prune::remove_old_instances(
+                &self.adapter,
+                &directory,
+                app,
+                Deadline::detached_after(PRUNE_BUDGET_MS)?,
+            );
+        }
         let lock = self.state.for_app(app)?;
         let _guard = loop {
             deadline.ensure_remaining()?;
@@ -85,7 +97,6 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             }
         };
         let live = self.live_app(app, deadline)?;
-        let directory = self.state_directory()?;
         let file = state_root::app_file(&directory, &live.id);
         let app_directory = file
             .path()
@@ -93,16 +104,27 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             .ok_or_else(|| AdapterError::internal("Legacy engine state has no parent directory"))?;
         let _file_guard = state_lock::acquire(&directory, app_directory, deadline)?;
         live.verify(&self.adapter, deadline)?;
-        if !self.state_pruned.swap(true, Ordering::Relaxed) {
-            state_prune::remove_old_instances(&self.adapter, &directory, &live.id, deadline);
-        }
         deadline.ensure_remaining()?;
         let mut state = LegacyAppState::load(&file)?;
         if state.renderer.probe(&self.adapter, live.info.pid, deadline) {
             live.verify(&self.adapter, deadline)?;
             state.save(&file)?;
         }
-        run(&live, &mut state, &file)
+        let previous_renderer = state.renderer.clone();
+        let result = run(&live, &mut state, &file);
+        if result.is_err() && state.renderer != previous_renderer {
+            let saved = LegacyAppState::load(&file).and_then(|mut saved| {
+                if saved.renderer == state.renderer {
+                    return Ok(());
+                }
+                saved.renderer = state.renderer;
+                saved.save(&file)
+            });
+            if let Err(error) = saved {
+                tracing::debug!(code = ?error.code, "Could not save the renderer activation result");
+            }
+        }
+        result
     }
 
     pub(super) fn live_app(&self, app: &AppId, deadline: Deadline) -> Result<LiveApp, EngineError> {

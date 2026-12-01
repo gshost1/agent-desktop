@@ -67,20 +67,17 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     self.adapter.press_menu_path(&request, deadline),
                 )?;
                 (id, None, delivery)
-            } else if let EngineAction::Press {
-                key,
-                in_target: false,
-            } = action
+            } else if let EngineAction::Press { key, in_target } = action
+                && (!in_target
+                    || matches!(target, Target::Id { id } if state.window_id(*id).is_some()))
             {
                 let id = locate::resolve(&before, &state.descriptions, target)?;
                 let window = model_walk::window_of(&before, id);
-                let adapter_window = window.and_then(|id| state.window_id(id));
+                let adapter_window = window
+                    .map(|id| state.window_id(id).ok_or_else(locate::stale))
+                    .transpose()?;
                 let combo = action_for::key_combo(&self.adapter, key)?;
-                let delivery = if state.window_id(id).is_some() {
-                    press::app(&self.adapter, live, &combo, deadline)?
-                } else {
-                    press::window(&self.adapter, live, adapter_window, &combo, deadline)?
-                };
+                let delivery = press::deliver(&self.adapter, live, adapter_window, &combo, deadline)?;
                 (id, window, delivery)
             } else {
                 let id = locate::resolve(&before, &state.descriptions, target)?;

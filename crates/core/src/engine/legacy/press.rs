@@ -4,12 +4,27 @@ use crate::{
     KeyCombo, PlatformAdapter, ProcessIdentity,
 };
 
-pub(super) fn app(
+pub(super) fn deliver(
     adapter: &dyn PlatformAdapter,
     live: &LiveApp,
+    window: Option<&str>,
     combo: &KeyCombo,
     deadline: Deadline,
 ) -> Result<Delivery, EngineError> {
+    let lease = prepare(adapter, live, deadline)?;
+    let policy = CommandContext::default().physical_input_policy();
+    if let Some(window) = window {
+        let info = window_inventory::list(adapter, &live.info, lease.deadline())?
+            .into_iter()
+            .find(|info| info.id == window)
+            .ok_or_else(locate::stale)?;
+        if !info.state.is_focused {
+            return delivery_for::result(
+                &live.info.name,
+                adapter.press_key_for_window(&info, combo, policy, &lease),
+            );
+        }
+    }
     let instance = live.info.process_instance.as_deref().ok_or_else(|| {
         AdapterError::new(
             ErrorCode::AppUnresponsive,
@@ -17,41 +32,9 @@ pub(super) fn app(
         )
         .unsent()
     })?;
-    let lease = prepare(adapter, live, deadline)?;
     let process = ProcessIdentity::new(live.info.pid, instance);
-    let result = adapter.press_key_for_app(
-        process,
-        combo,
-        CommandContext::default().physical_input_policy(),
-        &lease,
-    );
+    let result = adapter.press_key_for_app(process, combo, policy, &lease);
     delivery_for::result(&live.info.name, result)
-}
-
-pub(super) fn window(
-    adapter: &dyn PlatformAdapter,
-    live: &LiveApp,
-    window: Option<&str>,
-    combo: &KeyCombo,
-    deadline: Deadline,
-) -> Result<Delivery, EngineError> {
-    let info = window_inventory::list(adapter, &live.info, deadline)?
-        .into_iter()
-        .find(|info| window.map_or(info.state.is_focused, |id| info.id == id))
-        .ok_or_else(|| match window {
-            Some(_) => locate::stale(),
-            None => window_inventory::missing_window(),
-        })?;
-    let lease = prepare(adapter, live, deadline)?;
-    delivery_for::result(
-        &live.info.name,
-        adapter.press_key_for_window(
-            &info,
-            combo,
-            CommandContext::default().physical_input_policy(),
-            &lease,
-        ),
-    )
 }
 
 fn prepare(
@@ -67,3 +50,7 @@ fn prepare(
     live.verify(adapter, lease.deadline())?;
     Ok(lease)
 }
+
+#[cfg(test)]
+#[path = "press_tests.rs"]
+mod tests;

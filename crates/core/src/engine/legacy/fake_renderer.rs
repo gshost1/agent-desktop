@@ -6,6 +6,7 @@ pub(super) struct FakeRenderer {
     pub(super) probe_error: Option<AdapterError>,
     pub(super) probes: usize,
     pub(super) activations: Vec<ProcessIdentity>,
+    pub(super) activation_error: Option<AdapterError>,
     pub(super) observation_flags: Vec<bool>,
 }
 

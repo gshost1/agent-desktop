@@ -101,10 +101,6 @@ pub(super) fn read<'a>(
     })
 }
 
-pub(super) fn is_inventory_only(truncated: Option<&Truncation>) -> bool {
-    truncated.is_some_and(|truncated| truncated.reason.starts_with(BUSY_REASON))
-}
-
 #[cfg(test)]
 #[path = "read_snapshots_tests.rs"]
 mod tests;

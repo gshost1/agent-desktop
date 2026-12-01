@@ -1,8 +1,11 @@
 use super::live_app::LiveApp;
 use crate::{Deadline, PlatformAdapter, ProcessId, ProcessIdentity, RendererKind};
 use serde::{Deserialize, Serialize};
+use std::time::{Duration, SystemTime};
 
-#[derive(Default, Deserialize, Serialize)]
+const ACTIVATION_COOLDOWN: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum RendererCache {
     #[default]
@@ -10,6 +13,8 @@ pub(super) enum RendererCache {
     Checked {
         kind: Option<RendererKind>,
         activated: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        retry_activation_at: Option<SystemTime>,
     },
 }
 
@@ -20,10 +25,13 @@ impl RendererCache {
         pid: ProcessId,
         deadline: Deadline,
     ) -> bool {
-        if matches!(self, Self::Unchecked) {
+        if matches!(self, Self::Unchecked)
+            && let Ok(kind) = adapter.renderer_kind(pid, deadline)
+        {
             *self = Self::Checked {
-                kind: adapter.renderer_kind(pid, deadline).ok().flatten(),
+                kind,
                 activated: false,
+                retry_activation_at: None,
             };
             return true;
         }
@@ -40,12 +48,14 @@ impl RendererCache {
         let Self::Checked {
             kind: Some(RendererKind::Chromium),
             activated,
+            retry_activation_at,
         } = self
         else {
             return false;
         };
         if activate
             && !*activated
+            && retry_activation_at.is_none_or(|retry_at| SystemTime::now() >= retry_at)
             && let Some(instance) = &app.info.process_instance
         {
             let result = adapter
@@ -55,8 +65,12 @@ impl RendererCache {
                     adapter.activate_renderer_accessibility(process, &lease)
                 });
             match result {
-                Ok(()) => *activated = true,
+                Ok(()) => {
+                    *activated = true;
+                    *retry_activation_at = None;
+                }
                 Err(error) => {
+                    *retry_activation_at = SystemTime::now().checked_add(ACTIVATION_COOLDOWN);
                     tracing::debug!(code = %error.code.as_str(), "Renderer activation did not complete before snapshot");
                 }
             }

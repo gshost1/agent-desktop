@@ -1,4 +1,4 @@
-use crate::{AdapterError, Deadline, ProcessId};
+use crate::{AdapterError, Deadline, ErrorCode, ProcessId};
 use std::collections::{HashMap, VecDeque};
 
 #[derive(Default)]
@@ -13,8 +13,19 @@ pub(super) struct FakeReadEffects {
 }
 
 impl FakeReadEffects {
-    pub(super) fn process_started_ms(&self, pid: ProcessId) -> Result<Option<u64>, AdapterError> {
-        self.other_processes.get(&pid).cloned().unwrap_or(Ok(None))
+    pub(super) fn process_started_ms(
+        &self,
+        pid: ProcessId,
+        deadline: Deadline,
+    ) -> Result<Option<u64>, AdapterError> {
+        let result = self.other_processes.get(&pid).cloned().unwrap_or(Ok(None));
+        if result
+            .as_ref()
+            .is_err_and(|error| error.code == ErrorCode::Timeout)
+        {
+            crate::wait::deadline::sleep(deadline.remaining());
+        }
+        result
     }
 
     pub(super) fn next_inventory_error(&mut self, deadline: Deadline) -> Option<AdapterError> {

@@ -1,0 +1,214 @@
+use super::deliver;
+use crate::engine::legacy::{
+    fake_adapter::{FakeAdapter, app as app_info},
+    legacy_engine::LegacyEngine,
+    legacy_home::LegacyHome,
+};
+use crate::wait::deadline::VirtualClock;
+use crate::{
+    ActionOutcome, AdapterError, AppId, Deadline, Delivery, DeliverySemantics, Engine,
+    EngineAction, EngineError, ErrorCode, NodeId, RefusalCode, Target,
+};
+use serde_json::json;
+
+fn press(
+    engine: &LegacyEngine<FakeAdapter>,
+    app: &AppId,
+    window: NodeId,
+    in_target: bool,
+    deadline: &Deadline,
+) -> Result<ActionOutcome, EngineError> {
+    engine.act(
+        app,
+        &Target::Id { id: window },
+        &EngineAction::Press {
+            key: "Tab".into(),
+            in_target,
+        },
+        deadline,
+    )
+}
+
+#[test]
+fn window_presses_route_by_fresh_focus_for_either_in_target_value() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let windows = engine.windows(&app, &deadline).unwrap();
+    for in_target in [false, true] {
+        for window in &windows {
+            let outcome = press(&engine, &app, window.id, in_target, &deadline).unwrap();
+            assert_eq!(outcome.target, window.id);
+            assert!(matches!(outcome.delivery, Delivery::Verified { .. }));
+        }
+    }
+
+    let initial = engine.adapter.windows.lock().unwrap().clone();
+    let mut shifted = initial.clone();
+    shifted[0].state.is_focused = false;
+    shifted[1].state.is_focused = true;
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .system
+        .window_lists = [initial, shifted].into();
+    press(&engine, &app, windows[0].id, true, &deadline).unwrap();
+
+    let seams = engine.adapter.seams.lock().unwrap();
+    let system = &seams.effects.system;
+    assert_eq!(system.app_keys.len(), 2);
+    assert!(
+        system
+            .app_keys
+            .iter()
+            .all(|(process, combo)| { process.pid == app_info().pid && combo.key == "tab" })
+    );
+    assert_eq!(
+        system
+            .window_keys
+            .iter()
+            .map(|(window, combo)| (window.id.as_str(), combo.key.as_str()))
+            .collect::<Vec<_>>(),
+        [("w-2", "tab"), ("w-2", "tab"), ("w-1", "tab")],
+    );
+}
+
+#[test]
+fn no_window_target_routes_directly_to_the_app() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    engine.adapter.windows.lock().unwrap().clear();
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let combo = crate::engine::legacy::action_for::key_combo(&engine.adapter, "tab").unwrap();
+    let delivery = engine
+        .with_state(&app, deadline, |live, _, _| {
+            deliver(&engine.adapter, live, None, &combo, deadline)
+        })
+        .unwrap();
+    assert!(matches!(delivery, Delivery::Verified { .. }));
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .system
+            .app_keys
+            .len(),
+        1
+    );
+}
+
+fn app_focus_refusal() -> AdapterError {
+    AdapterError::new(
+        ErrorCode::ActionFailed,
+        "Application has no verified focused element for keyboard delivery",
+    )
+    .with_details(json!({ "physical_delivery_started": false }))
+    .unsent()
+}
+
+fn window_focus_refusal() -> AdapterError {
+    AdapterError::stale_ref_because(
+        "The named window's exact focus could not be confirmed, so no key was sent",
+    )
+    .with_details(json!({
+        "check": "window_active",
+        "cause": "exact_window_focus_unconfirmed",
+        "physical_delivery_started": false,
+        "window_id": "w-2",
+    }))
+    .unsent()
+}
+
+fn assert_unsent_focus_refusal(focused: bool, refusal: AdapterError) {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let window = engine
+        .windows(&app, &deadline)
+        .unwrap()
+        .into_iter()
+        .find(|window| window.focused == focused)
+        .unwrap();
+    let details = refusal.details.clone();
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .system
+        .key_error = Some(refusal);
+    let error = press(&engine, &app, window.id, !focused, &deadline).unwrap_err();
+    assert_eq!(error.code, RefusalCode::ActionFailed);
+    assert_eq!(
+        error.message,
+        format!(
+            "could not confirm {} has keyboard focus, so no key was sent",
+            app.name
+        ),
+    );
+    assert_eq!(error.details, details);
+    let seams = engine.adapter.seams.lock().unwrap();
+    assert!(seams.effects.system.app_keys.is_empty());
+    assert!(seams.effects.system.window_keys.is_empty());
+}
+
+#[test]
+fn macos_app_level_focus_refusal_is_mapped_before_delivery() {
+    assert_unsent_focus_refusal(true, app_focus_refusal());
+}
+
+#[test]
+fn macos_exact_window_focus_refusal_is_mapped_before_delivery() {
+    assert_unsent_focus_refusal(false, window_focus_refusal());
+}
+
+#[test]
+fn press_does_not_relabel_plain_timeouts_or_errors_after_sending() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let windows = engine.windows(&app, &deadline).unwrap();
+    for (window, refusal) in windows
+        .iter()
+        .zip([app_focus_refusal(), window_focus_refusal()])
+    {
+        let press_with_error = |error| {
+            engine
+                .adapter
+                .seams
+                .lock()
+                .unwrap()
+                .effects
+                .system
+                .key_error = Some(error);
+            press(&engine, &app, window.id, false, &deadline)
+        };
+        let message = "App was busy";
+        let error = press_with_error(AdapterError::timeout(message).unsent()).unwrap_err();
+        assert_eq!(error.code, RefusalCode::Timeout);
+        assert_eq!(error.message, message);
+
+        let message = refusal.message.clone();
+        let after_sending =
+            press_with_error(refusal.with_disposition(DeliverySemantics::DeliveredUnverified))
+                .unwrap();
+        assert!(matches!(
+            after_sending.delivery, Delivery::Uncertain { message: actual, .. } if actual == message
+        ));
+    }
+}

@@ -1,5 +1,6 @@
 use super::{
     app_state::LegacyAppState,
+    inventory_model::{self, empty_window},
     live_app::LiveApp,
     locate, locator_description, model_walk, read_menubar,
     read_snapshots::{self, WindowSnapshots},
@@ -20,9 +21,8 @@ use crate::engine::{
 };
 use crate::snapshot::SnapshotResult;
 use crate::{
-    AccessibilityNode, AdapterError, Anchor, AppId, AppModel, Block, BlockKind, Deadline,
-    EngineError, EngineLocator, NodeId, PlatformAdapter, RefusalCode, Truncation, WindowModel,
-    WindowSummary,
+    AccessibilityNode, AdapterError, Anchor, AppId, AppModel, Deadline, EngineError, EngineLocator,
+    NodeId, PlatformAdapter, RefusalCode, Truncation,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -36,11 +36,7 @@ pub(super) fn refresh_locator(
     deadline: Deadline,
 ) -> Result<AppModel, EngineError> {
     locate::ensure_supported(locator)?;
-    if state
-        .history
-        .latest()
-        .is_some_and(|model| read_snapshots::is_inventory_only(model.truncated.as_ref()))
-    {
+    if state.observation_busy {
         if let EngineLocator::Match { within, after, .. } = locator
             && let Some(Anchor::Id { id }) = within.as_ref().or(after.as_ref())
             && let Some(window) = state.window_for_node(*id)
@@ -124,12 +120,22 @@ pub(super) fn read(
         force_renderer_accessibility,
     )?;
     app.verify(adapter, deadline)?;
-    let menubar = if refresh_menubar && snapshots.truncated.is_none() {
+    let focused = inventory
+        .summaries
+        .iter()
+        .find(|summary| summary.focused)
+        .map(|summary| summary.id);
+    if let Some(truncated) = snapshots.truncated {
+        deadline.ensure_remaining()?;
+        state.observation_busy = true;
+        let model = inventory_model::truncated(app, state.history.latest(), &inventory, truncated);
+        return Ok((model, focused));
+    }
+    let menubar = if refresh_menubar {
         read_menubar::read(adapter, app, deadline, force_renderer_accessibility).ok()
     } else {
         None
     };
-    let fallback = snapshots.truncated.is_some();
     let scope = ReadScope::windows(
         app.id.pid,
         snapshots
@@ -139,18 +145,13 @@ pub(super) fn read(
             .collect(),
     );
     let model = reconcile(state, app.id.clone(), &inventory, snapshots, menubar)?;
-    if fallback {
-        deadline.ensure_remaining()?;
-    }
+    state.observation_busy = false;
     state.windows = inventory.bindings;
-    if !fallback {
-        let keep = state.refs.iter().map(|binding| binding.id).collect();
-        state
-            .table
-            .retain_after_read(&scope, &state.history, &keep, MAX_STALE_READS);
-    }
-    let focused = inventory.summaries.iter().find(|summary| summary.focused);
-    Ok((model, focused.map(|summary| summary.id)))
+    let keep = state.refs.iter().map(|binding| binding.id).collect();
+    state
+        .table
+        .retain_after_read(&scope, &state.history, &keep, MAX_STALE_READS);
+    Ok((model, focused))
 }
 
 fn reconcile(
@@ -237,26 +238,19 @@ fn reconcile(
         );
         model.menubar = projection.model.menubar;
         refreshed.extend(model.menubar.as_ref().map(|bar| bar.id));
-    } else if menubar_read.is_none() && snapshots.truncated.is_none() {
+    } else if menubar_read.is_none() {
         model.menubar = state
             .history
             .latest()
             .and_then(|model| model.menubar.clone());
     }
-    let fallback = snapshots.truncated.is_some();
-    model.truncated = snapshots.truncated.or_else(|| {
-        incomplete.then(|| Truncation {
-            nodes_read,
-            reason: "snapshot_incomplete".into(),
-        })
+    model.truncated = incomplete.then(|| Truncation {
+        nodes_read,
+        reason: "snapshot_incomplete".into(),
     });
     let previous = state.history.latest();
     for summary in &inventory.summaries {
         let mut window = if let Some(window) = observed.remove(&summary.id) {
-            window
-        } else if fallback {
-            let mut window = empty_window(summary);
-            window.body.rows_below = inventory.item_counts.get(&summary.id).copied();
             window
         } else {
             previous
@@ -270,8 +264,7 @@ fn reconcile(
         model.windows.push(window);
     }
 
-    if !fallback
-        && let Some(before) = previous
+    if let Some(before) = previous
         && let Some(focused) = before.focused
         && let Some(window) = model_walk::window_of(before, focused)
         && inventory
@@ -370,22 +363,6 @@ fn index_references<'a>(
     }
     for child in &node.children {
         index_references(child, nodes);
-    }
-}
-
-fn empty_window(summary: &WindowSummary) -> WindowModel {
-    WindowModel {
-        id: summary.id,
-        kind: summary.kind,
-        title: summary.title.clone(),
-        on_screen: summary.on_screen,
-        body: Block {
-            id: summary.id,
-            kind: BlockKind::Group,
-            label: None,
-            items: Vec::new(),
-            rows_below: None,
-        },
     }
 }
 

@@ -20,6 +20,7 @@ mod fake_read_effects;
 mod fake_renderer;
 #[cfg(test)]
 mod fake_system;
+mod inventory_model;
 pub(crate) mod legacy_engine;
 #[cfg(test)]
 pub(crate) mod legacy_home;

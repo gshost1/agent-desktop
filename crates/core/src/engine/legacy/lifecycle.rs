@@ -2,8 +2,9 @@ use super::{
     delivery_for,
     legacy_engine::{LegacyEngine, refusal},
     live_app::{LiveApp, not_running, started_ms},
-    read_window, window_inventory,
+    window_inventory,
 };
+use crate::snapshot::build_for_owners;
 use crate::system::{
     app_lookup::{resolve_app, revalidate_app_for_mutation},
     launch_options::LaunchOptions,
@@ -11,23 +12,17 @@ use crate::system::{
 use crate::wait::deadline::sleep;
 use crate::{
     ActionResult, AppId, AppInfo, Deadline, Delivery, DeliverySemantics, EngineError, ErrorCode,
-    NodeId, PlatformAdapter, RefusalCode,
+    NodeId, PlatformAdapter, RefusalCode, SnapshotOwner, TreeOptions,
 };
 use std::time::Duration;
 
-const LAUNCH_MINIMUM_MS: u64 = 10_000;
+const FIRST_WINDOW_APPEARANCE: Duration = Duration::from_secs(3);
 const FIRST_WINDOW_ATTEMPT: Duration = Duration::from_secs(1);
 const FIRST_WINDOW_POLL: Duration = Duration::from_millis(100);
-const LAUNCH_IDENTITY_RECOVERY_MS: u64 = 1_000;
 
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     pub(super) fn launch_app(&self, name: &str, deadline: Deadline) -> Result<AppId, EngineError> {
         deadline.ensure_remaining()?;
-        let deadline = if deadline.remaining_ms() < LAUNCH_MINIMUM_MS {
-            Deadline::detached_after(LAUNCH_MINIMUM_MS)?
-        } else {
-            deadline
-        };
         let lease = self.adapter.acquire_interaction_lease(deadline)?;
         let deadline = lease.deadline();
         deadline.ensure_remaining()?;
@@ -37,17 +32,12 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         };
         let launched = self.adapter.launch_app(name, &options, &lease);
         drop(lease);
-        let identity_deadline = if deadline.is_expired() {
-            Deadline::detached_after(LAUNCH_IDENTITY_RECOVERY_MS)?
-        } else {
-            deadline
-        };
         let app = match launched {
             Ok(launched) => self.launched_app(
                 launched.app,
                 launched.pid,
                 launched.process_instance,
-                identity_deadline,
+                deadline,
             )?,
             Err(error)
                 if matches!(
@@ -55,10 +45,13 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     DeliverySemantics::DeliveredUnverified | DeliverySemantics::DeliveredVerified
                 ) && matches!(error.code, ErrorCode::Timeout | ErrorCode::AppUnresponsive) =>
             {
-                resolve_app(Some(name), &self.adapter, identity_deadline)
+                if deadline.is_expired() {
+                    return Err(error.into());
+                }
+                resolve_app(Some(name), &self.adapter, deadline)
                     .ok()
                     .and_then(|info| {
-                        let started = started_ms(&self.adapter, &info, identity_deadline).ok()?;
+                        let started = started_ms(&self.adapter, &info, deadline).ok()?;
                         LiveApp::new(info, started).ok().map(|live| live.id)
                     })
                     .ok_or(error)?
@@ -76,6 +69,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         process_instance: Option<String>,
         deadline: Deadline,
     ) -> Result<AppId, EngineError> {
+        deadline.ensure_remaining()?;
         let fallback = AppInfo {
             name,
             pid,
@@ -102,21 +96,40 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     }
 
     fn wait_for_first_window(&self, app: &AppId, deadline: Deadline) {
-        while !deadline.is_expired() {
-            let attempt = deadline.capped(FIRST_WINDOW_ATTEMPT);
-            let ready = self.with_state(app, attempt, |live, state, file| {
-                let model = read_window::refresh(&self.adapter, live, state, None, attempt)?;
-                if model.windows.is_empty() {
-                    return Ok(false);
-                }
-                state.save(file)?;
-                Ok(true)
-            });
-            match ready {
-                Ok(true) => break,
-                Err(error) if error.code == RefusalCode::AppNotFound => break,
-                _ => sleep(deadline.remaining().min(FIRST_WINDOW_POLL)),
+        let appearance = deadline.capped(FIRST_WINDOW_APPEARANCE);
+        let mut window_deadline = appearance;
+        loop {
+            if window_deadline.is_expired() {
+                return;
             }
+            let attempt = window_deadline.capped(FIRST_WINDOW_ATTEMPT);
+            let windows = self
+                .live_app(app, attempt)
+                .and_then(|live| window_inventory::list(&self.adapter, &live.info, attempt));
+            match windows {
+                Ok(windows) => {
+                    let target = windows
+                        .iter()
+                        .find(|window| window.state.is_focused)
+                        .or_else(|| windows.first());
+                    if let Some(window) = target {
+                        window_deadline = deadline;
+                        if build_for_owners(
+                            &self.adapter,
+                            &TreeOptions::default(),
+                            vec![SnapshotOwner::Window(window.clone())],
+                            deadline.capped(FIRST_WINDOW_ATTEMPT),
+                        )
+                        .is_ok()
+                        {
+                            break;
+                        }
+                    }
+                }
+                Err(error) if error.code == RefusalCode::AppNotFound => break,
+                Err(_) => {}
+            }
+            sleep(window_deadline.remaining().min(FIRST_WINDOW_POLL));
         }
     }
 
@@ -183,3 +196,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "launch_tests.rs"]
+mod tests;

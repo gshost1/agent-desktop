@@ -25,6 +25,8 @@ pub(crate) struct LegacyAppState {
     pub(super) descriptions: BTreeMap<NodeId, LocatorDescription>,
     #[serde(default)]
     pub(super) renderer: RendererCache,
+    #[serde(default)]
+    pub(super) observation_busy: bool,
 }
 
 impl LegacyAppState {
@@ -52,6 +54,7 @@ impl LegacyAppState {
             windows: Vec::new(),
             descriptions: BTreeMap::new(),
             renderer: RendererCache::default(),
+            observation_busy: false,
         }
     }
 

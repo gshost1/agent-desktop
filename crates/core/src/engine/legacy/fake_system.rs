@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 pub(super) struct FakeSystemEffects {
     pub(super) window_keys: Vec<(WindowInfo, KeyCombo)>,
     pub(super) app_keys: Vec<(ProcessIdentity, KeyCombo)>,
-    pub(super) app_key_error: Option<AdapterError>,
+    pub(super) key_error: Option<AdapterError>,
     pub(super) launch_result: Option<Result<LaunchResult, AdapterError>>,
     pub(super) launch_consumes_budget: bool,
     pub(super) launch_budgets: Vec<(u64, u64)>,
@@ -58,14 +58,9 @@ impl SystemOps for FakeAdapter {
         process: ProcessIdentity,
         _lease: &InteractionLease,
     ) -> Result<(), AdapterError> {
-        self.seams
-            .lock()
-            .unwrap()
-            .effects
-            .renderer
-            .activations
-            .push(process);
-        Ok(())
+        let renderer = &mut self.seams.lock().unwrap().effects.renderer;
+        renderer.activations.push(process);
+        renderer.activation_error.take().map_or(Ok(()), Err)
     }
 
     fn supported_surfaces(&self) -> Vec<SnapshotSurface> {
@@ -84,7 +79,7 @@ impl SystemOps for FakeAdapter {
         _lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
         let system = &mut self.seams.lock().unwrap().effects.system;
-        if let Some(error) = system.app_key_error.take() {
+        if let Some(error) = system.key_error.take() {
             return Err(error);
         }
         system.app_keys.push((process, combo.clone()));
@@ -98,13 +93,11 @@ impl SystemOps for FakeAdapter {
         _policy: InteractionPolicy,
         _lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
-        self.seams
-            .lock()
-            .unwrap()
-            .effects
-            .system
-            .window_keys
-            .push((window.clone(), combo.clone()));
+        let system = &mut self.seams.lock().unwrap().effects.system;
+        if let Some(error) = system.key_error.take() {
+            return Err(error);
+        }
+        system.window_keys.push((window.clone(), combo.clone()));
         Ok(ActionResult::delivered_unverified("key").with_verified_delivery())
     }
 }

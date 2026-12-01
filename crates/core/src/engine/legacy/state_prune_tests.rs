@@ -1,5 +1,5 @@
 use crate::engine::legacy::{
-    fake_adapter::FakeAdapter, legacy_engine::LegacyEngine, legacy_home::LegacyHome,
+    fake_adapter::FakeAdapter, legacy_engine::LegacyEngine, legacy_home::LegacyHome, state_root,
 };
 use crate::refs::refs_test_support::TempDir;
 use crate::storage::state_file::StateFile;
@@ -124,4 +124,66 @@ fn a_state_open_cannot_acquire_the_app_lock_while_a_prune_holds_the_directory_lo
             .model(&app, None, &Deadline::standard().unwrap())
             .is_ok()
     );
+}
+
+#[test]
+fn pruning_has_its_own_budget_and_a_new_engine_retries_cut_short_work() {
+    let _home = LegacyHome::new();
+    let clock = VirtualClock::freeze();
+    let root = TempDir::new();
+    let engine = LegacyEngine::new(FakeAdapter::new()).with_state_root(root.path().into());
+    let folder = add_state(&root.path().join("engine/legacy"), "90-10", 1);
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .other_processes
+        .insert(
+            ProcessId::new(90),
+            Err(AdapterError::timeout("Slow process probe")),
+        );
+    let deadline = Deadline::after(2_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine.model(&app, None, &deadline).unwrap();
+    assert_eq!(clock.elapsed(), Duration::from_millis(500));
+    assert_eq!(deadline.remaining_ms(), 1_500);
+    assert!(folder.path().is_file());
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .other_processes
+        .clear();
+    engine.model(&app, None, &deadline).unwrap();
+    assert!(folder.path().is_file());
+
+    let reopened = LegacyEngine::new(FakeAdapter::new()).with_state_root(root.path().into());
+    reopened.model(&app, None, &deadline).unwrap();
+    assert!(!folder.path().parent().unwrap().exists());
+}
+
+#[test]
+fn pruning_does_not_wait_for_the_current_apps_state_lock() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let root = TempDir::new();
+    let engine = LegacyEngine::new(FakeAdapter::new()).with_state_root(root.path().into());
+    let deadline = Deadline::after(100).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let directory = root.path().join("engine/legacy");
+    let current = state_root::app_file(&directory, &app);
+    let _lock = current.lock(deadline, "test state").unwrap();
+    let dead = add_state(&directory, "90-10", 1);
+
+    assert_eq!(
+        engine.model(&app, None, &deadline).unwrap_err().code,
+        RefusalCode::Timeout
+    );
+    assert!(!dead.path().parent().unwrap().exists());
 }

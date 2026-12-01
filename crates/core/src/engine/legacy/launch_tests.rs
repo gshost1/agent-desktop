@@ -1,0 +1,163 @@
+use crate::engine::legacy::{
+    fake_adapter::{FakeAdapter, app as app_info},
+    legacy_engine::LegacyEngine,
+    legacy_home::LegacyHome,
+};
+use crate::system::launch_result::LaunchResult;
+use crate::wait::deadline::VirtualClock;
+use crate::{AdapterError, Deadline, DeliverySemantics, Engine, RefusalCode};
+use crate::{ProcessId, refs::refs_test_support::TempDir, storage::state_file::StateFile};
+use std::time::Duration;
+
+fn started_launch() -> LaunchResult {
+    let info = app_info();
+    LaunchResult {
+        app: info.name,
+        pid: info.pid,
+        process_instance: info.process_instance,
+        window: None,
+        renderer: None,
+        cdp: None,
+        notes: Default::default(),
+    }
+}
+
+fn timed_out_launch() -> AdapterError {
+    AdapterError::timeout("Window inventory elapsed after launch")
+        .with_disposition(DeliverySemantics::DeliveredUnverified)
+}
+
+#[test]
+fn cold_launch_uses_the_callers_full_budget_and_waits_for_a_readable_window() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let adapter = FakeAdapter::new();
+    {
+        let mut seams = adapter.seams.lock().unwrap();
+        seams.effects.system.launch_result = Some(Ok(started_launch()));
+        seams.effects.system.window_lists.push_back(Vec::new());
+        seams
+            .effects
+            .reads
+            .snapshot_errors
+            .push_back(AdapterError::timeout("First window was not yet readable"));
+    }
+    let engine = LegacyEngine::new(adapter);
+    let app = engine
+        .launch(&app_info().name, &Deadline::after(5_000).unwrap())
+        .unwrap();
+    assert_eq!(app.pid, i32::try_from(app_info().pid).unwrap());
+    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1"]);
+    let seams = engine.adapter.seams.lock().unwrap();
+    assert_eq!(seams.effects.system.launch_budgets, [(5_000, 5_000)]);
+}
+
+#[test]
+fn launch_recovers_a_started_process_after_window_inventory_times_out() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let adapter = FakeAdapter::new();
+    adapter.seams.lock().unwrap().effects.system.launch_result = Some(Err(timed_out_launch()));
+    let engine = LegacyEngine::new(adapter);
+    let app = engine
+        .launch(&app_info().name, &Deadline::after(12_000).unwrap())
+        .unwrap();
+    assert_eq!(
+        app.started_ms,
+        engine.adapter.started_ms.lock().unwrap().unwrap()
+    );
+    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1"]);
+    let seams = engine.adapter.seams.lock().unwrap();
+    assert_eq!(seams.effects.system.launch_budgets, [(12_000, 12_000)]);
+}
+
+#[test]
+fn launch_does_not_recover_identity_after_the_callers_deadline() {
+    let _home = LegacyHome::new();
+    let clock = VirtualClock::freeze();
+    let adapter = FakeAdapter::new();
+    {
+        let mut seams = adapter.seams.lock().unwrap();
+        seams.effects.system.launch_result = Some(Err(timed_out_launch()));
+        seams.effects.system.launch_consumes_budget = true;
+    }
+    let engine = LegacyEngine::new(adapter);
+    let deadline = Deadline::after(10_000).unwrap();
+    let error = engine.launch(&app_info().name, &deadline).unwrap_err();
+    assert_eq!(error.code, RefusalCode::Timeout);
+    assert_eq!(clock.elapsed(), Duration::from_secs(10));
+    assert!(engine.adapter.reads.lock().unwrap().is_empty());
+}
+
+#[test]
+fn windowless_launch_succeeds_after_at_most_three_seconds() {
+    for (budget_ms, window_wait_ms) in [(10_000, 3_000), (1_250, 1_250)] {
+        let _home = LegacyHome::new();
+        let clock = VirtualClock::freeze();
+        let adapter = FakeAdapter::new();
+        adapter.windows.lock().unwrap().clear();
+        adapter.seams.lock().unwrap().effects.system.launch_result = Some(Ok(started_launch()));
+        let engine = LegacyEngine::new(adapter);
+        let app = engine
+            .launch(&app_info().name, &Deadline::after(budget_ms).unwrap())
+            .unwrap();
+        assert_eq!(clock.elapsed(), Duration::from_millis(window_wait_ms));
+        assert!(
+            engine
+                .windows(&app, &Deadline::standard().unwrap())
+                .unwrap()
+                .is_empty()
+        );
+        assert!(engine.adapter.reads.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn launch_checks_readiness_without_running_state_pruning() {
+    let _home = LegacyHome::new();
+    let clock = VirtualClock::freeze();
+    let root = TempDir::new();
+    let folder = StateFile::at(root.path().join("engine/legacy/90-10/state.json"));
+    folder.write(b"{}").unwrap();
+    let adapter = FakeAdapter::new();
+    {
+        let mut seams = adapter.seams.lock().unwrap();
+        seams.effects.system.launch_result = Some(Ok(started_launch()));
+        seams.effects.reads.other_processes.insert(
+            ProcessId::new(90),
+            Err(AdapterError::timeout("Slow process probe")),
+        );
+    }
+    let engine = LegacyEngine::new(adapter).with_state_root(root.path().into());
+    let deadline = Deadline::after(100).unwrap();
+    let app = engine.launch(&app_info().name, &deadline).unwrap();
+    assert_eq!(clock.elapsed(), Duration::ZERO);
+    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1"]);
+
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .other_processes
+        .clear();
+    engine.windows(&app, &deadline).unwrap();
+    assert!(!folder.path().is_file());
+}
+
+#[test]
+fn launch_still_fails_when_no_process_started() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let adapter = FakeAdapter::new();
+    *adapter.started_ms.lock().unwrap() = None;
+    adapter.seams.lock().unwrap().effects.system.launch_result = Some(Err(timed_out_launch()));
+    let engine = LegacyEngine::new(adapter);
+    let error = engine
+        .launch(&app_info().name, &Deadline::standard().unwrap())
+        .unwrap_err();
+    assert_eq!(error.code, RefusalCode::Timeout);
+    assert!(engine.adapter.reads.lock().unwrap().is_empty());
+}

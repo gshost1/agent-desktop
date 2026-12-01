@@ -51,11 +51,11 @@ impl ObservationOps for FakeAdapter {
     fn process_started_ms(
         &self,
         pid: ProcessId,
-        _deadline: Deadline,
+        deadline: Deadline,
     ) -> Result<Option<u64>, AdapterError> {
         if pid != app().pid {
             let seams = self.seams.lock().unwrap();
-            return seams.effects.reads.process_started_ms(pid);
+            return seams.effects.reads.process_started_ms(pid, deadline);
         }
         Ok(*self.started_ms.lock().unwrap())
     }

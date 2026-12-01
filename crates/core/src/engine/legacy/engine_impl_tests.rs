@@ -273,7 +273,7 @@ fn state_survives_a_new_engine_under_configured_home() {
     const CHILD: &str = "DESKREF_TEST_LEGACY_STATE_CHILD";
     if let Some(root) = std::env::var_os(CHILD) {
         let root = std::path::PathBuf::from(root);
-        if std::env::var_os("DESKREF_HOME").is_none() {
+        if std::env::var_os("DESKREF_HOME").is_none_or(|value| value.is_empty()) {
             crate::refs::set_home_override(root.parent().map(std::path::Path::to_path_buf));
         }
         let (engine, app, deadline) = fixture();
@@ -306,10 +306,16 @@ fn state_survives_a_new_engine_under_configured_home() {
         .env("DESKREF_HOME", home.path())
         .env("AGENT_DESKTOP_HOME", old_home.path());
     let default_root = home.path().join(".deskref");
-    for root in [home.path(), default_root.as_path()] {
-        if root == default_root {
-            command.env_remove("DESKREF_HOME").env(CHILD, root);
-        }
+    for (root, configured) in [
+        (home.path(), Some(home.path().as_os_str())),
+        (default_root.as_path(), None),
+        (default_root.as_path(), Some(std::ffi::OsStr::new(""))),
+    ] {
+        command.env(CHILD, root).current_dir(home.path());
+        match configured {
+            Some(value) => command.env("DESKREF_HOME", value),
+            None => command.env_remove("DESKREF_HOME"),
+        };
         let output = command.output().unwrap();
         assert!(
             output.status.success(),

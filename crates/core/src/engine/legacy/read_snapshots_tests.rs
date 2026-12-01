@@ -3,8 +3,8 @@ use crate::engine::legacy::{
 };
 use crate::wait::deadline::{VirtualClock, sleep};
 use crate::{
-    AdapterError, Anchor, Deadline, Engine, EngineAction, EngineLocator, ErrorCode, PointerButton,
-    RefusalCode, Target, Truncation, WindowKind,
+    AdapterError, Anchor, ChangesSince, Deadline, Engine, EngineAction, EngineLocator, ErrorCode,
+    PointerButton, RefusalCode, Target, Truncation, WindowKind,
 };
 use serde_json::json;
 use std::time::Duration;
@@ -119,6 +119,85 @@ fn busy_window_clears_every_previous_body_and_preserves_inventory_ids() {
         .unwrap();
     assert!(recovered.truncated.is_none());
     assert!(!recovered.windows[0].body.items.is_empty());
+}
+
+#[test]
+fn busy_observation_preserves_history_bindings_and_unread_window_contents() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .get_mut("w-2")
+        .unwrap()
+        .children[0]
+        .children[1]
+        .identity
+        .description = Some("Extra window description".into());
+    let deadline = Deadline::after(600).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let first = engine.model(&app, None, &deadline).unwrap();
+    let before = engine
+        .model(&app, Some(first.windows[1].id), &deadline)
+        .unwrap();
+    let saved_bindings = || {
+        engine
+            .with_state(&app, Deadline::standard().unwrap(), |_, state, _| {
+                assert!(!state.descriptions.is_empty());
+                Ok(json!([state.refs, state.descriptions]))
+            })
+            .unwrap()
+    };
+    let bindings = saved_bindings();
+    keep_window_busy(&engine.adapter);
+    let cut = engine
+        .observe(&app, None, Some(before.version), &deadline)
+        .unwrap();
+    assert_eq!(cut.model.version, before.version);
+    assert_truncated(cut.model.truncated);
+    assert!(
+        cut.model
+            .windows
+            .iter()
+            .all(|window| window.body.items.is_empty())
+    );
+    let Some(ChangesSince::Changes(cut_changes)) = cut.changes else {
+        panic!("expected overflow");
+    };
+    assert!(cut_changes.overflow);
+    assert_eq!(
+        (cut_changes.from, cut_changes.to),
+        (before.version, before.version)
+    );
+    assert!(cut_changes.records.is_empty() && cut_changes.churn.is_empty());
+    assert_eq!(saved_bindings(), bindings);
+
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .snapshot_errors
+        .clear();
+    let recovered = engine
+        .observe(
+            &app,
+            None,
+            Some(before.version),
+            &Deadline::standard().unwrap(),
+        )
+        .unwrap();
+    assert_eq!(recovered.model, before);
+    let Some(ChangesSince::Changes(changes)) = recovered.changes else {
+        panic!("expected a diff against the last readable model");
+    };
+    assert!(!changes.overflow);
+    assert!(changes.records.is_empty() && changes.churn.is_empty());
 }
 
 #[test]
