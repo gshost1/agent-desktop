@@ -243,9 +243,9 @@ current app: the open itself succeeded, so it is not a `timeout`. Any other refu
 
 Receipts (§A7.1), settle lines (§A7.2), delta lines (§A8), the cap (§A9) and full-view reasons (§A6) are the core's,
 `no visible page change` and `page changed: full view` included, so a model trained on tabref reads the same cues.
-The cap's summary line is `… 182 more changes (150 text, 30 added, 2 removed): deskref snap`. Outside the cap on the
-desktop (never counted, never cut): an `opened <kind>` block in full, a `closed <kind>` line, `page changed: app quit`,
-the full view under `page changed: full view`, and `no visible page change`.
+The cap's summary line is `… 182 more changes (150 text, 30 added, 2 removed): deskref snap`. Outside the cap
+(never counted, never cut) are §A9's lines, an `opened <kind>` block in full and a `closed <kind>` line included,
+plus, on the desktop, `page changed: app quit`.
 
 Desktop receipts, beside §A7.1's:
 
@@ -262,7 +262,7 @@ Desktop records [C§4]:
 |---|---|
 | `WindowOpened`, `MenuOpened` | `opened <kind> "<label>":` (untitled: `opened <kind>:`) + the block in full (§A6) |
 | `WindowClosed`, `MenuClosed` | `closed <kind> "<label>"`, kind and label from the model at the delta's start; without that model, `closed window` / `closed menu` |
-| `WindowMeta` | `~ <kind> "<title>" now on screen` / `now off screen`; a kind change prints the new kind |
+| `WindowMeta` | `~ <kind> "<title>" now on screen` / `now off screen`; a kind change prints the new kind; past the cap it counts as `changed` (§A9) |
 | `Title` | `~ title "Untitled" -> "report.txt"` |
 | `Focus` to another control | `~ [e9 textbox Name (focused)]` (a States line, §A8); focus landing on the action's own target prints no line (the receipt shows it) |
 | `Truncated` | the §D4 `not read:` line when the engine starts cutting; nothing when it stops |
