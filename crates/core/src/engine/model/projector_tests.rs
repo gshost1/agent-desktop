@@ -263,3 +263,42 @@ fn an_interactive_list_with_unread_rows_stays_a_block_with_rows_below() {
     assert_eq!(block.kind, BlockKind::List);
     assert_eq!(block.rows_below, Some(200));
 }
+
+#[test]
+fn a_secure_field_shows_only_the_mask_whatever_the_platform_hands_over() {
+    let password = "hunter2-correct-horse";
+    let mut field = named_node("textfield", "Password");
+    field.ref_id = Some("@e1".to_string());
+    field.identity.value = Some(password.to_string());
+    field.presentation.states = vec![crate::tree::state::SECURE.to_string()];
+    let mut empty = named_node("textfield", "Confirm");
+    empty.ref_id = Some("@e2".to_string());
+    empty.identity.value = Some(String::new());
+    empty.presentation.states = vec![crate::tree::state::SECURE.to_string()];
+    let mut unnamed = node("textfield");
+    unnamed.identity.value = Some(password.to_string());
+    unnamed.presentation.states = vec![crate::tree::state::SECURE.to_string()];
+    let mut root = node("window");
+    root.children = vec![field, empty, unnamed];
+    let mut ids = SeqIds::new();
+    let projection = single_window(&root, "Login", &mut ids);
+    let json = serde_json::to_string(&projection.model).unwrap();
+    assert!(!json.contains(password));
+    let values: Vec<Option<String>> = projection.model.windows[0]
+        .body
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Control(control) => Some(control.value.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        values,
+        vec![
+            Some(crate::tree::state::SECURE_VALUE_MASK.to_string()),
+            None,
+            Some(crate::tree::state::SECURE_VALUE_MASK.to_string()),
+        ]
+    );
+}

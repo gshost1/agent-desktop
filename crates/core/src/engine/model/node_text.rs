@@ -1,13 +1,23 @@
-use crate::tree::state::{HIDDEN, OFFSCREEN, has_state};
+use crate::tree::state::{HIDDEN, OFFSCREEN, SECURE, SECURE_VALUE_MASK, has_state};
 use crate::{AccessibilityNode, Role};
 
 fn non_empty(text: &Option<String>) -> Option<&str> {
     text.as_deref().filter(|text| !text.trim().is_empty())
 }
 
+/// The value the model shows: a secure field's value is the fixed mask when it holds anything, whatever the
+/// platform handed over, so the real text never reaches a model, a change, a search hit or a read.
+pub(crate) fn shown_value(node: &AccessibilityNode) -> Option<&str> {
+    if has_state(&node.presentation.states, SECURE) {
+        return non_empty(&node.identity.value).map(|_| SECURE_VALUE_MASK);
+    }
+    node.identity.value.as_deref()
+}
+
 /// The text a leaf shows: its value, else its name, else its description.
 pub(crate) fn own_text(node: &AccessibilityNode) -> Option<&str> {
-    non_empty(&node.identity.value)
+    shown_value(node)
+        .filter(|text| !text.trim().is_empty())
         .or_else(|| non_empty(&node.identity.name))
         .or_else(|| non_empty(&node.identity.description))
 }
