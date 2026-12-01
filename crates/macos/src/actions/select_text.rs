@@ -21,11 +21,15 @@ pub(crate) fn select_text(
     deadline: Deadline,
 ) -> Result<ActionResult, AdapterError> {
     let until = Instant::now() + deadline.remaining();
-    let Some(value) = surface_read::string(element, "AXValue", until)? else {
-        return Err(refused(
-            ErrorCode::ActionNotSupported,
-            "The element has no text value to select in",
-        ));
+    let value = match surface_read::string(element, "AXValue", until) {
+        Ok(Some(value)) => value,
+        Ok(None) => return Err(no_text_value("The element has no text value to select in")),
+        Err(error) => {
+            return Err(no_text_value(&format!(
+                "The element's text could not be read: {}",
+                error.message
+            )));
+        }
     };
     let query = TextRangeQuery {
         text: &request.text,
@@ -37,7 +41,9 @@ pub(crate) fn select_text(
         TextRangePick::Missing => return Err(text_missing(&request.text)),
         TextRangePick::Ambiguous(count) => return Err(text_ambiguous(&request.text, count)),
     };
-    if !crate::actions::ax_helpers::is_attr_settable(element, RANGE_ATTRIBUTE, deadline)? {
+    let settable = crate::actions::ax_helpers::is_attr_settable(element, RANGE_ATTRIBUTE, deadline)
+        .map_err(|error| error.with_disposition(DeliverySemantics::not_delivered()))?;
+    if !settable {
         return Err(refused(
             ErrorCode::ActionNotSupported,
             "The element's selection cannot be set",
@@ -66,7 +72,12 @@ pub(crate) fn select_text(
     let selected = surface_read::string(element, "AXSelectedText", until)
         .ok()
         .flatten();
-    let verified = selected.as_deref() == Some(request.text.as_str());
+    if let Some(selected) = selected.as_deref()
+        && selected != request.text
+    {
+        return Err(wrong_selection(&request.text, selected));
+    }
+    let verified = selected.is_some();
     let step = ActionStep::succeeded("ax_set_selected_text_range").with_verified(verified);
     Ok(ActionResult::from_execution(&Action::SetFocus, vec![step]))
 }
@@ -85,6 +96,20 @@ fn range_value(start: usize, length: usize) -> Result<CFType, AdapterError> {
         ));
     }
     Ok(unsafe { CFType::wrap_under_create_rule(raw as _) })
+}
+
+fn no_text_value(message: &str) -> AdapterError {
+    refused(ErrorCode::ActionNotSupported, message)
+}
+
+fn wrong_selection(wanted: &str, selected: &str) -> AdapterError {
+    AdapterError::new(
+        ErrorCode::ActionFailed,
+        format!(
+            "Selected \"{selected}\" instead of \"{wanted}\": the text changed while selecting"
+        ),
+    )
+    .with_disposition(DeliverySemantics::uncertain())
 }
 
 fn too_long() -> AdapterError {

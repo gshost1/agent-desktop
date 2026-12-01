@@ -85,3 +85,11 @@ pub(crate) fn press_not_supported(segment: &str) -> AdapterError {
     )
     .with_disposition(DeliverySemantics::not_delivered())
 }
+
+pub(crate) fn pid_out_of_range() -> AdapterError {
+    AdapterError::new(
+        ErrorCode::InvalidArgs,
+        "The process id does not fit a macOS pid_t",
+    )
+    .with_disposition(DeliverySemantics::not_delivered())
+}

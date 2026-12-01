@@ -3,11 +3,12 @@ use super::menu_path_errors as errors;
 use crate::actions::ax_helpers::try_ax_action_or_err;
 use crate::tree::{AXElement, properties::element::element_for_pid, surface_read};
 use agent_desktop_core::actions::{menu_pick::MenuPick, menu_title_match::pick_menu_item};
-use agent_desktop_core::{AdapterError, Deadline};
+use agent_desktop_core::{AdapterError, Deadline, DeliverySemantics};
 use std::time::{Duration, Instant};
 
 const OPEN_POLL: Duration = Duration::from_millis(25);
 const OPEN_WAIT: Duration = Duration::from_millis(500);
+const CLOSE_BUDGET_MS: u64 = 250;
 
 /// The item a menu path ends at, and the menu-bar item the walk had to open to read lazily built items.
 pub(crate) struct ResolvedMenuPath {
@@ -24,9 +25,21 @@ pub(crate) fn resolve(
     let mut opened = None;
     let result = walk(pid, segments, deadline, &mut opened);
     if result.is_err() {
-        close(opened.as_ref(), deadline);
+        close(opened.as_ref());
     }
-    result.map(|target| ResolvedMenuPath { target, opened })
+    result
+        .map(|target| ResolvedMenuPath { target, opened })
+        .map_err(refused_before_press)
+}
+
+/// A read that failed while resolving sent nothing; only opening a lazily built menu touches the app, and that
+/// press carries its own disposition.
+fn refused_before_press(error: AdapterError) -> AdapterError {
+    if error.disposition == DeliverySemantics::unknown() {
+        error.with_disposition(DeliverySemantics::not_delivered())
+    } else {
+        error
+    }
 }
 
 fn walk(
@@ -101,9 +114,8 @@ fn open(
     deadline: Deadline,
     opened: &mut Option<AXElement>,
 ) -> Result<(), AdapterError> {
-    if try_ax_action_or_err(top, "AXPress", deadline)? {
-        *opened = Some(top.clone());
-    }
+    *opened = Some(top.clone());
+    try_ax_action_or_err(top, "AXPress", deadline)?;
     Ok(())
 }
 
@@ -130,8 +142,13 @@ fn reread_after_open(
     }
 }
 
-pub(crate) fn close(opened: Option<&AXElement>, deadline: Deadline) {
+/// Closes a menu the walk opened, on a budget of its own: the request's deadline may already be spent by the
+/// time a refusal needs the menu closed.
+pub(crate) fn close(opened: Option<&AXElement>) {
     let Some(top) = opened else {
+        return;
+    };
+    let Ok(deadline) = Deadline::after(CLOSE_BUDGET_MS) else {
         return;
     };
     let cancelled = submenu_of(top, until(deadline))

@@ -8,20 +8,19 @@ pub(crate) fn press_menu_path(
     request: &MenuPathRequest,
     deadline: Deadline,
 ) -> Result<ActionResult, AdapterError> {
-    let pid = i32::try_from(request.pid.get())
-        .map_err(|_| AdapterError::internal("process id does not fit a macOS pid_t"))?;
+    let pid = i32::try_from(request.pid.get()).map_err(|_| errors::pid_out_of_range())?;
     let resolved = menu_path_walk::resolve(pid, &request.segments, deadline)?;
     let outcome =
         crate::actions::ax_perform::perform_observed_action(&resolved.target, "AXPress", deadline);
     let outcome = match outcome {
         Ok(outcome) => outcome,
         Err(error) => {
-            menu_path_walk::close(resolved.opened.as_ref(), deadline);
+            menu_path_walk::close(resolved.opened.as_ref());
             return Err(error);
         }
     };
     if !outcome.was_delivered() {
-        menu_path_walk::close(resolved.opened.as_ref(), deadline);
+        menu_path_walk::close(resolved.opened.as_ref());
         let last = request
             .segments
             .last()
