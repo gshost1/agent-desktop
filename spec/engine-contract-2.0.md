@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v2 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v3 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -48,8 +48,13 @@ Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokeni
 
 ## 2. Identity
 
-- `NodeId(u64)`: one per AX element per app process, assigned by the engine from element equality
-  (`CFEqual` on the retained element), never reused while the resident process lives.
+- `NodeId(u64)`: one per (pid, AX element), assigned by the engine. The key is the element's remote-token
+  bytes, with `CFHash` + `CFEqual` as the fallback; it is never reused while the resident process lives. A
+  sheet or Open/Save panel served by another pid is keyed by that pid.
+- `LegacyEngine` persists its token-to-NodeId table under the state root, so refs keep their meaning across
+  CLI calls and resident-process restarts.
+- Rebinding: an app that hands out a new element on every read keeps the NodeId when exactly one element with
+  the same `StableKey` appears under the same parent. The engine marks it `rebound` (visible in `--json`).
 - `StableKey(String)`: bundle id, window role and subrole, role, accessible name, and a structural path
   of named anchors (window, toolbar, list, row), not indexes alone. It may collide; a colliding key is
   marked `ambiguous`, never guessed. Shown only in `--json`.
@@ -68,14 +73,19 @@ AppId       { pid, bundle_id: Option<String>, name }
 WindowModel { id: NodeId, kind: WindowKind, title, on_screen: bool, body: Block }
 WindowKind  = Window | Sheet | Dialog | Alert | Popover | Menu
 Block       { id: NodeId, kind: BlockKind, label: Option<String>, items: Vec<Item> }
-Item        = Text(String) | Control(Control) | Block(Block)
-Control     { id: NodeId, stable: StableKey, role, name, value: Option<String>, states: Vec<String>,
-              options: Vec<String>, actions: Vec<String>, visible: bool }
+Item        = Text(TextItem) | Control(Control) | Block(Block)
+TextItem    { id: NodeId, text: String }
+Control     { id: NodeId, stable: StableKey, role, name, value: Option<String>, state: ControlState }
+ControlState { states: Vec<String>, options: Option<Vec<String>>, actions: Vec<String>, visible: bool }
 ```
 
 - The engine elides structure that carries no meaning: an unnamed container with no text, no actions
   and one child is replaced by its child. Named groups, lists, tables, toolbars, tabs and landmarks stay
   as blocks. This keeps both the model and the change records small.
+- `options` is `None` when reading them would mean opening a menu or popup.
+- `menubar` holds the top-level menu titles only; a menu's items appear when it opens (`MenuOpened`).
+- Web areas inside native apps (Electron, embedded web views) are part of the model under the engine's node
+  budget. "Web belongs to tabref" means deskref has no CDP channel, not that it skips AX web areas.
 - `visible` is the element's on-screen state. Printing order and cuts are the surface's job.
 - `truncated` reports what the engine's own budget left unread. Print budgets belong to the surface.
 
@@ -90,6 +100,11 @@ Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item } | Remove
           | MenuOpened { menu: Block } | MenuClosed { id }
 ```
 
+- AXObserver notifications are hints that mark subtrees dirty. Records are the diff between the engine's
+  previous elided model and a re-read of the dirty subtrees, so the identity below holds by construction. An
+  elision flip appears as `Added` plus `Moved`. `Value` and `Text` records for one node coalesce before the cap.
+- Freshness: the engine re-reads the target window after every action and before every look; a `model` call
+  never answers from a model older than that.
 - `changes_since(app, version)` returns the ChangeSet, or `Gone` when the engine no longer holds that
   version (process restarted, history past the cap of 2,000 records). On `Gone` or `overflow` the surface
   prints the full view.
@@ -124,7 +139,7 @@ Settle   = Quiet { ms } | Capped { ms }
 
 ## 6. Queries
 
-- `model(app, window: Option<NodeId>) -> AppModel` (a memory read in the resident engine).
+- `model(app, window: Option<NodeId>) -> AppModel` (fresh per §4's freshness rule).
 - `search(app, text, role) -> Vec<Hit { id: Option<NodeId>, text, visible: bool }>`.
 - `read(app, scope: Option<NodeId>) -> String`: the text content of a window, block or element.
 - `screenshot(app, Option<NodeId>) -> Png`.
@@ -132,7 +147,9 @@ Settle   = Quiet { ms } | Capped { ms }
 
 ## 7. Settle
 
-- Quiet: no AX notification from the app for `quiet_ms` (default 250).
+- Quiet: no change in the engine's model of the target window for `quiet_ms`, ignoring elements that changed
+  repeatedly during the action (progress bars, clocks). A verified postcondition ends the wait early.
+  `quiet_ms` is engine configuration, set from probe P2's measurements.
 - Hard cap per action: `min(5 s, time left in the deadline)`. At the cap the outcome is `Capped`, and the
   surface prints the fixed line pinned in the format spec.
 - `wait` conditions (text, gone, window, focus, element state) are evaluated by the engine against its
@@ -142,16 +159,18 @@ Settle   = Quiet { ms } | Capped { ms }
 
 - One per user, on a unix socket under the state root, started by the first command, exits after 10
   minutes idle. Builds on daemon mode (#308/#314).
-- It checks its own Accessibility and Screen Recording grants and declines when either is missing; the
-  client then runs the command in-process with `LegacyEngine`.
+- It checks its own grants. Without Accessibility it declines and the client runs the command in-process with
+  `LegacyEngine`; without Screen Recording it declines only screenshots.
+- The engine half lives in `crates/macos/src/resident/**` (an added layer folder; the architecture check's list
+  changes with it); the host process lives in `src/daemon/**` (surface).
 - It subscribes AXObserver notifications only for apps the caller has looked at.
 
 ## 9. Ownership
 
 | Area | Owns |
 |---|---|
-| Engine lead | `crates/macos/**`, `crates/core/src/{adapter,tree,actions,actionability,locator,wait}/**`, the engine half of the resident process |
-| Surface lead | `src/{cli,cli_args,dispatch,mcp,batch,command_policy}/**`, `crates/core/src/{commands,snapshot,refs,response,view}/**`, the socket protocol, `spec/format-2.0.md`, usage text, `skills/agent-desktop*/**`, golden CLI tests |
+| Engine lead | `crates/macos/**`, `crates/core/src/{adapter,tree,actions,actionability,locator,wait}/**`, a new core `engine/` domain for the platform-free model, diff, elision and settle logic (testable on Linux) |
+| Surface lead | `src/{cli,cli_args,dispatch,mcp,batch,command_policy,daemon}/**`, `crates/core/src/{commands,snapshot,refs,response,view}/**`, the socket protocol, `spec/format-2.0.md`, usage text, `skills/agent-desktop*/**`, golden CLI tests |
 | Cut and gates lead | deletions of `crates/{windows,linux,ffi,web}/**` and their tests, probes, e2e harnesses and docs pages; `.github/**`, `scripts/**`, `tests/e2e/**`, `apps/docs/**`, `release/1.x`, and macOS CI, e2e and perf runs on xnulinux (macOS on Linux, GCP), which replaces the hosted macOS jobs #326 turned off |
 | Orchestrator | `crates/core/src/contract/**`, this file, every `Cargo.toml`, `AGENTS.md`, `CONCEPTS.md`, merges into `feat/deskref-2` |
 
@@ -163,7 +182,8 @@ Shared removals:
 - `crates/macos/build.rs` gains a non-Apple-host path (engine lead) so `cargo check` of the macOS crate runs on Linux.
 
 CI lanes for `feat/deskref-2` (cut lead): Linux build, lint and replay tests; the macOS cross-check from Linux;
-the existing self-hosted ARM macOS queue for tests and e2e on every PR into `feat/deskref-2`; hosted macOS by
+the self-hosted ARM macOS runner (`native-e2e.yml`, labels `self-hosted, macOS, agent-desktop-e2e`; no runner
+is registered as of 2026-12-01, so it needs George) for tests and e2e on every PR into `feat/deskref-2`; hosted macOS by
 dispatch only. xnulinux replaces the self-hosted queue only when it runs WindowServer and AX.
 
 A change outside your area: ask the orchestrator; do not make it.
