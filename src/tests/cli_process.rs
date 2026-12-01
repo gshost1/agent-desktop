@@ -130,19 +130,19 @@ fn open_replays_through_the_engine_and_both_output_modes_agree() {
             .unwrap()
     };
     let compact = run(&["open", "Editor", "--json"]);
-    let pretty = run(&["--session", "caller", "open", "Editor"]);
+    let text = run(&["--session", "caller", "open", "Editor"]);
     assert_eq!(compact.status.code(), Some(0));
-    assert_eq!(pretty.status.code(), Some(0));
+    assert_eq!(text.status.code(), Some(0));
     let value = reply(&compact);
-    assert_eq!(value, reply(&pretty));
+    assert_eq!(text.stdout, value["text"].as_str().unwrap().as_bytes());
     assert_eq!(value["version"], "2.0");
     assert_eq!(value["ok"], true);
     assert_eq!(value["command"], "open");
-    let control = &value["data"]["observation"]["model"]["windows"][0]["body"]["items"][0];
+    let control = &value["data"]["view"]["windows"][0]["body"]["items"][0];
     assert_eq!(control["name"], "Save");
     assert_eq!(control["ref"], "e1");
     assert!(compact.stdout.windows(2).all(|pair| pair != b"\n "));
-    assert!(pretty.stdout.windows(2).any(|pair| pair == b"\n "));
+    assert!(text.stdout.windows(3).any(|part| part == b"[e1"));
 }
 
 fn script(text: &str, engine: &str) -> Output {
@@ -264,7 +264,7 @@ fn do_shares_the_ref_book_and_reports_the_first_failed_step() {
     let steps = value["error"]["details"]["steps"].as_array().unwrap();
     assert_eq!(steps.len(), 3);
     assert_eq!(
-        steps[0]["data"]["observation"]["model"]["windows"][0]["body"]["items"][0]["ref"],
+        steps[0]["data"]["view"]["windows"][0]["body"]["items"][0]["ref"],
         "e1"
     );
     assert_eq!(steps[1]["data"]["notes"], json!(["remember this"]));
@@ -282,7 +282,7 @@ fn refs_from_one_command_resolve_in_the_next_through_the_disk_session() {
     assert_eq!(first.status.code(), Some(0));
     let opened = reply(&first);
     assert_eq!(
-        opened["data"]["observation"]["model"]["windows"][0]["body"]["items"][0]["ref"],
+        opened["data"]["view"]["windows"][0]["body"]["items"][0]["ref"],
         "e1"
     );
     let app = json!({"pid": 42, "name": "Editor", "started_ms": 1_700_000_000_000_u64});
