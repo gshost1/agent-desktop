@@ -1,4 +1,4 @@
-//! The 2.0 session's ref book: `eN` numbers given to engine nodes at first print, the caller's cursor per app,
+//! The session's ref book: `eN` numbers given to engine nodes at first print, the caller's cursor per app,
 //! the current app and the pinned notes. `SessionState` is the seam between the commands that use it and the
 //! store that keeps it; `MemorySessionState` keeps it for one process.
 
