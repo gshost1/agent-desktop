@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v9 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v10 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -121,8 +121,10 @@ Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item }
 - Net change over the range: at most one `Text`, `Value`, `States` or `Replaced` record per id, and an element
   added then removed inside the range leaves no record. Order is fixed so recordings replay byte for byte:
   window-level records first (`WindowOpened`, `WindowClosed`, `WindowMeta`, `Title`, `MenuOpened`,
-  `MenuClosed`, `Truncated`), then element records in document order and, for one element, in variant order,
-  with `Focus` last.
+  `MenuClosed`, `Truncated`); then element records in dependency order (a `Moved` out of a block before that
+  block's `Removed`; a parent's `Added` before anything placed in it), independent records in document order
+  (`Removed` by the old model, everything else by the new) and, for one element, in variant order; `Focus` last.
+  Applying a `Removed` checks its `item` against the model at the moment of removal (as tabref's contract v3).
 - `churn`: ids that changed in at least 2 of the last 8 versions, so the surface prints the action's own changes
   first and folds background churn into one line.
 - `changes_since(app, version)` returns the ChangeSet, or `Gone` when the engine no longer holds that
