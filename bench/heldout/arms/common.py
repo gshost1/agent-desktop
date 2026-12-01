@@ -18,7 +18,8 @@ BENCH = HELDOUT.parent
 TOOLS = Path.home() / ".agent-desktop-bench-target" / "heldout-tools"
 SKILLS = TOOLS / "skills"
 BROWSER_BENCH = Path.home() / ".t3/worktrees/agent-desktop/feat-unified-browser/bench/browser"
-VERIFY_AD = TOOLS / "agent-desktop-1.4.0" / "agent-desktop"
+VERIFY_AD = Path(os.environ.get("HO_VERIFY_AD") or TOOLS / "agent-desktop-1.4.0" / "agent-desktop")
+"""The independent reader verifiers and crash-dialog checks use; HO_VERIFY_AD points it at another pinned build."""
 
 TOOL_NAMES = {"agent-desktop", "peekaboo", "cua-driver", "browser-harness", "playwright-cli", "agent-browser"}
 
@@ -56,6 +57,16 @@ ARM_VERSIONS = {
     "pw": "@playwright/cli 0.1.24 (microsoft/playwright-cli)",
     "ab": "agent-browser 0.42.0 (vercel-labs/agent-browser, npm)",
 }
+
+
+LOCAL_ARM_VERSIONS = {
+    "ad16": "agent-desktop 1.6.x release binary, driven by a local model (run_local.py)",
+    "deskref2": "deskref 2.0 build from DESKREF2_BIN, driven by a local model (run_local.py)",
+}
+"""Local-model arms. The model writes `agent-desktop` for both, so the audit treats that as the arm's own tool."""
+for _arm, _version in LOCAL_ARM_VERSIONS.items():
+    ARM_VERSIONS[_arm] = _version
+    NATIVE_TOOL[_arm] = "agent-desktop"
 
 
 CANDIDATES = TOOLS / "candidates"

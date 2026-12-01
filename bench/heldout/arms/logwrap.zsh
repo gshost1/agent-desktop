@@ -14,6 +14,8 @@ if [[ ${HO_CAPTURE:-on} == off ]]; then
   case ${real:t} in
     agent-desktop)
       [[ ${@[(r)screenshot]} == screenshot || $all == *" --screenshot"* ]] && refuse_capture "read the tree with snapshot" ;;
+    deskref)
+      [[ $all == *" --png "* || $all == *" --png="* ]] && refuse_capture "read the view with snap" ;;
     peekaboo)
       [[ $1 == (image|capture) ]] && refuse_capture "read the tree with see --no-screenshot"
       [[ $1 == see && $all != *" --no-screenshot "* ]] && refuse_capture "pass --no-screenshot to see" ;;
@@ -28,6 +30,7 @@ if [[ ${HO_CAPTURE:-on} == off ]]; then
 fi
 log=${AD_LOG:-}
 [[ -z $log && -n ${AGENT_DESKTOP_HOME:-} ]] && log=${AGENT_DESKTOP_HOME:h}/tool.log
+[[ -z $log && -n ${DESKREF_HOME:-} ]] && log=${DESKREF_HOME:h}/tool.log
 tmp=$(mktemp "${TMPDIR:-/tmp}/ho-out.XXXXXX") || exit 70
 # The tool runs with HOME at the run's throwaway tool home, so it reads and writes no state of the host account.
 tool_home=${HO_TOOL_HOME:-${HO_ARM_HOME:+$HO_ARM_HOME/home}}

@@ -338,7 +338,7 @@ def record_infra_fault(a, task, run_id, rdir, fault):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", required=True, choices=sorted(common.NATIVE_TOOL))
+    ap.add_argument("--arm", required=True, choices=sorted(set(common.NATIVE_TOOL) - set(common.LOCAL_ARM_VERSIONS)))
     ap.add_argument("--task", required=True, choices=sorted(th.NATIVE_TASKS))
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--round", type=int, default=0)
