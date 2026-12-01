@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v17.4 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v17.5 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -72,7 +72,9 @@ Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokeni
   The first element seen gets the next number, and a ref keeps meaning the same element for the session.
   The counter only grows, is kept on disk, and is never reused across apps or restarts.
   Every actionable control gets a ref; the engine names an unnamed control from its content or label, and a
-  control that stays unnamed still gets a ref with its role. No snapshot id appears in a ref. A ref whose element is gone
+  control that stays unnamed still gets a ref with its role.
+  Every desktop control is addressable in the core format's sense (§A2 `addressable`): it can be named in a
+  command by its ref, and a control the view prints always has one. No snapshot id appears in a ref. A ref whose element is gone
   fails `stale_ref` with the current view attached.
 - Application-agnostic rule from AGENTS.md stands: identity comes from roles, ownership and process, never
   from an app's name or layout.
@@ -228,7 +230,7 @@ Settle   = Quiet { ms } | Capped { ms }
 
 - `Engine` is `Send + Sync` and takes `&self`; engines keep their tables behind interior mutability.
 - `Deadline` is not serde: the socket carries the remaining milliseconds and the receiver rebuilds it.
-- One per user, on a unix socket under the state root, started by the first command, exits after 10
+- One per state root (so one per user with the default `~/.deskref`), on a unix socket under that root, started by the first command, exits after 10
   minutes idle. Builds on daemon mode (#308/#314).
 - It checks its own grants. Without Accessibility it declines and the client runs the command in-process with
   `LegacyEngine`; without Screen Recording it declines only screenshots.
