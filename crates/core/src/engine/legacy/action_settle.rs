@@ -17,6 +17,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(100);
 pub(super) struct ActionSettle<'a> {
     pub(super) before: &'a AppModel,
     pub(super) window: Option<NodeId>,
+    pub(super) target: NodeId,
     pub(super) deadline: Deadline,
     pub(super) verified: bool,
 }
@@ -34,7 +35,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         let mut machine = SettleMachine::new(
             self.quiet,
             deadline.expires_at().saturating_duration_since(started),
-        );
+        )
+        .with_target(request.target);
         machine.observe(Duration::ZERO, HashSet::new(), request.verified);
         let mut latest = None;
         let mut failed = false;

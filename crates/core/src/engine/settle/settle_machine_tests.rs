@@ -117,3 +117,31 @@ fn never_quiet_caps_at_the_sooner_of_five_seconds_and_deadline() {
         );
     }
 }
+
+#[test]
+fn a_late_change_to_the_action_target_restarts_the_quiet_window() {
+    let mut machine = SettleMachine::new(Duration::from_millis(500), Duration::from_millis(5_000))
+        .with_target(NodeId(7));
+    let echo: HashSet<NodeId> = [NodeId(7)].into_iter().collect();
+    assert_eq!(machine.observe(Duration::ZERO, HashSet::new(), true), None);
+    assert_eq!(
+        machine.observe(Duration::from_millis(100), echo.clone(), true),
+        None
+    );
+    assert_eq!(
+        machine.observe(Duration::from_millis(200), HashSet::new(), true),
+        None
+    );
+    assert_eq!(
+        machine.observe(Duration::from_millis(240), echo, true),
+        None
+    );
+    assert_eq!(
+        machine.observe(Duration::from_millis(260), HashSet::new(), true),
+        None
+    );
+    assert_eq!(
+        machine.observe(Duration::from_millis(400), HashSet::new(), true),
+        Some(Settle::Quiet { ms: 400 })
+    );
+}

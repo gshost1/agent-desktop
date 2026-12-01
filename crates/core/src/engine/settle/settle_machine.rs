@@ -16,6 +16,7 @@ pub(crate) struct SettleMachine {
     quiet_since: Option<Duration>,
     seen_changes: HashSet<NodeId>,
     verified: bool,
+    target: Option<NodeId>,
 }
 
 impl SettleMachine {
@@ -26,7 +27,15 @@ impl SettleMachine {
             quiet_since: None,
             seen_changes: HashSet::new(),
             verified: false,
+            target: None,
         }
+    }
+
+    /// Names the action's own element: its changes always restart the quiet window, because a field that echoes
+    /// its first character and is reformatted or autocompleted later must not settle on the echo.
+    pub(crate) fn with_target(mut self, target: NodeId) -> Self {
+        self.target = Some(target);
+        self
     }
 
     pub(crate) fn observe(
@@ -39,7 +48,7 @@ impl SettleMachine {
             return Some(capped);
         }
         for id in changed {
-            if self.seen_changes.insert(id) {
+            if self.seen_changes.insert(id) || self.target == Some(id) {
                 self.quiet_since = Some(elapsed);
             }
         }
