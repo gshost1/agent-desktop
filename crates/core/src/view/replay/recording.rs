@@ -22,15 +22,23 @@ impl Recording {
 
     /// Parses a recording and refuses one made under another contract version, whose types may differ.
     pub fn from_json(text: &str) -> Result<Self, EngineError> {
-        let recording: Self = serde_json::from_str(text)
+        let value: serde_json::Value = serde_json::from_str(text)
             .map_err(|err| replay_failure(format!("recording is not valid JSON: {err}")))?;
-        if recording.contract_version != CONTRACT_VERSION {
+        let version = value
+            .get("contract_version")
+            .and_then(serde_json::Value::as_u64);
+        if version != Some(u64::from(CONTRACT_VERSION)) {
+            let made_under =
+                version.map_or_else(|| "no contract".to_string(), |v| format!("contract {v}"));
             return Err(replay_failure(format!(
-                "recording was made under contract {}, this build speaks contract {CONTRACT_VERSION}",
-                recording.contract_version
+                "recording was made under {made_under}, this build speaks contract {CONTRACT_VERSION}"
             )));
         }
-        Ok(recording)
+        serde_json::from_value(value).map_err(|err| {
+            replay_failure(format!(
+                "recording does not fit contract {CONTRACT_VERSION}: {err}"
+            ))
+        })
     }
 
     pub fn to_json(&self) -> Result<String, EngineError> {
