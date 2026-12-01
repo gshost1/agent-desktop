@@ -14,8 +14,7 @@ pub(crate) struct SettleMachine {
     quiet: Duration,
     cap: Duration,
     quiet_since: Option<Duration>,
-    previous: HashSet<NodeId>,
-    ignored: HashSet<NodeId>,
+    seen_changes: HashSet<NodeId>,
     verified: bool,
 }
 
@@ -25,8 +24,7 @@ impl SettleMachine {
             quiet,
             cap: time_left.min(HARD_CAP),
             quiet_since: None,
-            previous: HashSet::new(),
-            ignored: HashSet::new(),
+            seen_changes: HashSet::new(),
             verified: false,
         }
     }
@@ -40,17 +38,17 @@ impl SettleMachine {
         if let Some(capped) = self.capped(elapsed) {
             return Some(capped);
         }
-        self.ignored.extend(self.previous.intersection(&changed));
-        if changed.iter().any(|id| !self.ignored.contains(id)) {
-            self.quiet_since = Some(elapsed);
+        for id in changed {
+            if self.seen_changes.insert(id) {
+                self.quiet_since = Some(elapsed);
+            }
         }
-        self.previous = changed;
         if verified && !self.verified {
             self.quiet_since.get_or_insert(elapsed);
             self.verified = true;
         }
         let quiet = if self.verified {
-            VERIFIED_QUIET
+            self.quiet.min(VERIFIED_QUIET)
         } else {
             self.quiet
         };

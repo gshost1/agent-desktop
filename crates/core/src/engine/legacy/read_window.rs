@@ -89,7 +89,9 @@ pub(super) fn read(
     deadline: Deadline,
 ) -> Result<(AppModel, Option<NodeId>), EngineError> {
     let infos = window_inventory::list(adapter, &app.info, deadline)?;
-    let summaries = window_inventory::bind(adapter, state, &app.info, &infos, deadline)?;
+    let (summaries, bindings) =
+        window_inventory::bind(adapter, &mut state.table, &app.info, &infos, deadline)?;
+    let refresh_menubar = !matches!(selection, WindowRead::AfterAction { .. });
     let selected = selection.select(&summaries)?;
     let options = TreeOptions {
         include_bounds: true,
@@ -100,12 +102,14 @@ pub(super) fn read(
     let mut window_keys = Vec::with_capacity(selected.len());
     for summary in selected {
         deadline.ensure_remaining()?;
-        let window_id = state
-            .window_id(summary.id)
-            .ok_or_else(window_inventory::missing_window)?;
+        let window_id = &bindings
+            .iter()
+            .find(|binding| binding.id == summary.id)
+            .ok_or_else(window_inventory::missing_window)?
+            .window_id;
         let owner = infos
             .iter()
-            .find(|info| info.id == window_id)
+            .find(|info| &info.id == window_id)
             .ok_or_else(window_inventory::missing_window)?;
         let snapshot = build_for_owners(
             adapter,
@@ -114,12 +118,17 @@ pub(super) fn read(
             deadline,
         )
         .map_err(|error| error.into_adapter_error())?;
-        snapshots.push((summary, snapshot));
-        window_keys.push(window_id.to_owned());
+        snapshots.push((summary, window_id.as_str(), snapshot));
+        window_keys.push(window_id.clone());
     }
-    let menubar = read_menubar::read(adapter, app, deadline)?;
     app.verify(adapter, deadline)?;
+    let menubar = if refresh_menubar {
+        read_menubar::read(adapter, app, deadline).ok()
+    } else {
+        None
+    };
     let model = reconcile(state, app.id.clone(), &summaries, snapshots, menubar)?;
+    state.windows = bindings;
     let scope = ReadScope::windows(app.id.pid, window_keys);
     let keep = state.refs.iter().map(|binding| binding.id).collect();
     state
@@ -133,8 +142,8 @@ fn reconcile(
     state: &mut LegacyAppState,
     app: AppId,
     summaries: &[WindowSummary],
-    snapshots: Vec<(&WindowSummary, SnapshotResult)>,
-    menubar: Option<SnapshotResult>,
+    snapshots: Vec<(&WindowSummary, &str, SnapshotResult)>,
+    menubar_read: Option<Option<SnapshotResult>>,
 ) -> Result<AppModel, EngineError> {
     let version = state.history.latest().map_or(0, |model| model.version);
     let mut model = AppModel {
@@ -151,17 +160,14 @@ fn reconcile(
     let mut refreshed = HashSet::new();
     let mut nodes_read = 0u32;
     let mut incomplete = false;
-    for (summary, snapshot) in &snapshots {
-        let window_id = state
-            .window_id(summary.id)
-            .ok_or_else(window_inventory::missing_window)?;
+    for (summary, window_id, snapshot) in &snapshots {
         let projection = project(
             ProjectRequest {
                 app: model.app.clone(),
                 version,
                 windows: vec![WindowSource {
                     root: &snapshot.tree,
-                    key: window_id.to_owned(),
+                    key: (*window_id).to_owned(),
                     kind: summary.kind,
                     title: summary.title.clone(),
                     on_screen: summary.on_screen,
@@ -189,7 +195,7 @@ fn reconcile(
             observed.insert(summary.id, window);
         }
     }
-    if let Some(snapshot) = menubar {
+    if let Some(Some(snapshot)) = menubar_read {
         let projection = project(
             ProjectRequest {
                 app: model.app.clone(),
@@ -202,6 +208,12 @@ fn reconcile(
         )?;
         collect_bindings(&projection, &snapshot, &mut bindings, &mut descriptions);
         model.menubar = projection.model.menubar;
+        refreshed.extend(model.menubar.as_ref().map(|bar| bar.id));
+    } else if menubar_read.is_none() {
+        model.menubar = state
+            .history
+            .latest()
+            .and_then(|model| model.menubar.clone());
     }
     model.truncated = incomplete.then(|| Truncation {
         nodes_read,

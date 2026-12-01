@@ -27,12 +27,20 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         } = condition
             && !deadline.is_expired()
         {
-            self.with_state(app, deadline, |_, state, _| {
-                if !state.table.knows(*id) {
-                    return Err(locate::stale());
+            let gone_at = self.with_state(app, deadline, |_, state, _| {
+                if state.table.knows(*id) {
+                    return Ok(None);
                 }
-                Ok(())
+                if matches!(condition, WaitCondition::Gone { .. }) && state.table.issued(*id) {
+                    return Ok(Some(
+                        state.history.latest().map_or(0, |model| model.version),
+                    ));
+                }
+                Err(locate::stale())
             })?;
+            if let Some(version) = gone_at {
+                return Ok(outcome(true, version, started));
+            }
         }
         let mut version = 0;
         while !deadline.is_expired() {

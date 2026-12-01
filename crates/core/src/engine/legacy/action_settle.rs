@@ -38,7 +38,6 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         machine.observe(Duration::ZERO, HashSet::new(), request.verified);
         let mut latest = None;
         let mut failed = false;
-        let mut last_read_succeeded = false;
         let settle = loop {
             if let Some(settle) = machine.capped(now().saturating_duration_since(started)) {
                 break settle;
@@ -54,7 +53,6 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 deadline,
             ) {
                 Ok((model, focused)) => {
-                    last_read_succeeded = true;
                     let previous = latest.as_ref().unwrap_or(request.before);
                     let changed =
                         changed_ids(previous, &model, request.window, focused, request.before);
@@ -70,17 +68,16 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 }
                 Err(_) => {
                     failed = true;
-                    last_read_succeeded = false;
                 }
             }
             sleep(deadline.remaining().min(POLL_INTERVAL));
         };
-        if last_read_succeeded && state.save(file).is_ok() {
-            if let Some(model) = latest {
-                let mut changes = changes(state, request.before, &model);
-                changes.overflow |= failed;
-                return (settle, changes, Some(model));
-            }
+        if let Some(model) = latest
+            && state.save(file).is_ok()
+        {
+            let mut changes = changes(state, request.before, &model);
+            changes.overflow |= failed;
+            return (settle, changes, Some(model));
         }
         let version = request.before.version;
         (

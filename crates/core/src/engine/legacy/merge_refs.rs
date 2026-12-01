@@ -8,13 +8,17 @@ use std::collections::{BTreeMap, HashSet};
 pub(super) fn update(
     state: &mut LegacyAppState,
     model: &AppModel,
-    refreshed_windows: &HashSet<NodeId>,
+    refreshed_roots: &HashSet<NodeId>,
     refs: Vec<RefBinding>,
     descriptions: BTreeMap<NodeId, LocatorDescription>,
 ) {
     let mut cached = HashSet::new();
+    let menubar = model.menubar.as_ref().map(|bar| bar.id);
     model_walk::visit(model, |window, _, node| {
-        if window.is_some_and(|id| !refreshed_windows.contains(&id)) {
+        if window
+            .or(menubar)
+            .is_some_and(|id| !refreshed_roots.contains(&id))
+        {
             cached.insert(node.id());
         }
     });

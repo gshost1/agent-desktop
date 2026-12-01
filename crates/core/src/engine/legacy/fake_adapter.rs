@@ -112,6 +112,13 @@ impl ObservationOps for FakeAdapter {
                 surface: SnapshotSurface::Menubar,
             } => {
                 assert_eq!(owner.pid, app().pid);
+                {
+                    let mut seams = self.seams.lock().unwrap();
+                    seams.effects.menubar_reads += 1;
+                    if let Some(error) = &seams.effects.menubar_error {
+                        return Err(error.clone());
+                    }
+                }
                 observed_tree(&root, self.trees.lock().unwrap()["menubar"].clone())
             }
             ObservationRoot::Element { .. } => observed_tree(&root, button("axtok1:run")),

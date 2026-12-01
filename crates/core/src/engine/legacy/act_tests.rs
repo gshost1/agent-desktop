@@ -134,6 +134,8 @@ fn menu_press_uses_the_menubar_id_when_available() {
     let target = Target::Locate {
         locator: menu_path(),
     };
+    engine.adapter.reads.lock().unwrap().clear();
+    engine.adapter.seams.lock().unwrap().effects.menubar_reads = 0;
     assert_eq!(
         engine
             .act(&app, &target, &click(), &deadline)
@@ -141,6 +143,17 @@ fn menu_press_uses_the_menubar_id_when_available() {
             .target,
         bar.id
     );
+    assert_eq!(
+        engine.adapter.seams.lock().unwrap().effects.menubar_reads,
+        1
+    );
+    assert!(engine.adapter.reads.lock().unwrap().len() > 2);
+    engine
+        .with_state(&app, deadline, |_, state, _| {
+            assert_eq!(state.history.latest().unwrap().menubar.as_ref(), Some(&bar));
+            Ok(())
+        })
+        .unwrap();
 }
 
 #[test]

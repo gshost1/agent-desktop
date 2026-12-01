@@ -64,6 +64,55 @@ fn a_known_id_that_disappears_still_satisfies_gone() {
 }
 
 #[test]
+fn a_gone_wait_succeeds_after_history_and_the_node_table_evict_the_id() {
+    let _home = HomeGuard::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    let id = engine.search(&app, "Ready", None, &deadline).unwrap()[0]
+        .id
+        .unwrap();
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .get_mut("w-1")
+        .unwrap()
+        .children
+        .clear();
+    let mut version = 0;
+    for index in 0..12 {
+        engine.adapter.windows.lock().unwrap()[0].title = format!("Main {index}");
+        version = engine.model(&app, None, &deadline).unwrap().version;
+    }
+    engine
+        .with_state(&app, deadline, |_, state, _| {
+            assert!(!state.history.held_ids().contains(&id));
+            assert!(!state.table.knows(id));
+            Ok(())
+        })
+        .unwrap();
+    engine.adapter.reads.lock().unwrap().clear();
+    let gone = |id| {
+        engine.wait(
+            &app,
+            &WaitCondition::Gone {
+                target: Target::Id { id },
+            },
+            &deadline,
+        )
+    };
+    let outcome = gone(id).unwrap();
+    assert!(outcome.met);
+    assert_eq!(outcome.version, version);
+    assert_eq!(
+        gone(NodeId(id.0 + 10_000)).unwrap_err().code,
+        RefusalCode::StaleRef
+    );
+    assert!(engine.adapter.reads.lock().unwrap().is_empty());
+}
+
+#[test]
 fn text_wait_reads_an_unfocused_on_screen_window_again() {
     let _home = HomeGuard::new();
     let _clock = VirtualClock::freeze();

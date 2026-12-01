@@ -4,8 +4,9 @@ use crate::engine::legacy::fake_adapter::{FakeAdapter, button, tree, window};
 use crate::refs::refs_test_support::HomeGuard;
 use crate::wait::deadline::{VirtualClock, now};
 use crate::{
-    Action, ActionResult, AppId, Change, Deadline, Delivery, Direction, Engine, EngineAction,
-    EngineLocator, Item, NodeId, PointerButton, RefusalCode, ScrollTo, Settle, Target, WindowKind,
+    Action, ActionResult, AppId, Change, ChangesSince, Deadline, Delivery, Direction, Engine,
+    EngineAction, EngineLocator, Item, NodeId, PointerButton, RefusalCode, ScrollTo, Settle,
+    Target, WindowKind,
 };
 
 fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
@@ -167,6 +168,53 @@ fn failed_post_action_reads_preserve_verified_and_unverified_delivery() {
         assert!(result.changes.records.is_empty());
         engine.adapter.seams.lock().unwrap().effects.fail_reads = false;
     }
+}
+
+#[test]
+fn a_failed_final_poll_preserves_and_saves_the_last_good_model() {
+    let _home = HomeGuard::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, _) = fixture();
+    let deadline = Deadline::after(350).unwrap();
+    let before = engine.model(&app, None, &deadline).unwrap();
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
+        fake.trees.lock().unwrap().get_mut("w-1").unwrap().children[0].children[0]
+            .identity
+            .name = Some("Completed before failure".into());
+        fake.seams.lock().unwrap().effects.on_read = Some(|fake| {
+            fake.seams.lock().unwrap().effects.fail_reads = true;
+            fake.windows
+                .lock()
+                .unwrap()
+                .retain(|window| window.id != "w-1");
+        });
+    });
+    let target = Target::Locate {
+        locator: named("Run"),
+    };
+    let result = engine.act(&app, &target, &click(), &deadline).unwrap();
+    assert_eq!(result.settle, Settle::Capped { ms: 350 });
+    assert!(result.changes.overflow);
+    assert_eq!(result.changes.from, before.version);
+    assert!(result.changes.to > result.changes.from);
+    assert!(
+        matches!(result.changes.records.as_slice(), [Change::Text { new, .. }]
+        if new == "Completed before failure")
+    );
+    let ChangesSince::Changes(saved) = engine
+        .changes_since(&app, before.version, &Deadline::standard().unwrap())
+        .unwrap()
+    else {
+        panic!("no saved change history")
+    };
+    assert_eq!(saved.records, result.changes.records);
+    assert!(!saved.overflow);
+    engine
+        .with_state(&app, Deadline::standard().unwrap(), |_, state, _| {
+            assert_eq!(state.window_id(before.windows[0].id), Some("w-1"));
+            Ok(())
+        })
+        .unwrap();
 }
 
 #[test]

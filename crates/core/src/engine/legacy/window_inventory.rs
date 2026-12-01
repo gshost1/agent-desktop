@@ -1,5 +1,5 @@
-use super::{app_state::LegacyAppState, legacy_engine::refusal, window_binding::WindowBinding};
-use crate::engine::{id_assigner::IdAssigner, node_key::NodeKey};
+use super::{legacy_engine::refusal, window_binding::WindowBinding};
+use crate::engine::{identity::node_table::NodeTable, node_key::NodeKey};
 use crate::{
     AppInfo, Deadline, EngineError, NodeId, PlatformAdapter, ProcessIdentity, RefusalCode,
     WindowFilter, WindowInfo, WindowKind, WindowSummary,
@@ -32,11 +32,11 @@ pub(super) fn belongs_to(info: &WindowInfo, app: &AppInfo) -> bool {
 
 pub(super) fn bind(
     adapter: &dyn PlatformAdapter,
-    state: &mut LegacyAppState,
+    table: &mut NodeTable,
     app: &AppInfo,
     windows: &[WindowInfo],
     deadline: Deadline,
-) -> Result<Vec<WindowSummary>, EngineError> {
+) -> Result<(Vec<WindowSummary>, Vec<WindowBinding>), EngineError> {
     let surfaces: HashMap<_, _> = app
         .process_instance
         .as_ref()
@@ -66,10 +66,10 @@ pub(super) fn bind(
         )
     })?;
     let mut summaries = Vec::with_capacity(windows.len());
-    state.windows = windows
+    let bindings = windows
         .iter()
         .map(|info| {
-            let id = state.table.assign(&NodeKey::Path {
+            let id = table.try_assign(&NodeKey::Path {
                 pid,
                 path: format!("window:{}", info.id),
             })?;
@@ -89,7 +89,7 @@ pub(super) fn bind(
             })
         })
         .collect::<Result<_, _>>()?;
-    Ok(summaries)
+    Ok((summaries, bindings))
 }
 
 pub(super) fn select(

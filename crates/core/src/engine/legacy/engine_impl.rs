@@ -25,9 +25,15 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
     fn windows(&self, app: &AppId, deadline: &Deadline) -> Result<Vec<WindowSummary>, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
             let infos = window_inventory::list(&self.adapter, &live.info, *deadline)?;
-            let summaries =
-                window_inventory::bind(&self.adapter, state, &live.info, &infos, *deadline)?;
+            let (summaries, bindings) = window_inventory::bind(
+                &self.adapter,
+                &mut state.table,
+                &live.info,
+                &infos,
+                *deadline,
+            )?;
             live.verify(&self.adapter, *deadline)?;
+            state.windows = bindings;
             state.save(file)?;
             Ok(summaries)
         })

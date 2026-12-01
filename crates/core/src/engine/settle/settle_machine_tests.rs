@@ -23,6 +23,20 @@ fn silent_verified_action_settles_at_150_ms() {
 }
 
 #[test]
+fn a_shorter_configured_quiet_window_also_applies_when_verified() {
+    check(
+        80,
+        5000,
+        &[
+            (0, &[], true, None),
+            (20, &[1], true, None),
+            (99, &[], true, None),
+            (100, &[], true, Some(Settle::Quiet { ms: 100 })),
+        ],
+    );
+}
+
+#[test]
 fn silent_unverified_action_waits_for_a_possible_first_change() {
     check(
         500,
@@ -66,7 +80,7 @@ fn stillness_after_verification_starts_again_when_the_model_changes() {
 }
 
 #[test]
-fn only_consecutive_changes_mark_a_repeating_node() {
+fn the_second_change_from_a_node_is_ignored_even_after_a_quiet_poll() {
     check(
         500,
         5000,
@@ -75,11 +89,9 @@ fn only_consecutive_changes_mark_a_repeating_node() {
             (100, &[1], false, None),
             (200, &[], false, None),
             (300, &[1], false, None),
-            (400, &[1], false, None),
+            (400, &[], false, None),
             (500, &[1], false, None),
-            (600, &[1], false, None),
-            (700, &[1], false, None),
-            (800, &[1], false, Some(Settle::Quiet { ms: 800 })),
+            (600, &[], false, Some(Settle::Quiet { ms: 600 })),
         ],
     );
 }
