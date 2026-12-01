@@ -353,3 +353,19 @@ fn pointer_is_a_global_flag_even_after_typed_text() {
     let plain = Cli::try_parse_from(["deskref", "type", "secret"]).unwrap();
     assert!(!plain.pointer);
 }
+
+#[test]
+fn a_do_step_scrolls_a_labelled_block_and_a_quoted_down_stays_a_control() {
+    let steps =
+        script::parse("scroll down in \"Recent files\"\nscroll \"down\" in \"Files\"\n").unwrap();
+    assert!(
+        matches!(&steps[0].verb, Verb::Scroll { direction: ScrollDirection::DownIn(label), .. } if label == "Recent files")
+    );
+    assert!(matches!(
+        &steps[1].verb,
+        Verb::Scroll {
+            direction: ScrollDirection::Into(_),
+            ..
+        }
+    ));
+}

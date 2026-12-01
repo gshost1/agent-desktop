@@ -1,5 +1,6 @@
 use crate::{
-    ActionReply, AppId, EngineAction, Readback, Reply, ReplyRefs, ScrollTo, Target, VerbError,
+    ActionOutcome, ActionReply, AppId, EngineAction, Readback, RefusalCode, Reply, ReplyRefs,
+    ScrollTo, Target, VerbError,
 };
 
 use super::{
@@ -50,7 +51,7 @@ pub fn execute(
         refs: ReplyRefs::default(),
     };
     for _ in 0..steps {
-        let outcome = act::perform(ctx, &app, &target, &action)?;
+        let outcome = perform(ctx, &app, &target, &action)?;
         let end = matches!(
             outcome.readback,
             Some(Readback::Scroll { at_end: true, .. })
@@ -74,5 +75,28 @@ pub fn execute(
 fn window_target(ctx: &mut VerbContext<'_>, app: &AppId) -> Result<Target, VerbError> {
     Ok(Target::Id {
         id: window::select_window(ctx, app, None)?,
+    })
+}
+
+/// A block takes no ref (§A2), so a refusal naming several blocks with the label lists none: numbering them would
+/// hand out refs for blocks.
+fn perform(
+    ctx: &mut VerbContext<'_>,
+    app: &AppId,
+    target: &Target,
+    action: &EngineAction,
+) -> Result<ActionOutcome, VerbError> {
+    if !matches!(target, Target::Block { .. }) {
+        return act::perform(ctx, app, target, action);
+    }
+    let result = ctx.engine.act(app, target, action, ctx.deadline);
+    result.map_err(|mut error| {
+        error.candidates.clear();
+        let ambiguous = error.code == RefusalCode::LocateAmbiguous;
+        let mut refusal = VerbError::engine(error, ctx.session, Some(app));
+        if ambiguous {
+            refusal.hint = Some("scroll down <ref of a control inside it>".into());
+        }
+        refusal
     })
 }

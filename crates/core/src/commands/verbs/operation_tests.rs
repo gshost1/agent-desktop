@@ -1,6 +1,7 @@
 use crate::{
-    Deadline, EngineAction, EngineCall, EngineLocator, MemorySessionState, NodeId, Readback,
-    RefOwner, RoleWord, ScrollTo, SessionState, Target, WaitCondition, WaitOutcome,
+    Deadline, EngineAction, EngineCall, EngineError, EngineLocator, MemorySessionState, NodeId,
+    Readback, RecordedCall, RecordedResult, RefOwner, RefusalCode, RoleWord, ScrollTo,
+    SessionState, Target, WaitCondition, WaitOutcome,
 };
 
 use super::{
@@ -240,6 +241,55 @@ fn scroll_in_a_label_targets_that_block_without_reading_windows() {
         assert!(reply.data()["outcome"].is_object());
         assert_eq!(engine.remaining(), 0);
     }
+}
+
+#[test]
+fn an_ambiguous_block_label_numbers_no_blocks() {
+    let app = app(1, "Editor");
+    let engine = replay(vec![RecordedCall {
+        call: EngineCall::Act {
+            app: app.clone(),
+            target: Target::Block {
+                label: "Files".into(),
+            },
+            action: EngineAction::Scroll {
+                to: ScrollTo::Down { amount: 1 },
+            },
+        },
+        result: RecordedResult::Err {
+            error: EngineError {
+                code: RefusalCode::LocateAmbiguous,
+                message: "2 blocks are labelled \"Files\"".into(),
+                candidates: vec![NodeId(30), NodeId(31)],
+                details: None,
+            },
+        },
+    }]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    let deadline = Deadline::standard().unwrap();
+    let error = Verb::Scroll {
+        direction: ScrollDirection::DownIn("Files".into()),
+        until: None,
+        to_end: false,
+    }
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap_err();
+    assert_eq!(error.code, "locate_ambiguous");
+    assert!(!error.message.contains("candidates"));
+    assert!(error.details.is_none());
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("scroll down <ref of a control inside it>")
+    );
+    assert_eq!(
+        state.existing(&RefOwner {
+            app: app.clone(),
+            id: NodeId(30)
+        }),
+        None
+    );
+    assert_eq!(engine.remaining(), 0);
 }
 
 #[test]
