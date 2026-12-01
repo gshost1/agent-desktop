@@ -23,6 +23,7 @@ pub(crate) fn app() -> AppId {
         pid: 42,
         bundle_id: Some("com.example".into()),
         name: "Example".into(),
+        started_ms: 1_764_547_200_000,
     }
 }
 
