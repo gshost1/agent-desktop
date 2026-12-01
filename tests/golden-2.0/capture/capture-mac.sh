@@ -103,7 +103,8 @@ first_ref() {
 
 open_menu() {
   local app="$1" title="$2" ref
-  ref="$("$AD" find --app "$app" --role menuitem --name "$title" 2>> "$LOG" | first_ref)"
+  ref="$("$AD" snapshot --app "$app" --surface menubar --lines 2>> "$LOG" \
+    | grep -oE "(@[a-z0-9]+:e[0-9]+) menuitem \\\\\"$title\\\\\"" | head -1 | cut -d' ' -f1)"
   [ -n "$ref" ] || { log "no menubar item $title in $app"; return 1; }
   "$AD" click "$ref" >> "$LOG" 2>&1
   wait_surface "$app" menu
@@ -181,11 +182,15 @@ fi
 close_overlay Finder
 kill "$alert_pid" 2>/dev/null
 
+process_name() {
+  defaults read "/Applications/$1.app/Contents/Info" CFBundleName 2>/dev/null || echo "$1"
+}
+
 for app in "Visual Studio Code" "Cursor" "Obsidian"; do
   if [ -d "/Applications/$app.app" ]; then
     start_app "$app"
     sleep 4
-    capture "electron-$(echo "$app" | tr 'A-Z ' 'a-z-')" "$app"
+    capture "electron-$(echo "$app" | tr 'A-Z ' 'a-z-')" "$(process_name "$app")"
     break
   fi
 done
@@ -197,7 +202,7 @@ if [ "${INCLUDE_PRIVATE:-0}" = "1" ]; then
     if [ -d "/Applications/$app.app" ]; then
       start_app "$app"
       sleep 4
-      capture "electron-$(echo "$app" | tr 'A-Z ' 'a-z-')" "$app"
+      capture "electron-$(echo "$app" | tr 'A-Z ' 'a-z-')" "$(process_name "$app")"
       break
     fi
   done
