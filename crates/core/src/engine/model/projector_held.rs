@@ -1,7 +1,7 @@
 //! A control and what it holds: the control is one item, and the actionable elements inside it follow as a
 //! `Held` block that names the control as its owner, so a view can render the control with its contents.
 
-use super::{Projector, child_paths, is_control};
+use super::{Projector, child_paths, is_control, is_scroll_bar};
 use crate::engine::node_key::NodeKey;
 use crate::{AccessibilityNode, AdapterError, Block, BlockKind, Item, NodeId};
 
@@ -38,6 +38,9 @@ impl Projector<'_> {
     ) -> Result<(), AdapterError> {
         let paths = child_paths(node, path);
         for (child, child_path) in node.children.iter().zip(&paths) {
+            if is_scroll_bar(child) {
+                continue;
+            }
             if is_control(child) {
                 out.extend(self.visit(child, child_path, labels)?);
             } else {
