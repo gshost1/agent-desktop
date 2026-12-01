@@ -18,8 +18,11 @@ pub(crate) mod engine_error;
 pub(crate) mod engine_locator;
 pub(crate) mod item;
 pub(crate) mod node_id;
+pub(crate) mod observation;
 pub(crate) mod pointer_button;
+pub(crate) mod readback;
 pub(crate) mod refusal_code;
+pub(crate) mod role_word;
 pub(crate) mod scroll_to;
 pub(crate) mod search_hit;
 pub(crate) mod settle;
@@ -34,7 +37,7 @@ pub(crate) mod window_model;
 pub(crate) mod window_summary;
 
 /// Bumped with every change to spec/engine-contract-2.0.md that changes these types.
-pub const CONTRACT_VERSION: u32 = 7;
+pub const CONTRACT_VERSION: u32 = 9;
 
 #[cfg(test)]
 #[path = "mod_tests.rs"]
