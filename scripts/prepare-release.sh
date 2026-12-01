@@ -3,10 +3,15 @@ set -euo pipefail
 bash scripts/check-release-consistency.sh
 VERSION=$(node "$(dirname "${BASH_SOURCE[0]}")/release-version.js")
 TAG_NAME="v${VERSION}"
-NPM_VERSION=$(npm view deskref version 2>/dev/null || echo "0.0.0")
+PUBLISHED=$(npm view "deskref@${VERSION}" version 2>/dev/null || true)
+LATEST=$(npm view deskref@latest version 2>/dev/null || echo "0.0.0")
+NPM_TAG=latest
+if [ "${LATEST%%.*}" -gt "${VERSION%%.*}" ] 2>/dev/null; then
+  NPM_TAG=release-1x
+fi
 SHOULD_RELEASE=false
 NEEDS_GITHUB_RELEASE=false
-if [ "$VERSION" != "$NPM_VERSION" ]; then
+if [ "$VERSION" != "$PUBLISHED" ]; then
   SHOULD_RELEASE=true
   NEEDS_GITHUB_RELEASE=true
 elif ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
@@ -31,4 +36,5 @@ fi
   echo "source_sha=${SOURCE_SHA}"
   echo "should_release=${SHOULD_RELEASE}"
   echo "needs_github_release=${NEEDS_GITHUB_RELEASE}"
+  echo "npm_tag=${NPM_TAG}"
 } >> "$GITHUB_OUTPUT"

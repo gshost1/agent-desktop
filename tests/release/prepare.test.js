@@ -27,6 +27,7 @@ for (const scenario of [
   { name: 'unchanged published version skips publication', npm: '0.10.2', github: '0', release: 'false', githubRelease: 'false' },
   { name: 'new version prepares publication', npm: '0.10.1', github: '1', release: 'true', githubRelease: 'true' },
   { name: 'missing GitHub release rebuilds the tagged source without republishing npm', npm: '0.10.2', github: '1', release: 'false', githubRelease: 'true', tagged: true },
+  { name: 'a newer major on latest publishes the patch under release-1x', npm: '2.0.0', github: '1', release: 'true', githubRelease: 'true', tag: 'release-1x' },
 ]) {
   test(scenario.name, { skip: process.platform === 'win32' }, () => {
     const { root, git } = fixture();
@@ -51,6 +52,7 @@ for (const scenario of [
     assert.equal(values.needs_github_release, scenario.githubRelease);
     assert.equal(values.source_sha, source);
     assert.equal(values.tag_name, 'v0.10.2');
+    assert.equal(values.npm_tag, scenario.tag ?? 'latest');
     const calls = readFileSync(log, 'utf8');
     if (scenario.release === 'true') assert.ok(calls.includes(`sha=${source}`));
     else assert.equal(calls, '');
