@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v7 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v8 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -223,7 +223,8 @@ A change outside your area: ask the orchestrator; do not make it.
    lead check §2 and §4 against tabref's contract.
 2. `core::contract` lands first: types, serde and the `Engine` trait, no behaviour.
 3. `LegacyEngine` lands second; the new surface runs against it on macOS.
-4. The cut lands right after gate 3 is green on the self-hosted macOS queue: Windows, Linux, FFI and web leave
-   the branch (`release/1.x` already exists).
+4. The cut lands right after gate 3 is green on macOS: hosted macOS CI and e2e dispatched on the PR head (the
+   cut lead posts the run URLs) plus a real-Mac check control runs on the MacBook Air; the self-hosted runner
+   joins when one is registered. Then Windows, Linux, FFI and web leave the branch (`release/1.x` exists).
 5. `ResidentEngine` replaces the legacy one when the goldens and the Mac dev bench match or beat it.
 6. `feat/deskref-2` merges to main only when the §0 targets are met and George says so.
