@@ -9,7 +9,7 @@ use crate::tree::roles::is_interactive_role;
 use crate::tree::state::{FOCUSED, has_state};
 use crate::{
     AccessibilityNode, AdapterError, Block, BlockKind, Control, ControlState, IdAssigner, Item,
-    NodeId, NodeKey, StableKey, TextItem,
+    NodeId, NodeKey, Role, StableKey, TextItem,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -45,10 +45,16 @@ fn is_control(node: &AccessibilityNode) -> bool {
     node.ref_id.is_some() || is_interactive_role(&node.role)
 }
 
+/// A scroll bar and its value indicator are how the platform draws a scroll area's position. Scrolling goes
+/// through the area, so the bar is no target for an agent and is left out of the model with everything in it.
+fn is_scroll_bar(node: &AccessibilityNode) -> bool {
+    Role::from_token(&node.role) == Role::ScrollBar
+}
+
 fn has_interactive_descendant(node: &AccessibilityNode) -> bool {
-    node.children
-        .iter()
-        .any(|child| is_control(child) || has_interactive_descendant(child))
+    node.children.iter().any(|child| {
+        !is_scroll_bar(child) && (is_control(child) || has_interactive_descendant(child))
+    })
 }
 
 fn has_unread_rows(node: &AccessibilityNode) -> bool {
@@ -202,6 +208,9 @@ impl<'a> Projector<'a> {
         path: &str,
         labels: &mut Vec<String>,
     ) -> Result<Vec<Item>, AdapterError> {
+        if is_scroll_bar(node) {
+            return Ok(Vec::new());
+        }
         let claims = self.claims_focus(node);
         let items = if projects_as_container(node) {
             self.visit_container(node, path, labels)?
@@ -384,3 +393,7 @@ mod held;
 #[cfg(test)]
 #[path = "projector_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "projector_scroll_bar_tests.rs"]
+mod scroll_bar_tests;
