@@ -13,8 +13,7 @@ pub fn execute(
         let mut listed = Vec::with_capacity(apps.len());
         for app in apps {
             let result = ctx.engine.windows(&app, ctx.deadline);
-            let windows = ctx.result(result, Some(&app))?;
-            listed.push(AppWindows { app, windows });
+            listed.push(AppWindows::new(app, result));
         }
         return Ok(Reply::Apps(listed));
     }

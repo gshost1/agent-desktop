@@ -1,7 +1,7 @@
 use agent_desktop_core::{VerbError, commands::verbs::step::Step};
 use clap::Parser;
 
-use super::{lexer, step_command::StepCommand, usage_error};
+use super::{error_context, lexer, step_command::StepCommand, text_args, usage_error};
 use crate::cli_args::target;
 
 #[derive(Parser)]
@@ -33,8 +33,9 @@ pub(crate) fn parse(input: &str) -> Result<Vec<Step>, VerbError> {
 
 fn step(source: &str, line: usize) -> Result<Step, VerbError> {
     let words = lexer::words(source)?;
+    let (command, _) = error_context(&words);
     let args = StepArgs::try_parse_from(
-        std::iter::once("deskref").chain(words.iter().map(String::as_str)),
+        std::iter::once("deskref".into()).chain(text_args(&words, command)),
     )
     .map_err(usage_error)?;
     Ok(Step {

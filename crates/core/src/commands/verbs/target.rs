@@ -81,22 +81,22 @@ pub(crate) fn resolve(
 fn anchor(ctx: &mut VerbContext<'_>, app: &AppId, text: &str) -> Result<NodeId, VerbError> {
     let result = ctx.engine.search(app, text, None, ctx.deadline);
     let hits = ctx.result(result, Some(app))?;
-    let ids = hits.iter().filter_map(|hit| hit.id).collect();
-    if hits.len() > 1 {
-        let mut error = VerbError::new(
-            "locate_ambiguous",
-            format!("several anchors match {text:?}"),
-        );
-        error.add_candidates(ctx.session, app, ids);
-        return Err(error);
+    let ids: Vec<_> = hits.into_iter().filter_map(|hit| hit.id).collect();
+    match ids.as_slice() {
+        [] => Err(VerbError::new(
+            "locate_scope_not_found",
+            format!("no anchor matches {text:?}"),
+        )),
+        [id] => Ok(*id),
+        _ => {
+            let mut error = VerbError::new(
+                "locate_ambiguous",
+                format!("several anchors match {text:?}"),
+            );
+            error.add_candidates(ctx.session, app, ids);
+            Err(error)
+        }
     }
-    if let Some(Some(id)) = hits.first().map(|hit| hit.id) {
-        return Ok(id);
-    }
-    Err(VerbError::new(
-        "locate_scope_not_found",
-        format!("no anchor matches {text:?}"),
-    ))
 }
 
 pub(crate) fn role_name(role: crate::RoleWord) -> Option<String> {

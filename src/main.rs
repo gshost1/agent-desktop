@@ -20,7 +20,7 @@ fn main() -> ExitCode {
 
     let (command, json) = cli::error_context(&args);
     let args = match cli::Cli::try_parse_from(
-        std::iter::once("deskref".into()).chain(args.iter().cloned()),
+        std::iter::once("deskref".into()).chain(cli::text_args(&args, command)),
     ) {
         Ok(args) => args,
         Err(error)

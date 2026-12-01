@@ -16,8 +16,10 @@ fn reply(output: &Output) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-fn replay() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/golden-2.0/replay/open.json");
+fn replay(recording: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tests/golden-2.0/replay")
+        .join(recording);
     format!("replay:{}", path.display())
 }
 
@@ -84,7 +86,7 @@ fn reports_exit_codes_for_engine_and_usage_errors() {
 fn open_replays_through_the_engine_and_both_output_modes_agree() {
     let run = |args: &[&str]| {
         deskref()
-            .env("DESKREF_ENGINE", replay())
+            .env("DESKREF_ENGINE", replay("open.json"))
             .args(args)
             .output()
             .unwrap()
@@ -138,10 +140,85 @@ fn do_parses_the_entire_script_before_starting_the_engine() {
 }
 
 #[test]
+fn type_sends_literal_hyphen_text() {
+    let output = deskref()
+        .env("DESKREF_ENGINE", replay("type_hyphen.json"))
+        .args(["type", "-hello", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        reply(&output)["data"]["outcome"]["delivery"]["type"],
+        "delivered"
+    );
+}
+
+#[test]
+fn fill_sends_literal_negative_text_to_the_ref() {
+    let output = script("open Editor\nfill e5 -5\n", &replay("fill_hyphen.json"));
+    assert_eq!(output.status.code(), Some(0));
+    let value = reply(&output);
+    let fill = &value["data"]["steps"][1];
+    assert_eq!(fill["command"], "fill");
+    assert_eq!(fill["data"]["outcome"]["target"], 16);
+    assert_eq!(fill["data"]["outcome"]["delivery"]["type"], "delivered");
+}
+
+#[test]
+fn find_searches_for_literal_hyphen_text() {
+    let output = deskref()
+        .env("DESKREF_ENGINE", replay("find_hyphen.json"))
+        .args(["--json", "find", "-x"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(reply(&output)["data"]["hits"][0]["text"], "-x");
+}
+
+#[test]
+fn do_refuses_a_menu_read_before_any_step_runs() {
+    let output = script(
+        "open Editor\nread menu \"File > Open\"\n",
+        &replay("open.json"),
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let value = reply(&output);
+    assert_eq!(value["error"]["code"], "usage");
+    assert_eq!(
+        value["error"]["message"],
+        "line 2: this target requires a ref or control name, not a menu path"
+    );
+    assert_eq!(value["error"]["details"], Value::Null);
+}
+
+#[test]
+fn rejects_menu_targets_for_model_verbs_before_selecting_an_engine() {
+    for args in [
+        ["read", "menu", "File > Open"].as_slice(),
+        &["scroll", "menu", "File > Open"],
+        &["snap", "--root", "menu", "File > Open"],
+    ] {
+        let output = deskref()
+            .env("DESKREF_ENGINE", "legacy")
+            .arg("--json")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let value = reply(&output);
+        assert_eq!(value["error"]["code"], "usage");
+        assert_eq!(
+            value["error"]["message"],
+            "this target requires a ref or control name, not a menu path"
+        );
+    }
+}
+
+#[test]
 fn do_shares_the_ref_book_and_reports_the_first_failed_step() {
     let output = script(
         "open Editor\nnote 'remember this'\nclick e2\nnote --clear\n",
-        &replay(),
+        &replay("open.json"),
     );
     assert_eq!(output.status.code(), Some(1));
     let value = reply(&output);

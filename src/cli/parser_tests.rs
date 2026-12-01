@@ -7,12 +7,13 @@ use agent_desktop_core::{
 };
 use clap::{CommandFactory, Parser};
 
-use super::{Cli, script};
+use super::{Cli, error_context, script, text_args};
 use crate::cli_args::target;
 
 fn command(words: &[&str]) -> Verb {
-    let args =
-        Cli::try_parse_from(std::iter::once("deskref").chain(words.iter().copied())).unwrap();
+    let (verb, _) = error_context(words);
+    let args = Cli::try_parse_from(std::iter::once("deskref".into()).chain(text_args(words, verb)))
+        .unwrap();
     args.command.verb().unwrap()
 }
 
@@ -202,6 +203,29 @@ fn parses_action_verbs_and_flags() {
     ));
     assert!(
         matches!(command(&["scroll", "e5"]), Verb::Scroll { direction: ScrollDirection::Into(target), .. } if target == spec(&["e5"]))
+    );
+}
+
+#[test]
+fn parses_hyphenated_options_keys_and_wait_scroll_values() {
+    assert!(
+        matches!(command(&["select", "e5", "-new"]), Verb::Select { option, .. } if option == "-new")
+    );
+    assert!(matches!(command(&["press", "-"]), Verb::Press { key, .. } if key == "-"));
+    assert!(
+        matches!(command(&["press", "-Home", "e5"]), Verb::Press { key, .. } if key == "-Home")
+    );
+    assert!(
+        matches!(command(&["wait", "--text", "-ready"]), Verb::Wait(WaitSpec::Text(text)) if text == "-ready")
+    );
+    assert!(
+        matches!(command(&["wait", "--gone", "-saving"]), Verb::Wait(WaitSpec::Gone(text)) if text == "-saving")
+    );
+    assert!(
+        matches!(command(&["wait", "--window", "-dialog"]), Verb::Wait(WaitSpec::Window(text)) if text == "-dialog")
+    );
+    assert!(
+        matches!(command(&["scroll", "down", "--until", "-stop"]), Verb::Scroll { until: Some(text), .. } if text == "-stop")
     );
 }
 

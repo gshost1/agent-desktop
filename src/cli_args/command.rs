@@ -71,7 +71,7 @@ pub(crate) enum Command {
     },
     #[command(about = "Send a key or shortcut")]
     Press {
-        #[arg(value_name = "KEY", required = true)]
+        #[arg(value_name = "KEY", required = true, allow_hyphen_values = true)]
         key: String,
         #[arg(value_name = "T", num_args = 0..=4)]
         target: Vec<String>,
@@ -80,14 +80,19 @@ pub(crate) enum Command {
     Scroll {
         #[arg(value_name = "down|up|T", num_args = 1..=4, required = true)]
         target: Vec<String>,
-        #[arg(long, value_name = "TEXT", conflicts_with = "to_end")]
+        #[arg(
+            long,
+            value_name = "TEXT",
+            conflicts_with = "to_end",
+            allow_hyphen_values = true
+        )]
         until: Option<String>,
         #[arg(long)]
         to_end: bool,
     },
     #[command(about = "Find controls and text")]
     Find {
-        #[arg(value_name = "TEXT")]
+        #[arg(value_name = "TEXT", allow_hyphen_values = true)]
         text: String,
         #[arg(long, value_name = "R", value_parser = target::role)]
         role: Option<RoleWord>,
@@ -99,11 +104,11 @@ pub(crate) enum Command {
     },
     #[command(about = "Wait for text, a window, or a control state", group(clap::ArgGroup::new("condition").required(true).args(["text", "gone", "window", "reference"])))]
     Wait {
-        #[arg(long, value_name = "X")]
+        #[arg(long, value_name = "X", allow_hyphen_values = true)]
         text: Option<String>,
-        #[arg(long, value_name = "X")]
+        #[arg(long, value_name = "X", allow_hyphen_values = true)]
         gone: Option<String>,
-        #[arg(long, value_name = "X")]
+        #[arg(long, value_name = "X", allow_hyphen_values = true)]
         window: Option<String>,
         #[arg(long = "ref", value_name = "T", num_args = 1..=4, requires = "state")]
         reference: Option<Vec<String>>,
@@ -136,7 +141,7 @@ impl Command {
                     from,
                     to,
                     rows,
-                    root: optional_target(root.as_deref().unwrap_or_default())?,
+                    root: root.as_deref().map(target::parse_model).transpose()?,
                     png: png.map(target::owned).map(PathBuf::from),
                 })
             }
@@ -159,7 +164,7 @@ impl Command {
             Type { words } => {
                 let (target, text) = value_target(words)?;
                 Verb::Type {
-                    target: optional_target(&target)?,
+                    target: optional_target(&target, target::parse)?,
                     text,
                 }
             }
@@ -174,7 +179,7 @@ impl Command {
             Uncheck { target } => Verb::Uncheck(target::parse(&target)?),
             Press { key, target } => Verb::Press {
                 key: target::owned(key),
-                target: optional_target(&target)?,
+                target: optional_target(&target, target::parse)?,
             },
             Scroll {
                 target,
@@ -184,7 +189,7 @@ impl Command {
                 let direction = match target.as_slice() {
                     [word] if word == "up" => ScrollDirection::Up,
                     [word] if word == "down" => ScrollDirection::Down,
-                    _ => ScrollDirection::Into(target::parse(&target)?),
+                    _ => ScrollDirection::Into(target::parse_model(&target)?),
                 };
                 Verb::Scroll {
                     direction,
@@ -196,7 +201,7 @@ impl Command {
                 text: target::owned(text),
                 role,
             },
-            Read { target } => Verb::Read(optional_target(&target)?),
+            Read { target } => Verb::Read(optional_target(&target, target::parse_model)?),
             Wait {
                 text,
                 gone,
@@ -223,10 +228,11 @@ impl Command {
     }
 }
 
-fn optional_target(words: &[String]) -> Result<Option<TargetSpec>, VerbError> {
-    (!words.is_empty())
-        .then(|| target::parse(words))
-        .transpose()
+fn optional_target(
+    words: &[String],
+    parse: fn(&[String]) -> Result<TargetSpec, VerbError>,
+) -> Result<Option<TargetSpec>, VerbError> {
+    (!words.is_empty()).then(|| parse(words)).transpose()
 }
 
 fn value_target(mut words: Vec<String>) -> Result<(Vec<String>, String), VerbError> {

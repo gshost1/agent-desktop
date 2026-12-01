@@ -1,0 +1,35 @@
+{
+  "contract_version": 9,
+  "calls": [
+    {
+      "call": {
+        "method": "apps"
+      },
+      "result": "ok",
+      "value": [
+        {
+          "pid": 42,
+          "name": "Editor"
+        }
+      ]
+    },
+    {
+      "call": {
+        "method": "search",
+        "app": {
+          "pid": 42,
+          "name": "Editor"
+        },
+        "text": "-x",
+        "role": null
+      },
+      "result": "ok",
+      "value": [
+        {
+          "text": "-x",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

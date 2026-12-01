@@ -1,6 +1,6 @@
 use crate::{
     Deadline, EngineAction, EngineCall, EngineLocator, MemorySessionState, NodeId, Readback,
-    RoleWord, ScrollTo, SessionState, Target, WaitCondition, WaitOutcome,
+    RefOwner, RoleWord, ScrollTo, SessionState, Target, WaitCondition, WaitOutcome,
 };
 
 use super::{
@@ -68,6 +68,70 @@ fn check_uses_expand_for_disclosure_and_row_but_not_checkbox() {
         };
         verb.execute(&mut ctx).unwrap();
     }
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn check_and_uncheck_refs_use_the_role_from_the_model() {
+    for role in [RoleWord::Disclosure, RoleWord::Row, RoleWord::Checkbox] {
+        let target = TargetSpec::Ref("e1".into());
+        replay_model_check_pair(role, target);
+    }
+}
+
+#[test]
+fn check_and_uncheck_untyped_names_use_the_role_from_the_model() {
+    for role in [RoleWord::Disclosure, RoleWord::Row, RoleWord::Checkbox] {
+        let target = TargetSpec::Name {
+            name: "Option".into(),
+            role: None,
+            qualifier: None,
+        };
+        replay_model_check_pair(role, target);
+    }
+}
+
+fn replay_model_check_pair(role: RoleWord, target: TargetSpec) {
+    let app = app(1, "Editor");
+    let id = NodeId(12);
+    let model = observation(&app, vec![control(id.0, "Option", role)]).model;
+    let actions = match role {
+        RoleWord::Checkbox => [
+            EngineAction::SetChecked { checked: true },
+            EngineAction::SetChecked { checked: false },
+        ],
+        _ => [
+            EngineAction::Expand { expanded: true },
+            EngineAction::Expand { expanded: false },
+        ],
+    };
+    let mut calls = Vec::new();
+    for (index, expected) in actions.into_iter().enumerate() {
+        calls.push(record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            &model,
+        ));
+        calls.push(action(
+            &app,
+            Target::Id { id },
+            expected,
+            8 + index as u64,
+            None,
+        ));
+    }
+    let engine = replay(calls);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    if matches!(&target, TargetSpec::Ref(_)) {
+        assert_eq!(state.number(&RefOwner { app, id }).to_string(), "e1");
+    }
+    let deadline = Deadline::standard().unwrap();
+    let mut ctx = context(&engine, &mut state, &deadline);
+    Verb::Check(target.clone()).execute(&mut ctx).unwrap();
+    Verb::Uncheck(target).execute(&mut ctx).unwrap();
     assert_eq!(engine.remaining(), 0);
 }
 

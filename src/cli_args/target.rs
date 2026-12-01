@@ -56,6 +56,15 @@ pub(crate) fn parse(words: &[String]) -> Result<TargetSpec, VerbError> {
     name_target(first, None, rest)
 }
 
+pub(crate) fn parse_model(words: &[String]) -> Result<TargetSpec, VerbError> {
+    match parse(words)? {
+        TargetSpec::Menu(_) => Err(VerbError::usage(
+            "this target requires a ref or control name, not a menu path",
+        )),
+        spec => Ok(spec),
+    }
+}
+
 fn name_target(
     name: &str,
     role: Option<RoleWord>,

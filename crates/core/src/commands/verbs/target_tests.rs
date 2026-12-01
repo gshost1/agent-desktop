@@ -29,11 +29,15 @@ fn anchor_refusals_and_locator_fields_precede_delivery() {
     let mut calls = vec![];
     for (within, after) in [(Some(NodeId(40)), None), (None, Some(NodeId(40)))] {
         calls.push(search(&app, "Anchor", vec![]));
-        calls.push(search(&app, "Anchor", vec![hit(None, true)]));
         calls.push(search(
             &app,
             "Anchor",
-            vec![hit(Some(40), true), hit(Some(41), true)],
+            vec![hit(None, true), hit(None, false)],
+        ));
+        calls.push(search(
+            &app,
+            "Anchor",
+            vec![hit(Some(40), true), hit(None, true), hit(Some(41), true)],
         ));
         calls.push(search(&app, "Anchor", vec![hit(Some(40), false)]));
         calls.push(action(
@@ -82,6 +86,38 @@ fn anchor_refusals_and_locator_fields_precede_delivery() {
         assert_eq!(error.code, "locate_ambiguous");
         assert_eq!(error.details.unwrap()["candidates"], json!(["e1", "e2"]));
         command().execute(&mut ctx).unwrap();
+    }
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn anchors_resolve_the_only_hit_with_an_id() {
+    let app = app(1, "Editor");
+    let engine = replay(vec![
+        search(&app, "Anchor", vec![hit(None, true), hit(Some(40), false)]),
+        search(&app, "Anchor", vec![hit(Some(40), false), hit(None, true)]),
+    ]);
+    let mut state = MemorySessionState::new();
+    let deadline = Deadline::standard().unwrap();
+    let mut ctx = context(&engine, &mut state, &deadline);
+    for (qualifier, within, after) in [
+        (Qualifier::In("Anchor".into()), Some(NodeId(40)), None),
+        (Qualifier::After("Anchor".into()), None, Some(NodeId(40))),
+    ] {
+        let spec = named("Save", None, Some(qualifier));
+        assert_eq!(
+            super::target::resolve(&mut ctx, &app, &spec).unwrap(),
+            Target::Locate {
+                locator: EngineLocator::Match {
+                    name: Some("Save".into()),
+                    role: None,
+                    text: None,
+                    within,
+                    nth: None,
+                    after,
+                },
+            }
+        );
     }
     assert_eq!(engine.remaining(), 0);
 }

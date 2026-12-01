@@ -22,7 +22,15 @@ pub(crate) fn execute(
         deadline: &deadline,
         app,
     };
-    let reply = verb.execute(&mut context)?;
-    context.commit()?;
-    Ok(reply)
+    execute_verb(verb, &mut context)
 }
+
+fn execute_verb(verb: Verb, context: &mut VerbContext<'_>) -> Result<Reply, VerbError> {
+    let result = verb.execute(context);
+    context.commit()?;
+    result
+}
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;

@@ -1,7 +1,9 @@
 use crate::{
-    Deadline, Delivery, EngineAction, EngineCall, MemorySessionState, NodeId, PointerButton,
-    RefNumber, RoleWord, SessionState, Target,
+    Deadline, Delivery, EngineAction, EngineCall, EngineError, MemorySessionState, NodeId,
+    PointerButton, RecordedCall, RecordedResult, RefNumber, RefusalCode, RoleWord, SessionState,
+    Target,
 };
+use serde_json::json;
 
 use super::{snap_options::SnapOptions, target_spec::TargetSpec, test_support::*, verb::Verb};
 
@@ -172,5 +174,55 @@ fn open_without_an_app_lists_windows_in_engine_order() {
     assert_eq!(reply["apps"][0]["app"]["name"], "Front");
     assert_eq!(reply["apps"][1]["windows"][0]["id"], 10);
     assert_eq!(state.current_app(), None);
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn open_lists_other_apps_when_one_window_lookup_fails() {
+    let first = app(1, "Front");
+    let second = app(2, "Slow");
+    let third = app(3, "Behind");
+    let engine = replay(vec![
+        record(EngineCall::Apps, [&first, &second, &third]),
+        windows(&first),
+        RecordedCall {
+            call: EngineCall::Windows {
+                app: second.clone(),
+            },
+            result: RecordedResult::Err {
+                error: EngineError {
+                    code: RefusalCode::AppUnresponsive,
+                    message: "window lookup stalled".into(),
+                    candidates: Vec::new(),
+                    details: None,
+                },
+            },
+        },
+        windows(&third),
+    ]);
+    let mut state = MemorySessionState::new();
+    let deadline = Deadline::standard().unwrap();
+    let reply = Verb::Open {
+        name: None,
+        window: None,
+    }
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap()
+    .data();
+    let apps = reply["apps"].as_array().unwrap();
+    assert_eq!(apps.len(), 3);
+    assert_eq!(
+        apps[1],
+        json!({
+            "app": second,
+            "windows": null,
+            "error": {"code": "app_unresponsive", "message": "window lookup stalled"},
+        })
+    );
+    for (entry, app) in [(&apps[0], first), (&apps[2], third)] {
+        assert_eq!(entry["app"], json!(app));
+        assert_eq!(entry["windows"][0]["id"], 10);
+        assert!(entry.get("error").is_none());
+    }
     assert_eq!(engine.remaining(), 0);
 }

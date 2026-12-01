@@ -2,13 +2,14 @@ mod lexer;
 mod script;
 mod step_command;
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::Read;
 
 use agent_desktop_core::{VerbError, commands::verbs::verb::Verb};
 use clap::Parser;
 
 use crate::cli_args::command::Command;
+use crate::cli_args::target::QUOTED;
 
 pub(crate) const USAGE: &str = include_str!("usage.txt");
 
@@ -56,6 +57,32 @@ pub(crate) fn verb(command: Command, mut stdin: impl Read) -> Result<Verb, VerbE
         return Ok(Verb::Do(script::parse(&input)?));
     }
     command.verb()
+}
+
+/// Clap's variadic positionals consume known flags after the first value when hyphens are allowed.
+pub(crate) fn text_args<'a>(
+    args: &'a [impl AsRef<OsStr>],
+    command: &str,
+) -> impl Iterator<Item = OsString> + 'a {
+    let mut protect = matches!(command, "fill" | "type" | "select");
+    let mut option_value = false;
+    args.iter().map(move |arg| {
+        let arg = arg.as_ref();
+        if !protect || std::mem::take(&mut option_value) {
+            return arg.to_owned();
+        }
+        let Some(word) = arg.to_str() else {
+            return arg.to_owned();
+        };
+        match word.split('=').next().unwrap_or(word) {
+            "--" if word == "--" => protect = false,
+            "--app" | "--session" | "--timeout" => option_value = !word.contains('='),
+            "--json" | "--help" | "--version" | "-h" | "-V" | "-" => {}
+            _ if word.starts_with('-') => return format!("{QUOTED}{word}").into(),
+            _ => {}
+        }
+        arg.to_owned()
+    })
 }
 
 pub(crate) fn error_context(args: &[impl AsRef<OsStr>]) -> (&str, bool) {
