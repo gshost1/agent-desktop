@@ -16,6 +16,7 @@ use crate::contract::delivery::Delivery;
 use crate::contract::engine::Engine;
 use crate::contract::engine_action::EngineAction;
 use crate::contract::engine_error::EngineError;
+use crate::contract::engine_locator::EngineLocator;
 use crate::contract::node_id::NodeId;
 use crate::contract::observation::Observation;
 use crate::contract::search_hit::SearchHit;
@@ -139,6 +140,18 @@ impl Engine for ReplayEngine {
         self.answer(EngineCall::ChangesSince {
             app: app.clone(),
             version,
+        })
+    }
+
+    fn locate(
+        &self,
+        app: &AppId,
+        locator: &EngineLocator,
+        _deadline: &Deadline,
+    ) -> Result<Vec<NodeId>, EngineError> {
+        self.answer(EngineCall::Locate {
+            app: app.clone(),
+            locator: locator.clone(),
         })
     }
 

@@ -1,4 +1,4 @@
-use crate::{AppId, EngineLocator, NodeId, RefNumber, Target, VerbError};
+use crate::{Anchor, AppId, EngineLocator, RefNumber, Target, VerbError};
 
 use super::{context::VerbContext, qualifier::Qualifier, target_spec::TargetSpec};
 
@@ -67,8 +67,8 @@ pub(crate) fn resolve(
             let (mut nth, mut within, mut after) = (None, None, None);
             match qualifier {
                 Some(Qualifier::Nth(number)) => nth = Some(*number),
-                Some(Qualifier::In(text)) => within = Some(anchor(ctx, app, text)?),
-                Some(Qualifier::After(text)) => after = Some(anchor(ctx, app, text)?),
+                Some(Qualifier::In(text)) => within = Some(Anchor::Text { text: text.clone() }),
+                Some(Qualifier::After(text)) => after = Some(Anchor::Text { text: text.clone() }),
                 None => {}
             }
             let role = role.and_then(role_name);
@@ -88,27 +88,6 @@ pub(crate) fn resolve(
                 segments: segments.clone(),
             },
         }),
-    }
-}
-
-fn anchor(ctx: &mut VerbContext<'_>, app: &AppId, text: &str) -> Result<NodeId, VerbError> {
-    let result = ctx.engine.search(app, text, None, ctx.deadline);
-    let hits = ctx.result(result, Some(app))?;
-    let ids: Vec<_> = hits.into_iter().filter_map(|hit| hit.id).collect();
-    match ids.as_slice() {
-        [] => Err(VerbError::new(
-            "locate_scope_not_found",
-            format!("no anchor matches {text:?}"),
-        )),
-        [id] => Ok(*id),
-        _ => {
-            let mut error = VerbError::new(
-                "locate_ambiguous",
-                format!("several anchors match {text:?}"),
-            );
-            error.add_candidates(ctx.session, app, ids);
-            Err(error)
-        }
     }
 }
 

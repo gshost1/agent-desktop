@@ -1,8 +1,9 @@
 use serde_json::json;
 
 use crate::{
-    Deadline, EngineAction, EngineCall, EngineError, EngineLocator, MemorySessionState, NodeId,
-    PointerButton, RecordedCall, RecordedResult, RefusalCode, RoleWord, SessionState, Target,
+    Anchor, Deadline, EngineAction, EngineCall, EngineError, EngineLocator, MemorySessionState,
+    NodeId, PointerButton, RecordedCall, RecordedResult, RefusalCode, RoleWord, SessionState,
+    Target,
 };
 
 use super::{qualifier::Qualifier, target_spec::TargetSpec, test_support::*, verb::Verb};
@@ -23,42 +24,50 @@ fn click(target: TargetSpec) -> Verb {
     }
 }
 
+fn save_with(within: Option<Anchor>, after: Option<Anchor>) -> Target {
+    Target::Locate {
+        locator: EngineLocator::Match {
+            name: Some("Save".into()),
+            role: Some("button".into()),
+            text: None,
+            within,
+            nth: None,
+            after,
+        },
+    }
+}
+
+fn anchor() -> Option<Anchor> {
+    Some(Anchor::Text {
+        text: "Order 4411".into(),
+    })
+}
+
 #[test]
-fn anchor_refusals_and_locator_fields_precede_delivery() {
+fn in_and_after_send_their_text_to_the_engine_and_its_refusals_pass_through() {
     let app = app(1, "Editor");
+    let left_click = EngineAction::Click {
+        count: 1,
+        button: PointerButton::Left,
+    };
     let mut calls = vec![];
-    for (within, after) in [(Some(NodeId(40)), None), (None, Some(NodeId(40)))] {
-        calls.push(search(&app, "Anchor", vec![]));
-        calls.push(search(
-            &app,
-            "Anchor",
-            vec![hit(None, true), hit(None, false)],
-        ));
-        calls.push(search(
-            &app,
-            "Anchor",
-            vec![hit(Some(40), true), hit(None, true), hit(Some(41), true)],
-        ));
-        calls.push(search(&app, "Anchor", vec![hit(Some(40), false)]));
-        calls.push(action(
-            &app,
-            Target::Locate {
-                locator: EngineLocator::Match {
-                    name: Some("Save".into()),
-                    role: Some("button".into()),
-                    text: None,
-                    within,
-                    nth: None,
-                    after,
+    for target in [save_with(anchor(), None), save_with(None, anchor())] {
+        calls.push(RecordedCall {
+            call: EngineCall::Act {
+                app: app.clone(),
+                target: target.clone(),
+                action: left_click.clone(),
+            },
+            result: RecordedResult::Err {
+                error: EngineError {
+                    code: RefusalCode::LocateScopeNotFound,
+                    message: "no text \"Order 4411\" to look near".into(),
+                    candidates: vec![],
+                    details: None,
                 },
             },
-            EngineAction::Click {
-                count: 1,
-                button: PointerButton::Left,
-            },
-            8,
-            None,
-        ));
+        });
+        calls.push(action(&app, target, left_click.clone(), 8, None));
     }
     let engine = replay(calls);
     let mut state = MemorySessionState::new();
@@ -66,8 +75,8 @@ fn anchor_refusals_and_locator_fields_precede_delivery() {
     let deadline = Deadline::standard().unwrap();
     let mut ctx = context(&engine, &mut state, &deadline);
     for qualifier in [
-        Qualifier::In("Anchor".into()),
-        Qualifier::After("Anchor".into()),
+        Qualifier::In("Order 4411".into()),
+        Qualifier::After("Order 4411".into()),
     ] {
         let command = || {
             click(named(
@@ -76,49 +85,31 @@ fn anchor_refusals_and_locator_fields_precede_delivery() {
                 Some(qualifier.clone()),
             ))
         };
-        for _ in 0..2 {
-            assert_eq!(
-                command().execute(&mut ctx).unwrap_err().code,
-                "locate_scope_not_found"
-            );
-        }
-        let error = command().execute(&mut ctx).unwrap_err();
-        assert_eq!(error.code, "locate_ambiguous");
-        assert_eq!(error.details.unwrap()["candidates"], json!(["e1", "e2"]));
+        assert_eq!(
+            command().execute(&mut ctx).unwrap_err().code,
+            "locate_scope_not_found"
+        );
         command().execute(&mut ctx).unwrap();
     }
     assert_eq!(engine.remaining(), 0);
 }
 
 #[test]
-fn anchors_resolve_the_only_hit_with_an_id() {
+fn resolving_a_text_anchor_asks_the_engine_nothing() {
     let app = app(1, "Editor");
-    let engine = replay(vec![
-        search(&app, "Anchor", vec![hit(None, true), hit(Some(40), false)]),
-        search(&app, "Anchor", vec![hit(Some(40), false), hit(None, true)]),
-    ]);
+    let engine = replay(vec![]);
     let mut state = MemorySessionState::new();
     let deadline = Deadline::standard().unwrap();
     let mut ctx = context(&engine, &mut state, &deadline);
-    for (qualifier, within, after) in [
-        (Qualifier::In("Anchor".into()), Some(NodeId(40)), None),
-        (Qualifier::After("Anchor".into()), None, Some(NodeId(40))),
-    ] {
-        let spec = named("Save", None, Some(qualifier));
-        assert_eq!(
-            super::target::resolve(&mut ctx, &app, &spec).unwrap(),
-            Target::Locate {
-                locator: EngineLocator::Match {
-                    name: Some("Save".into()),
-                    role: None,
-                    text: None,
-                    within,
-                    nth: None,
-                    after,
-                },
-            }
-        );
-    }
+    let spec = named(
+        "Save",
+        Some(RoleWord::Button),
+        Some(Qualifier::In("Order 4411".into())),
+    );
+    assert_eq!(
+        super::target::resolve(&mut ctx, &app, &spec).unwrap(),
+        save_with(anchor(), None)
+    );
     assert_eq!(engine.remaining(), 0);
 }
 
@@ -133,7 +124,7 @@ fn menu_paths_stay_live_and_engine_codes_use_the_wire_name() {
         count: 1,
         button: PointerButton::Left,
     };
-    let code = RefusalCode::AmbiguousTarget;
+    let code = RefusalCode::LocateAmbiguous;
     let engine = replay(vec![
         action(
             &app,
@@ -171,38 +162,51 @@ fn menu_paths_stay_live_and_engine_codes_use_the_wire_name() {
     assert_eq!(engine.remaining(), 0);
 }
 
-#[test]
-fn read_resolves_name_errors_nth_and_success_in_model_order() {
-    let app = app(1, "Editor");
-    let model = || {
-        observation(
-            &app,
-            vec![
-                control(12, "Item", RoleWord::Button),
-                control(13, "Item", RoleWord::Button),
-            ],
-        )
-        .model
-    };
-    let mut calls = (0..4)
-        .map(|_| {
-            record(
-                EngineCall::Model {
-                    app: app.clone(),
-                    window: None,
-                },
-                model(),
-            )
-        })
-        .collect::<Vec<_>>();
-    calls.push(record(
-        EngineCall::Read {
-            app: app.clone(),
-            scope: Some(NodeId(13)),
+fn item_locator(name: &str, nth: Option<u32>) -> EngineLocator {
+    EngineLocator::Match {
+        name: Some(name.into()),
+        role: Some("button".into()),
+        text: None,
+        within: None,
+        nth,
+        after: None,
+    }
+}
+
+fn refused(call: EngineCall, code: RefusalCode) -> RecordedCall {
+    RecordedCall {
+        call,
+        result: RecordedResult::Err {
+            error: EngineError {
+                code,
+                message: "refused".into(),
+                candidates: vec![],
+                details: None,
+            },
         },
-        "second",
-    ));
-    let engine = replay(calls);
+    }
+}
+
+#[test]
+fn read_resolves_names_through_the_engines_locate() {
+    let app = app(1, "Editor");
+    let locate = |name: &str, nth| EngineCall::Locate {
+        app: app.clone(),
+        locator: item_locator(name, nth),
+    };
+    let engine = replay(vec![
+        refused(locate("Unknown", None), RefusalCode::LocateNotFound),
+        record(locate("Item", None), vec![NodeId(12), NodeId(13)]),
+        refused(locate("Item", Some(3)), RefusalCode::LocateNthOutOfRange),
+        record(locate("Item", Some(2)), vec![NodeId(13)]),
+        record(
+            EngineCall::Read {
+                app: app.clone(),
+                scope: Some(NodeId(13)),
+            },
+            "second",
+        ),
+    ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
     let deadline = Deadline::standard().unwrap();

@@ -1,5 +1,5 @@
 {
-  "contract_version": 9,
+  "contract_version": 17,
   "calls": [
     {
       "call": {
@@ -9,7 +9,8 @@
       "value": [
         {
           "pid": 42,
-          "name": "Editor"
+          "name": "Editor",
+          "started_ms": 1700000000000
         }
       ]
     },
@@ -18,7 +19,8 @@
         "method": "model",
         "app": {
           "pid": 42,
-          "name": "Editor"
+          "name": "Editor",
+          "started_ms": 1700000000000
         },
         "window": null
       },
@@ -26,7 +28,8 @@
       "value": {
         "app": {
           "pid": 42,
-          "name": "Editor"
+          "name": "Editor",
+          "started_ms": 1700000000000
         },
         "version": 7,
         "windows": [],
@@ -38,7 +41,8 @@
         "method": "act",
         "app": {
           "pid": 42,
-          "name": "Editor"
+          "name": "Editor",
+          "started_ms": 1700000000000
         },
         "target": {
           "type": "id",

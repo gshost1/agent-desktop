@@ -22,7 +22,7 @@ pub(crate) fn checked(
         _ => {
             let result = ctx.engine.model(&app, None, ctx.deadline);
             let model = ctx.result(result, Some(&app))?;
-            let id = model_target::model_node(ctx, &app, &model, resolved)?;
+            let id = model_target::node_id(ctx, &app, resolved)?;
             resolved = Target::Id { id };
             model_target::control_at(&model, id).map(|control| control.role)
         }

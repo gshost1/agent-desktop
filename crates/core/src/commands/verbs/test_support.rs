@@ -15,6 +15,7 @@ pub(super) fn app(pid: i32, name: &str) -> AppId {
         pid,
         name: name.into(),
         bundle_id: None,
+        started_ms: 1_700_000_000_000,
     }
 }
 
@@ -79,6 +80,7 @@ pub(super) fn observation(app: &AppId, items: Vec<Item>) -> Observation {
                     kind: BlockKind::Group,
                     label: None,
                     items,
+                    rows_below: None,
                 },
             }],
             menubar: None,

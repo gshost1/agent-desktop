@@ -114,6 +114,22 @@ fn replay_model_check_pair(role: RoleWord, target: TargetSpec) {
             },
             &model,
         ));
+        if let TargetSpec::Name { name, .. } = &target {
+            calls.push(record(
+                EngineCall::Locate {
+                    app: app.clone(),
+                    locator: EngineLocator::Match {
+                        name: Some(name.clone()),
+                        role: None,
+                        text: None,
+                        within: None,
+                        nth: None,
+                        after: None,
+                    },
+                },
+                vec![id],
+            ));
+        }
         calls.push(action(
             &app,
             Target::Id { id },

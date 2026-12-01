@@ -66,11 +66,12 @@ impl SessionState for RecordingSession {
 }
 
 #[test]
-fn commits_refs_printed_by_ambiguous_target_errors() {
+fn commits_refs_printed_by_locate_ambiguous_errors() {
     let app = AppId {
         pid: 42,
         name: "Editor".into(),
         bundle_id: None,
+        started_ms: 1_700_000_000_000,
     };
     let mut session = RecordingSession::default();
     session.set_current_app(&app);
@@ -81,7 +82,7 @@ fn commits_refs_printed_by_ambiguous_target_errors() {
         },
         result: RecordedResult::Err {
             error: EngineError {
-                code: RefusalCode::AmbiguousTarget,
+                code: RefusalCode::LocateAmbiguous,
                 message: "choose a control".into(),
                 candidates: vec![NodeId(10), NodeId(20)],
                 details: None,
@@ -96,7 +97,7 @@ fn commits_refs_printed_by_ambiguous_target_errors() {
         app: None,
     };
     let error = execute_verb(Verb::Read(None), &mut context).unwrap_err();
-    assert_eq!(error.code, "ambiguous_target");
+    assert_eq!(error.code, "locate_ambiguous");
     assert_eq!(error.details.unwrap()["candidates"], json!(["e1", "e2"]));
     assert_eq!(session.commits, 1);
     assert_eq!(
@@ -115,6 +116,7 @@ fn a_failed_commit_replaces_the_reply_with_the_storage_error() {
         pid: 42,
         name: "Editor".into(),
         bundle_id: None,
+        started_ms: 1_700_000_000_000,
     };
     let mut session = RecordingSession {
         fail_commit: true,
