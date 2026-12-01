@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v3 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v4 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -41,7 +41,7 @@ Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokeni
   `PlatformAdapter` that is built first so the surface lead works from day 1, and `ResidentEngine`,
   which keeps AX elements and AXObserver subscriptions alive in the resident process. Selected by
   `DESKREF_ENGINE=legacy|resident`; the default flips after gate 10.5, then the legacy adapter is deleted.
-- A non-macOS stub `Engine` (every call `PLATFORM_NOT_SUPPORTED`) keeps `src/` building and the replay
+- A non-macOS stub `Engine` in core's `engine/` domain (every call `PLATFORM_NOT_SUPPORTED`) keeps `src/` building and the replay
   tests running on Linux CI and on worker VMs.
 - Every contract type is `serde`. It crosses the socket, and the surface is tested by replaying recorded
   JSON with no app running.
@@ -169,7 +169,7 @@ Settle   = Quiet { ms } | Capped { ms }
 
 | Area | Owns |
 |---|---|
-| Engine lead | `crates/macos/**`, `crates/core/src/{adapter,tree,actions,actionability,locator,wait}/**`, a new core `engine/` domain for the platform-free model, diff, elision and settle logic (testable on Linux) |
+| Engine lead | `crates/macos/**`, `crates/core/src/{adapter,tree,actions,actionability,locator,wait,system}/**`, a new core `engine/` domain for the platform-free model, diff, elision and settle logic (testable on Linux) |
 | Surface lead | `src/{cli,cli_args,dispatch,mcp,batch,command_policy,daemon}/**`, `crates/core/src/{commands,snapshot,refs,response,view}/**`, the socket protocol, `spec/format-2.0.md`, usage text, `skills/agent-desktop*/**`, golden CLI tests |
 | Cut and gates lead | deletions of `crates/{windows,linux,ffi,web}/**` and their tests, probes, e2e harnesses and docs pages; `.github/**`, `scripts/**`, `tests/e2e/**`, `apps/docs/**`, `release/1.x`, and macOS CI, e2e and perf runs on xnulinux (macOS on Linux, GCP), which replaces the hosted macOS jobs #326 turned off |
 | Orchestrator | `crates/core/src/contract/**`, this file, every `Cargo.toml`, `AGENTS.md`, `CONCEPTS.md`, merges into `feat/deskref-2` |
