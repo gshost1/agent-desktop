@@ -7,7 +7,7 @@ This file pins every text deskref prints. The shared format core is tabref's for
 or change. Lines marked **(core)** restate the core for the reader; the core wins where they differ. Until the core
 is published, the (core) lines are deskref's proposal to tabref and may change with it.
 
-Core pin: `tabref spec/format-0.3.md @ <commit pending>`.
+Core pin: `tabref spec/format-0.3.md @ <commit pending>` (branch `docs/format-0.3`, draft PR into `feat/mirror-0.3`).
 
 Every example in this file is a golden test (§11). An example that the binary does not print byte for byte is a
 defect in one of the two. Until the R1 Mac capture lands, the examples are hand-written; R1 replaces them with
@@ -181,7 +181,7 @@ A reply is a receipt line, then the delta. It never replaces the view; the full 
 | Uncertain | `sent click e35 button Save, result unknown (CODE): read the view before you retry` |
 | NotDelivered | `error CODE: <message>` (§8) |
 | fill, type, select with readback | `ok fill e30 textbox Save As = "report.txt"` (the value read back) |
-| Settle cap | an extra line after the receipt: `settle: cap 5s, still changing` |
+| Settle cap | an extra line after the receipt: `settle: cap 5s, still changing` **(core)**; a cap set by the command's deadline has its own fixed line, text from the core |
 
 Verified signals print as short phrases: `value read back`, `sheet closed`, `window opened`, `menu opened`,
 `state changed`, `focus moved`.
@@ -272,9 +272,11 @@ Font Book, Activity Monitor, Safari window chrome, an alert, an Electron app, th
 
 ## 12. Open with the tabref surface lead
 
-1. Ref numbering at first print (§4) instead of 0.2's pre-order over unprinted nodes.
+Agreed (tabref contract #134, 9d33e311): refs are numbered at first print from one grow-only counter on disk; the
+settle cap is 5 s in both tools, so one line serves both.
+
+Open, exact text due in tabref's S0:
 2. Delta line forms (§5.2) and agent-data-gen's ten §4 points: pinned `no visible change`, labels on removed and
    changed items, full-view reason lines, the 40-line cap, action changes before background ones, `reordered`.
-3. The settle-cap line with the number filled in (tabref 8s, deskref 5s).
 4. Modal blocks on top (§3.2) as the general form of tabref's `dialog` lines.
 5. The `Uncertain` receipt wording (§5.1), shared with tabref's PR #118/#120 rule.
