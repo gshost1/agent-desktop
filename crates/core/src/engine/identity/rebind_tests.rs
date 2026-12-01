@@ -235,3 +235,78 @@ fn focus_follows_the_rebound_id() {
     assert_eq!(rebind(&previous, &mut current, &mut table).len(), 1);
     assert_eq!(current.focused, Some(old_id));
 }
+
+#[test]
+fn a_rebound_control_takes_its_held_block_along() {
+    let (previous, mut current, mut table, old_id) = pair(RoleWord::Button, "Save", "Save");
+    let new_id = first_control(&current).id;
+    let held_id = table.assign(&key("held")).unwrap();
+    current.windows[0].body.items.push(Item::Block(Block {
+        id: held_id,
+        kind: BlockKind::Held { owner: new_id },
+        label: None,
+        items: Vec::new(),
+        rows_below: None,
+    }));
+    assert_eq!(rebind(&previous, &mut current, &mut table).len(), 1);
+    let Item::Block(held) = &current.windows[0].body.items[1] else {
+        panic!("the held block follows its owner");
+    };
+    assert_eq!(held.kind, BlockKind::Held { owner: old_id });
+}
+
+fn held(table: &mut NodeTable, path: &str, owner: NodeId, items: Vec<Item>) -> Item {
+    Item::Block(Block {
+        id: table.assign(&key(path)).unwrap(),
+        kind: BlockKind::Held { owner },
+        label: None,
+        items,
+        rows_below: None,
+    })
+}
+
+#[test]
+fn a_rebound_holder_keeps_its_held_block_id_and_its_contents_rebind_too() {
+    let mut table = NodeTable::with_salt(3);
+    let old_field = control(&mut table, "field-old", RoleWord::Textbox, "Search", false);
+    let old_clear = control(&mut table, "clear-old", RoleWord::Button, "Clear", false);
+    let (old_field_id, old_clear_id) = (old_field.id, old_clear.id);
+    let old_held = held(
+        &mut table,
+        "held-old",
+        old_field_id,
+        vec![Item::Control(old_clear)],
+    );
+    let Item::Block(old_block) = &old_held else {
+        unreachable!()
+    };
+    let old_held_id = old_block.id;
+    let previous = model(&mut table, vec![Item::Control(old_field), old_held], None);
+
+    let new_field = control(&mut table, "field-new", RoleWord::Textbox, "Search", false);
+    let new_clear = control(&mut table, "clear-new", RoleWord::Button, "Clear", false);
+    let new_held = held(
+        &mut table,
+        "held-new",
+        new_field.id,
+        vec![Item::Control(new_clear)],
+    );
+    let mut current = model(&mut table, vec![Item::Control(new_field), new_held], None);
+    current.windows[0].id = previous.windows[0].id;
+    current.windows[0].body.id = previous.windows[0].body.id;
+
+    rebind(&previous, &mut current, &mut table);
+    let items = &current.windows[0].body.items;
+    let (Item::Control(field), Item::Block(block)) = (&items[0], &items[1]) else {
+        panic!("control then held block");
+    };
+    assert_eq!(field.id, old_field_id);
+    assert_eq!(block.id, old_held_id);
+    assert_eq!(
+        block.kind,
+        BlockKind::Held {
+            owner: old_field_id
+        }
+    );
+    assert!(matches!(&block.items[..], [Item::Control(clear)] if clear.id == old_clear_id));
+}

@@ -59,6 +59,17 @@ fn rename_block(
     table: &NodeTable,
     aliases: &mut Vec<(crate::engine::node_key::NodeKey, NodeId)>,
 ) {
+    if let crate::BlockKind::Held { owner } = &mut block.kind
+        && let Some(old) = renames.get(owner)
+    {
+        *owner = *old;
+    }
+    if let Some(old) = renames.get(&block.id) {
+        if let Some(key) = table.key_of(block.id) {
+            aliases.push((key.clone(), *old));
+        }
+        block.id = *old;
+    }
     for item in &mut block.items {
         match item {
             Item::Control(control) => rename_control(control, renames, table, aliases),
@@ -82,4 +93,24 @@ fn rename_control(
     }
     control.id = *old;
     control.rebound = true;
+}
+
+/// Every held block in the model as `(owner, block id)`.
+pub(crate) fn held_blocks(model: &AppModel) -> Vec<(NodeId, NodeId)> {
+    let mut found = Vec::new();
+    for window in &model.windows {
+        collect_held(&window.body, &mut found);
+    }
+    found
+}
+
+fn collect_held(block: &Block, found: &mut Vec<(NodeId, NodeId)>) {
+    if let crate::BlockKind::Held { owner } = block.kind {
+        found.push((owner, block.id));
+    }
+    for item in &block.items {
+        if let Item::Block(inner) = item {
+            collect_held(inner, found);
+        }
+    }
 }
