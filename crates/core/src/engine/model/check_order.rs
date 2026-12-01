@@ -155,12 +155,23 @@ fn check_unique_titles(records: &[Change]) -> Result<(), ApplyError> {
     Ok(())
 }
 
+/// Whether removing `inner` repeats part of `outer`'s removal: `inner` sat inside `outer` in the old model and
+/// neither it nor an ancestor of it inside `outer` leaves through a `Moved` anywhere in the set.
+fn nested_in(removals: Removals<'_>, outer: NodeId, inner: NodeId) -> bool {
+    let (ranges, _, moved_at) = removals;
+    old_contains(ranges, outer, inner)
+        && !moved_at.keys().any(|&moved| {
+            moved != outer
+                && old_contains(ranges, outer, moved)
+                && old_contains(ranges, moved, inner)
+        })
+}
+
 fn check_nested_removals(removals: Removals<'_>) -> Result<(), ApplyError> {
     let (_, removed_roots, _) = removals;
     for &(outer_id, outer_idx) in removed_roots {
         for &(inner_id, inner_idx) in removed_roots {
-            if outer_idx != inner_idx && inside_at_removal(removals, outer_id, outer_idx, inner_id)
-            {
+            if outer_idx != inner_idx && nested_in(removals, outer_id, inner_id) {
                 return Err(ApplyError {
                     index: inner_idx.max(outer_idx),
                     message: format!(
