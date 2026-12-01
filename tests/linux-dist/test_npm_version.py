@@ -29,7 +29,7 @@ class InstalledVersionTests(unittest.TestCase):
                     path.write_text(body)
                     path.chmod(0o700)
 
-                version = json.dumps({"ok": True, "data": {"os": "linux", "target": "x86_64"}})
+                version = "deskref 1.6.0"
                 executable("uname", "#!/bin/sh\necho x86_64\n")
                 executable("node", f'''#!{sys.executable}
 import sys
