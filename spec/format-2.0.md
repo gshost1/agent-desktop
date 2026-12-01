@@ -40,7 +40,7 @@ Also
   deskref open "App" [--window N]          start or bring forward an app or window
   deskref wait --text X | --gone X | --window X
   deskref do <<'EOF'                       known steps, one per line, stops at an error
-  Quit an app: press cmd+q. STALE_REF: the element is gone; use the view it printed.
+  Quit an app: press cmd+q. stale_ref: the element is gone; use the view it printed.
 ```
 
 `deskref help more` prints the rare flags (§9). `deskref <verb> --help` prints that verb's flags.
@@ -62,7 +62,7 @@ Fourteen verbs. The first eleven are tabref's, with tabref's meaning.
 | `scroll` | `down\|up\|T [--until TEXT] [--to-end]` | receipt + delta |
 | `find` | `TEXT [--role R]` | matches (core find format), off-screen ones marked |
 | `read` | `[T]` | plain text of the window, block or element |
-| `wait` | `--text X \| --gone X \| --window X \| --ref T --state S` | `ok` line, or `error TIMEOUT` with the view |
+| `wait` | `--text X \| --gone X \| --window X \| --ref T --state S` | `ok` line, or `error timeout` with the view |
 | `do` | heredoc on stdin | each step's own output, in order; stops at the first error **(core)** |
 
 The app a command acts on: `--app A` when given, else the app of the last view printed in this session, else the
@@ -164,7 +164,7 @@ p90 ≤ 4,000 Ouro tokens and every fixture prints at most half its 1.6 `--lines
 - **(core)** `eN`. One counter per session, across all apps, from `e1`, grow-only, kept on disk with the session.
   A number is never given to two elements. A ref is numbered when it is first printed, so printed refs stay dense.
 - A ref names one element of one app. Used while another app is current, it acts on its own app.
-- A ref whose element is gone: `error STALE_REF: e12 is gone (button Save)` and then the app's current view.
+- A ref whose element is gone: `error stale_ref: e12 is gone (button Save)` and then the app's current view.
 - An element the engine `rebound` (contract §2) keeps its ref.
 
 ## 5. Action replies
@@ -178,8 +178,8 @@ A reply is a receipt line, then the delta. It never replaces the view; the full 
 |---|---|
 | Verified | `ok click e35 button Save (verified: sheet closed)` |
 | Delivered | `ok click e35 button Save` |
-| Uncertain | `sent click e35 button Save, result unknown (CODE): read the view before you retry` |
-| NotDelivered | `error CODE: <message>` (§8) |
+| Uncertain | `sent click e35 button Save, result unknown (code): read the view before you retry` |
+| NotDelivered | `error code: <message>` (§8) |
 | fill, type, select with readback | `ok fill e30 textbox Save As = "report.txt"` (the value read back) |
 | Settle cap | an extra line after the receipt: `settle: cap 5s, still changing` **(core)**; a cap set by the command's deadline has its own fixed line, text from the core |
 
@@ -188,12 +188,14 @@ Verified signals print as short phrases: `value read back`, `sheet closed`, `win
 
 ### 5.2 Delta
 
-**(core)** One line per change, in model order, the action's own changes before background ones:
+**(core)** One line per change, in model order. The action's own changes come first; ids in `ChangeSet.churn`
+(changed in 2 of the last 8 versions: clocks, progress bars) fold into one closing line,
+`~ N controls keep changing (e3, e9, …)`.
 
 | Change | Line |
 |---|---|
 | Added | `+ [e44 button Export]`, or `+ in "Toolbar": [e44 button Export]` when the parent is not the window body |
-| Removed | `- [e7 button Delete]` (the item as it was) |
+| Removed | `removed e12 button "Edit…"` (the item as it was, from `Removed.item`) |
 | Text | `~ "3 items" -> "4 items"` |
 | Value | `~ e9 textbox Name = "a" -> "ab"` |
 | States | `~ e5 checkbox Bold (checked)` (the new states) |
@@ -215,11 +217,11 @@ Desktop additions:
 
 **(core)** `T` is a ref (`e5`), a quoted name (`"Save"`), a role and name (`button "Save"`), with `nth N`,
 `in "<text>"` (inside the block or row holding the text), `after "<text>"`. A name that matches several controls
-fails `AMBIGUOUS_TARGET` and lists them with refs.
+fails `ambiguous_target` and lists them with refs.
 
 Desktop additions:
 - `menu "File > Export > PDF"`: the menu path from the menubar. Each segment is matched against the live menu. A
-  missing, repeated or disabled segment fails before anything is pressed: `error ELEMENT_NOT_FOUND: no "Export"
+  missing, repeated or disabled segment fails before anything is pressed: `error element_not_found: no "Export"
   in menu "File"; it has: New, Open…, Save, Save As…, Close`.
 - Segment text matches the menu item's title exactly, then case-insensitively, then with a trailing `…` ignored.
 
@@ -237,19 +239,19 @@ apps (frontmost first):
 
 ## 8. Errors
 
-**(core)** `error CODE: <message>`, one line, then a suggestion line when one applies, then the view when the
-error leaves the agent without one. Codes are today's `ErrorCode` set (contract §5).
+**(core)** `error code: <message>`, one line, then a suggestion line when one applies, then the view when the
+error leaves the agent without one. Codes are the contract's `RefusalCode` set, snake_case like tabref's (`stale_ref`, `ambiguous_target`).
 
 Desktop lines:
 
 | Code | Line |
 |---|---|
-| `APP_NOT_FOUND` | `error APP_NOT_FOUND: no app named "Txt Edit"; running: TextEdit, Finder, Safari` |
-| `WINDOW_NOT_FOUND` | `error WINDOW_NOT_FOUND: TextEdit has no window 3; it has 2: deskref open "TextEdit"` |
-| `PERM_DENIED` | `error PERM_DENIED: Accessibility is off for this terminal; turn it on in System Settings > Privacy & Security > Accessibility` |
-| `APP_UNRESPONSIVE` | `error APP_UNRESPONSIVE: TextEdit did not answer in 5s; try again or deskref wait --window <title>` |
-| `STALE_REF` | §4 |
-| `TIMEOUT` (wait) | `error TIMEOUT: "Saved" did not appear in 10s` and the view |
+| `app_not_found` | `error app_not_found: no app named "Txt Edit"; running: TextEdit, Finder, Safari` |
+| `window_not_found` | `error window_not_found: TextEdit has no window 3; it has 2: deskref open "TextEdit"` |
+| `perm_denied` | `error perm_denied: Accessibility is off for this terminal; turn it on in System Settings > Privacy & Security > Accessibility` |
+| `app_unresponsive` | `error app_unresponsive: TextEdit did not answer in 5s; try again or deskref wait --window <title>` |
+| `stale_ref` | §4 |
+| `timeout` (wait) | `error timeout: "Saved" did not appear in 10s` and the view |
 
 ## 9. Rare flags (`deskref help more`)
 
