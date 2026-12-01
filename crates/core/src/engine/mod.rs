@@ -2,5 +2,8 @@
 //! engine implementations that sit on `PlatformAdapter` (spec/engine-contract-2.0.md §2-§7).
 
 pub(crate) mod id_assigner;
+pub(crate) mod identity;
+pub(crate) mod legacy;
+pub(crate) mod model;
 pub(crate) mod node_key;
 pub(crate) mod stub_engine;
