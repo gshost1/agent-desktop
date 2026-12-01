@@ -10,6 +10,7 @@ use super::*;
 struct RecordingSession {
     state: MemorySessionState,
     commits: usize,
+    fail_commit: bool,
 }
 
 impl SessionState for RecordingSession {
@@ -55,6 +56,11 @@ impl SessionState for RecordingSession {
 
     fn commit(&mut self) -> Result<(), SessionError> {
         self.commits += 1;
+        if self.fail_commit {
+            return Err(SessionError::Storage {
+                message: "disk full".into(),
+            });
+        }
         self.state.commit()
     }
 }
@@ -100,5 +106,39 @@ fn commits_refs_printed_by_ambiguous_target_errors() {
             id: NodeId(20),
         })
     );
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn a_failed_commit_replaces_the_reply_with_the_storage_error() {
+    let app = AppId {
+        pid: 42,
+        name: "Editor".into(),
+        bundle_id: None,
+    };
+    let mut session = RecordingSession {
+        fail_commit: true,
+        ..RecordingSession::default()
+    };
+    session.set_current_app(&app);
+    let engine = ReplayEngine::new(Recording::new(vec![RecordedCall {
+        call: EngineCall::Read {
+            app: app.clone(),
+            scope: None,
+        },
+        result: RecordedResult::Ok {
+            value: json!("the window's text"),
+        },
+    }]));
+    let deadline = Deadline::standard().unwrap();
+    let mut context = VerbContext {
+        engine: &engine,
+        session: &mut session,
+        deadline: &deadline,
+        app: None,
+    };
+    let error = execute_verb(Verb::Read(None), &mut context).unwrap_err();
+    assert!(error.message.contains("disk full"), "{}", error.message);
+    assert_eq!(session.commits, 1);
     assert_eq!(engine.remaining(), 0);
 }

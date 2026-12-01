@@ -20,8 +20,21 @@ fn stale(number: RefNumber) -> VerbError {
 }
 
 fn ref_number(text: &str) -> Result<RefNumber, VerbError> {
-    RefNumber::parse(text)
-        .ok_or_else(|| VerbError::new("ref_malformed", format!("invalid ref {text:?}")))
+    if let Some(number) = RefNumber::parse(text) {
+        return Ok(number);
+    }
+    let digits = text.strip_prefix('e').unwrap_or_default();
+    if !digits.is_empty() && !digits.starts_with('0') && digits.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Err(VerbError::new(
+            "stale_ref",
+            format!("this session did not give {text}"),
+        ));
+    }
+    Err(VerbError::new(
+        "ref_malformed",
+        format!("invalid ref {text:?}"),
+    ))
 }
 
 pub(crate) fn resolve(

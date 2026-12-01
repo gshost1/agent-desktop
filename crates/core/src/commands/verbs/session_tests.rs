@@ -133,6 +133,17 @@ fn snapshot_refs_are_session_wide_and_move_the_action_cursor() {
         "ref_malformed"
     );
     assert_eq!(click("e9").execute(&mut ctx).unwrap_err().code, "stale_ref");
+    assert_eq!(
+        click("e99999999999999999999")
+            .execute(&mut ctx)
+            .unwrap_err()
+            .code,
+        "stale_ref"
+    );
+    assert_eq!(
+        click("e012").execute(&mut ctx).unwrap_err().code,
+        "ref_malformed"
+    );
     click("e1").execute(&mut ctx).unwrap();
     assert_eq!(ctx.session.cursor(&first), Some(8));
     ctx.session.set_current_app(&other);
