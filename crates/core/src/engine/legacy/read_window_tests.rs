@@ -111,8 +111,14 @@ fn menubar_read_failure_keeps_the_previous_menu_and_allows_window_reads() {
     let app = engine.apps(&deadline).unwrap().remove(0);
     let mut menu = node("menubar", "Menu bar");
     menu.children.push(node("menuitem", "File"));
-    engine.adapter.seams.lock().unwrap().effects.menubar_error =
-        Some(AdapterError::internal("menu busy"));
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .menubar_error = Some(AdapterError::internal("menu busy"));
     engine
         .adapter
         .trees
@@ -124,11 +130,24 @@ fn menubar_read_failure_keeps_the_previous_menu_and_allows_window_reads() {
     assert!(without_menu.menubar.is_none());
     assert_eq!(without_menu.windows.len(), 2);
 
-    engine.adapter.seams.lock().unwrap().effects.menubar_error = None;
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .menubar_error = None;
     let with_menu = engine.model(&app, None, &deadline).unwrap();
     assert!(with_menu.menubar.is_some());
-    engine.adapter.seams.lock().unwrap().effects.menubar_error =
-        Some(AdapterError::internal("menu busy again"));
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .menubar_error = Some(AdapterError::internal("menu busy again"));
     engine
         .adapter
         .trees
@@ -152,9 +171,17 @@ fn menubar_read_failure_keeps_the_previous_menu_and_allows_window_reads() {
     assert_eq!(after.menubar, with_menu.menubar);
     assert!(after.version > with_menu.version);
 
-    engine.adapter.seams.lock().unwrap().effects.menubar_error = Some(
-        AdapterError::surface_absent(SnapshotSurface::Menubar, "no menu"),
-    );
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .menubar_error = Some(AdapterError::surface_absent(
+        SnapshotSurface::Menubar,
+        "no menu",
+    ));
     assert!(
         engine
             .model(&app, None, &deadline)

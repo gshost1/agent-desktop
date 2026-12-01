@@ -1,14 +1,14 @@
 use super::{
     action_for, action_settle::ActionSettle, app_state::LegacyAppState, delivery_for,
-    legacy_engine::LegacyEngine, live_app::LiveApp, locate, model_walk, read_window,
-    window_inventory,
+    legacy_engine::LegacyEngine, live_app::LiveApp, locate, locate_read, model_walk, press,
+    read_window, scroll_target, window_inventory,
 };
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::tree::state::{SECURE, SECURE_VALUE_MASK, has_state};
 use crate::wait::deadline::enter_scope;
 use crate::{
-    Action, ActionOutcome, AppId, AppModel, CommandContext, Deadline, Delivery, EngineAction,
-    EngineError, EngineLocator, KeyCombo, NodeId, PlatformAdapter, PointerButton, Readback,
+    Action, ActionOutcome, ActionRequest, AppId, AppModel, CommandContext, Deadline, Delivery,
+    EngineAction, EngineError, EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback,
     RefusalCode, ScrollTo, Target,
 };
 
@@ -20,6 +20,13 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         action: &EngineAction,
         deadline: Deadline,
     ) -> Result<ActionOutcome, EngineError> {
+        if !self.pointer_input {
+            match action {
+                EngineAction::Hover => return Err(delivery_for::pointer_required("hover")),
+                EngineAction::Drag { .. } => return Err(delivery_for::pointer_required("drag")),
+                _ => {}
+            }
+        }
         let menu = match target {
             Target::Locate {
                 locator: EngineLocator::MenuPath { segments },
@@ -62,24 +69,44 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     segments: segments.clone(),
                 };
                 live.verify(&self.adapter, deadline)?;
-                let delivery =
-                    delivery_for::result(self.adapter.press_menu_path(&request, deadline))?;
+                let delivery = delivery_for::result(
+                    &live.info.name,
+                    self.adapter.press_menu_path(&request, deadline),
+                )?;
                 (id, None, delivery)
-            } else if let EngineAction::Press {
-                key,
-                in_target: false,
-            } = action
+            } else if let EngineAction::Press { key, in_target } = action
+                && (!in_target
+                    || matches!(target, Target::Id { id } if state.window_id(*id).is_some()))
             {
                 let id = locate::resolve(&before, &state.descriptions, target)?;
                 let window = model_walk::window_of(&before, id);
-                let adapter_window = window.and_then(|id| state.window_id(id));
                 let combo = action_for::key_combo(&self.adapter, key)?;
-                let delivery =
-                    press_window_key(&self.adapter, live, adapter_window, &combo, deadline)?;
-                (id, window, delivery)
+                let lease = press::prepare(&self.adapter, live, deadline)?;
+                let focused = if *in_target {
+                    None
+                } else {
+                    press::focused_window(&self.adapter, live, &mut state.table, lease.deadline())?
+                };
+                let adapter_window = window
+                    .filter(|_| *in_target)
+                    .map(|id| state.window_id(id).ok_or_else(locate::stale))
+                    .transpose()?;
+                let delivery = press::deliver(&self.adapter, live, adapter_window, &combo, &lease)?;
+                let settle_window = focused.or(window);
+                let target = if *in_target {
+                    id
+                } else {
+                    settle_window.unwrap_or(id)
+                };
+                (target, settle_window, delivery)
             } else {
                 let id = locate::resolve(&before, &state.descriptions, target)?;
-                let dispatch = if matches!(target, Target::Block { .. }) {
+                let window_scroll = state.window_id(id).is_some()
+                    && matches!(action, EngineAction::Scroll { to } if !matches!(to, ScrollTo::Into { .. }));
+                let block_target = matches!(target, Target::Block { .. });
+                let dispatch = if window_scroll {
+                    scroll_target::main_area(&before, state, id)?
+                } else if block_target {
                     block_dispatch(&before, state, id, action)?
                 } else {
                     id
@@ -99,7 +126,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     let handle = self
                         .adapter
                         .resolve_element_strict(entry, deadline)
-                        .map_err(delivery_for::adapter_refusal)?;
+                        .map_err(|error| delivery_for::adapter_refusal(&live.info.name, error))?;
                     let request = SelectTextRequest {
                         text: text.clone(),
                         before: prefix.clone(),
@@ -107,6 +134,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     };
                     live.verify(&self.adapter, deadline)?;
                     let delivery = delivery_for::result(
+                        &live.info.name,
                         self.adapter.select_text(&handle, &request, deadline),
                     )?;
                     (model_walk::window_of(&before, id), delivery)
@@ -117,17 +145,27 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     let entry = action_for::entry(state, dispatch_id)?;
                     let window = model_walk::window_of(&before, dispatch_id);
                     live.verify(&self.adapter, deadline)?;
-                    let delivery = if matches!(target, Target::Block { .. })
-                        && matches!(mapped, Action::Scroll(..))
-                    {
-                        scroll_block(&self.adapter, live, entry, mapped, deadline)?
+                    let scroll = (block_target || window_scroll) && matches!(mapped, Action::Scroll(..));
+                    let context = CommandContext::default().with_headed(self.pointer_input);
+                    let request = action_for::request(&context, mapped, deadline);
+                    let delivery = if scroll {
+                        scroll_block(&self.adapter, live, entry, request, deadline)?
                     } else {
-                        delivery_for::result(crate::ref_action::execute_entry_with_context(
+                        let result = crate::ref_action::execute_entry_with_context(
                             &self.adapter,
                             entry,
-                            action_for::request(mapped, deadline),
-                            &CommandContext::default(),
-                        ))?
+                            request,
+                            &context,
+                        );
+                        if !self.pointer_input
+                            && let Some(refusal) = result
+                                .as_ref()
+                                .err()
+                                .and_then(|error| delivery_for::pointer_policy_refusal(action, error))
+                        {
+                            return Err(refusal);
+                        }
+                        delivery_for::result(&live.info.name, result)?
                     };
                     (window, delivery)
                 };
@@ -183,14 +221,7 @@ fn refresh_target(
             if !state.table.knows(*id) {
                 return Err(locate::stale());
             }
-            let window = if state.window_id(*id).is_some() {
-                Some(*id)
-            } else {
-                state
-                    .history
-                    .latest()
-                    .and_then(|model| model_walk::window_of(model, *id))
-            };
+            let window = state.window_for_node(*id);
             read_window::refresh(adapter, live, state, window, deadline).map_err(|error| {
                 if error.code == RefusalCode::WindowNotFound {
                     locate::stale()
@@ -199,9 +230,7 @@ fn refresh_target(
                 }
             })
         }
-        Target::Locate { locator } => {
-            read_window::refresh_locator(adapter, live, state, locator, deadline)
-        }
+        Target::Locate { locator } => locate_read::refresh(adapter, live, state, locator, deadline),
         Target::Block { .. } => {
             let window = state
                 .history
@@ -210,34 +239,6 @@ fn refresh_target(
             read_window::refresh_or_default(adapter, live, state, window, deadline)
         }
     }
-}
-
-fn press_window_key(
-    adapter: &dyn PlatformAdapter,
-    live: &LiveApp,
-    window: Option<&str>,
-    combo: &KeyCombo,
-    deadline: Deadline,
-) -> Result<Delivery, EngineError> {
-    let info = window_inventory::list(adapter, &live.info, deadline)?
-        .into_iter()
-        .find(|info| window.map_or(info.state.is_focused, |id| info.id == id))
-        .ok_or_else(|| match window {
-            Some(_) => locate::stale(),
-            None => window_inventory::missing_window(),
-        })?;
-    let lease = crate::ref_action::ref_action_wait::acquire_lease(adapter, deadline)
-        .map_err(crate::AdapterError::unsent)?;
-    adapter
-        .prepare_keyboard_input()
-        .map_err(crate::AdapterError::unsent)?;
-    live.verify(adapter, lease.deadline())?;
-    delivery_for::result(adapter.press_key_for_window(
-        &info,
-        combo,
-        CommandContext::default().physical_input_policy(),
-        &lease,
-    ))
 }
 
 fn block_dispatch(
@@ -258,6 +259,7 @@ fn block_dispatch(
                 ))
             }
         }
+        EngineAction::Scroll { .. } if state.entry(id).is_some() => Ok(id),
         EngineAction::Scroll { .. } => {
             let mut first = None;
             model_walk::visit(model, |_, path, node| {
@@ -279,20 +281,23 @@ fn scroll_block(
     adapter: &dyn PlatformAdapter,
     live: &LiveApp,
     entry: &crate::RefEntry,
-    action: Action,
+    request: ActionRequest,
     deadline: Deadline,
 ) -> Result<Delivery, EngineError> {
     let lease = crate::ref_action::ref_action_wait::acquire_lease(adapter, deadline)?;
     live.verify(adapter, lease.deadline())?;
     let handle = adapter
         .resolve_element_strict(entry, lease.deadline())
-        .map_err(delivery_for::adapter_refusal)?;
+        .map_err(|error| delivery_for::adapter_refusal(&live.info.name, error))?;
     lease.deadline().ensure_remaining()?;
-    delivery_for::result(adapter.execute_action(
-        &handle,
-        action_for::request(action, lease.deadline()),
-        &lease,
-    ))
+    delivery_for::result(
+        &live.info.name,
+        adapter.execute_action(
+            &handle,
+            request.with_timeout_ms(Some(lease.deadline().remaining_ms())),
+            &lease,
+        ),
+    )
 }
 
 fn readback(model: &AppModel, id: NodeId, action: &EngineAction) -> Option<Readback> {

@@ -372,6 +372,7 @@ fn with_exclusive_file<T>(
     }
 }
 
+pub(crate) mod engine_timing;
 #[cfg(test)]
 #[path = "trace_tests.rs"]
 mod tests;

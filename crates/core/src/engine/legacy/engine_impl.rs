@@ -1,7 +1,8 @@
 use super::{
     legacy_engine::LegacyEngine,
     live_app::{LiveApp, started_ms},
-    locate, model_walk, query, read_window, window_inventory,
+    locate, locate_read, query, read_window, window_inventory,
+    window_read::WindowRead,
 };
 use crate::{
     ActionOutcome, AppId, AppModel, ChangesSince, Deadline, Delivery, Engine, EngineAction,
@@ -25,17 +26,17 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
     fn windows(&self, app: &AppId, deadline: &Deadline) -> Result<Vec<WindowSummary>, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
             let infos = window_inventory::list(&self.adapter, &live.info, *deadline)?;
-            let (summaries, bindings) = window_inventory::bind(
+            let inventory = window_inventory::bind(
                 &self.adapter,
                 &mut state.table,
                 &live.info,
-                &infos,
+                infos,
                 *deadline,
             )?;
             live.verify(&self.adapter, *deadline)?;
-            state.windows = bindings;
+            state.windows = inventory.bindings;
             state.save(file)?;
-            Ok(summaries)
+            Ok(inventory.summaries)
         })
     }
 
@@ -56,8 +57,22 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<Observation, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
-            let model = read_window::refresh(&self.adapter, live, state, window, *deadline)?;
-            let changes = since.map(|version| state.history.changes_since(version));
+            let (model, _) = read_window::read(
+                &self.adapter,
+                live,
+                state,
+                WindowRead::Observation(window),
+                *deadline,
+            )?;
+            let changes = since.map(|version| match state.history.changes_since(version) {
+                ChangesSince::Changes(mut changes) if state.observation_busy => {
+                    changes.records.clear();
+                    changes.churn.clear();
+                    changes.overflow = true;
+                    ChangesSince::Changes(changes)
+                }
+                other => other,
+            });
             state.save(file)?;
             Ok(Observation { model, changes })
         })
@@ -91,8 +106,7 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<Vec<NodeId>, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
-            let model =
-                read_window::refresh_locator(&self.adapter, live, state, locator, *deadline)?;
+            let model = locate_read::refresh(&self.adapter, live, state, locator, *deadline)?;
             state.save(file)?;
             locate::candidates(&model, &state.descriptions, locator)
         })
@@ -119,16 +133,7 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<String, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
-            let window = scope.and_then(|id| {
-                if state.window_id(id).is_some() {
-                    Some(id)
-                } else {
-                    state
-                        .history
-                        .latest()
-                        .and_then(|model| model_walk::window_of(model, id))
-                }
-            });
+            let window = scope.and_then(|id| state.window_for_node(id));
             let model = read_window::refresh(&self.adapter, live, state, window, *deadline)?;
             state.save(file)?;
             query::read(&model, scope)
@@ -174,3 +179,7 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
 #[cfg(test)]
 #[path = "engine_impl_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "engine_impl_busy_tests.rs"]
+mod busy_tests;

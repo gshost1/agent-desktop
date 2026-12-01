@@ -22,7 +22,8 @@ fn deskref_at(home: &Path) -> Command {
     command
         .env("DESKREF_HOME", home)
         .env_remove("DESKREF_ENGINE")
-        .env_remove("DESKREF_SESSION");
+        .env_remove("DESKREF_SESSION")
+        .env_remove("DESKREF_POINTER");
     command
 }
 
@@ -64,6 +65,8 @@ fn help_and_version_use_deskref() {
     let more = String::from_utf8(more.stdout).unwrap();
     assert!(more.contains("drag T to T2"));
     assert!(more.contains("snap --png FILE"));
+    assert!(more.contains("--pointer"));
+    assert!(more.contains("DESKREF_POINTER=1"));
     assert_eq!(version.status.code(), Some(0));
     assert_eq!(
         String::from_utf8(version.stdout).unwrap(),
@@ -72,10 +75,44 @@ fn help_and_version_use_deskref() {
 }
 
 #[test]
+fn pointer_flag_runs_the_command_and_a_bad_deskref_pointer_is_usage() {
+    let allowed = deskref()
+        .env("DESKREF_ENGINE", replay("open.json"))
+        .args(["--pointer", "open", "Editor", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(allowed.status.code(), Some(0));
+    assert_eq!(reply(&allowed)["ok"], true);
+
+    let by_env = deskref()
+        .env("DESKREF_ENGINE", replay("open.json"))
+        .env("DESKREF_POINTER", "1")
+        .args(["open", "Editor", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(by_env.status.code(), Some(0));
+
+    let bad = deskref()
+        .env("DESKREF_ENGINE", replay("open.json"))
+        .env("DESKREF_POINTER", "yes")
+        .args(["open", "Editor", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(bad.status.code(), Some(2));
+    assert_eq!(reply(&bad)["error"]["code"], "usage");
+    assert!(
+        reply(&bad)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("DESKREF_POINTER")
+    );
+}
+
+#[test]
 fn reports_exit_codes_for_engine_and_usage_errors() {
     let home = fresh_home();
     let refusal = json!({
-        "contract_version": 17,
+        "contract_version": agent_desktop_core::CONTRACT_VERSION,
         "calls": [{
             "call": {"method": "launch", "name": "Editor"},
             "result": "err",
@@ -287,7 +324,7 @@ fn refs_from_one_command_resolve_in_the_next_through_the_disk_session() {
     );
     let app = json!({"pid": 42, "name": "Editor", "started_ms": 1_700_000_000_000_u64});
     let click = json!({
-        "contract_version": 17,
+        "contract_version": agent_desktop_core::CONTRACT_VERSION,
         "calls": [{
             "call": {"method": "act", "app": app, "target": {"type": "id", "id": 12},
                      "action": {"type": "click", "count": 1, "button": "left"}},

@@ -22,6 +22,26 @@ pub(crate) fn own_text(node: &AccessibilityNode) -> Option<&str> {
         .or_else(|| non_empty(&node.identity.description))
 }
 
+/// The text a text item shows: `label: value` when a leaf carries a label different from its value (a status
+/// readout), so both read and match; otherwise its own text. The label is the name, else, for static text only,
+/// the description: a platform that names static text by its value carries the author's label there, while a
+/// heading's or paragraph's description is a tooltip, not a label.
+pub(crate) fn leaf_text(node: &AccessibilityNode) -> Option<String> {
+    let Some(value) = shown_value(node).filter(|text| !text.trim().is_empty()) else {
+        return own_text(node).map(str::to_string);
+    };
+    let description =
+        (Role::from_token(&node.role) == Role::StaticText).then_some(&node.identity.description);
+    let label = std::iter::once(&node.identity.name)
+        .chain(description)
+        .filter_map(non_empty)
+        .find(|label| label.trim() != value.trim());
+    Some(match label {
+        Some(label) => format!("{label}: {value}"),
+        None => value.to_string(),
+    })
+}
+
 /// A container's or control's own label: its name, else its description.
 pub(crate) fn own_label(node: &AccessibilityNode) -> Option<&str> {
     non_empty(&node.identity.name).or_else(|| non_empty(&node.identity.description))

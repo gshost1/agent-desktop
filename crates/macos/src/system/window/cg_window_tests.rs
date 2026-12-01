@@ -61,22 +61,22 @@ fn missing_optional_owner_name_does_not_block_scoped_windows() {
 fn expired_cg_window_deadline_is_rejected_before_native_reads() {
     let error = window_records_until(Instant::now(), WindowRecordScope::Pid(1)).unwrap_err();
 
-    assert_eq!(error.code.as_str(), "TIMEOUT");
+    assert_eq!(error.code, ErrorCode::Timeout);
+    assert_eq!(
+        error.details.unwrap()["kind"],
+        WINDOW_INVENTORY_TIMEOUT_KIND
+    );
 }
 
 #[test]
-fn deadline_expired_before_any_capture_omits_the_unstable_inventory_kind() {
-    let error = window_records_until(Instant::now(), WindowRecordScope::Pid(1)).unwrap_err();
-
-    assert!(error.details.is_none());
-}
-
-#[test]
-fn expired_deadline_before_any_attempt_is_a_plain_timeout() {
+fn expired_deadline_before_any_attempt_is_tagged_as_an_inventory_timeout() {
     let error = expired_deadline_error(0, 0, None);
 
     assert_eq!(error.code, ErrorCode::Timeout);
-    assert!(error.details.is_none());
+    assert_eq!(
+        error.details.unwrap()["kind"],
+        WINDOW_INVENTORY_TIMEOUT_KIND
+    );
 }
 
 #[test]

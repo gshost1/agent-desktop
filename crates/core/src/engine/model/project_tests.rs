@@ -64,7 +64,7 @@ fn elides_unlabeled_single_child_groups_and_drops_empty_containers() {
 }
 
 #[test]
-fn flattens_interactive_descendants_of_a_control_as_following_siblings() {
+fn a_controls_actionable_descendants_follow_it_in_a_held_block_it_owns() {
     let mut nested = named_node("button", "Clear");
     nested.ref_id = Some("e2".to_string());
 
@@ -85,8 +85,16 @@ fn flattens_interactive_descendants_of_a_control_as_following_siblings() {
     assert!(
         matches!(&items[0], Item::Control(c) if c.role == RoleWord::Textbox && c.name == "Search")
     );
+    let Item::Control(search) = &items[0] else {
+        panic!("the control comes first");
+    };
+    let Item::Block(held) = &items[1] else {
+        panic!("its contents follow as a held block");
+    };
+    assert_eq!(held.kind, crate::BlockKind::Held { owner: search.id });
+    assert_ne!(held.id, search.id);
     assert!(
-        matches!(&items[1], Item::Control(c) if c.role == RoleWord::Button && c.name == "Clear")
+        matches!(&held.items[..], [Item::Control(c)] if c.role == RoleWord::Button && c.name == "Clear")
     );
     assert_eq!(projection.refs.len(), 2);
 }
@@ -108,8 +116,8 @@ fn resolves_control_names_text_items_visibility_and_options() {
     select.children = vec![named_node("option", "PDF"), named_node("option", "HTML")];
 
     let mut text_from_val = node("statictext");
-    text_from_val.identity.value = Some("Value wins".to_string());
-    text_from_val.identity.name = Some("Name loses".to_string());
+    text_from_val.identity.value = Some("click-1".to_string());
+    text_from_val.identity.name = Some("click-status".to_string());
 
     let mut root = node("window");
     root.children = vec![from_desc, from_child, hidden_btn, select, text_from_val];
@@ -129,7 +137,7 @@ fn resolves_control_names_text_items_visibility_and_options() {
             if c.role == RoleWord::Select
                 && c.state.options == Some(vec!["PDF".to_string(), "HTML".to_string()])
     ));
-    assert!(matches!(items.last(), Some(Item::Text(t)) if t.text == "Value wins"));
+    assert!(matches!(items.last(), Some(Item::Text(t)) if t.text == "click-status: click-1"));
 }
 
 #[test]

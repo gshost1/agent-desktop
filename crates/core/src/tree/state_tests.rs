@@ -60,3 +60,9 @@ fn visible_element_with_live_evidence() {
 fn assert_states_in_vocabulary_panics_on_bogus_token() {
     assert_states_in_vocabulary(&["zzz_not_a_real_state_token".to_string()]);
 }
+
+#[test]
+fn the_secure_mask_is_eight_bullets_whatever_the_length() {
+    assert_eq!(super::SECURE_VALUE_MASK, "••••••••");
+    assert_eq!(super::SECURE_VALUE_MASK.chars().count(), 8);
+}

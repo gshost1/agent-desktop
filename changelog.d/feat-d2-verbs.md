@@ -4,4 +4,4 @@
 
 ### Features
 
-* `deskref` with no arguments prints a 1.2 KB usage text, the only documentation an agent needs; `deskref help more` lists the rare flags.
+* `deskref` with no arguments prints a 1.3 KB usage text, the only documentation an agent needs; `deskref help more` lists the rare flags.

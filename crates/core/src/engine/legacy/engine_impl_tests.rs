@@ -1,5 +1,6 @@
 use super::*;
 use crate::engine::legacy::legacy_home::LegacyHome;
+use crate::engine::legacy::model_walk;
 use crate::engine::legacy::{
     fake_adapter::{FakeAdapter, tree},
     locate,
@@ -270,12 +271,17 @@ fn adapter_refusal_kinds_reach_the_action_outcome() {
 #[test]
 fn state_survives_a_new_engine_under_configured_home() {
     const CHILD: &str = "DESKREF_TEST_LEGACY_STATE_CHILD";
-    if std::env::var_os(CHILD).is_some() {
+    if let Some(root) = std::env::var_os(CHILD) {
+        let root = std::path::PathBuf::from(root);
+        if std::env::var_os("DESKREF_HOME")
+            .is_none_or(|value| !std::path::Path::new(&value).is_absolute())
+        {
+            crate::refs::set_home_override(root.parent().map(std::path::Path::to_path_buf));
+        }
         let (engine, app, deadline) = fixture();
         let first = engine.model(&app, None, &deadline).unwrap();
         drop(engine);
-        let state_file = std::path::PathBuf::from(std::env::var_os("AGENT_DESKTOP_HOME").unwrap())
-            .join("engine/legacy/42-1700000000345/state.json");
+        let state_file = root.join("engine/legacy/42-1700000000345/state.json");
         let (second, same_app, deadline) = fixture();
         assert_eq!(app, same_app);
         assert_eq!(second.model(&same_app, None, &deadline).unwrap(), first);
@@ -287,7 +293,9 @@ fn state_survives_a_new_engine_under_configured_home() {
     }
     let _serial = LegacyHome::new();
     let home = TempDir::new();
-    let output = std::process::Command::new(std::env::current_exe().unwrap())
+    let old_home = TempDir::new();
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command
         .args([
             "--exact",
             concat!(
@@ -296,20 +304,36 @@ fn state_survives_a_new_engine_under_configured_home() {
             )
             .trim_start_matches("agent_desktop_core::"),
         ])
-        .env(CHILD, "1")
-        .env("AGENT_DESKTOP_HOME", home.path())
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stdout)
-    );
-    assert!(
-        home.path()
-            .join("engine/legacy/42-1700000000345/state.json")
-            .is_file()
-    );
+        .env("AGENT_DESKTOP_HOME", old_home.path());
+    let default_root = home.path().join(".deskref");
+    for (root, configured) in [
+        (home.path(), Some(home.path().as_os_str())),
+        (default_root.as_path(), None),
+        (default_root.as_path(), Some(std::ffi::OsStr::new(""))),
+        (
+            default_root.as_path(),
+            Some(std::ffi::OsStr::new("relative-deskref")),
+        ),
+    ] {
+        command.env(CHILD, root).current_dir(home.path());
+        match configured {
+            Some(value) => command.env("DESKREF_HOME", value),
+            None => command.env_remove("DESKREF_HOME"),
+        };
+        let output = command.output().unwrap();
+        assert!(
+            output.status.success(),
+            "DESKREF_HOME={configured:?}: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            root.join("engine/legacy/42-1700000000345/state.json")
+                .is_file()
+        );
+    }
+    assert!(!home.path().join("relative-deskref").exists());
+    assert!(!old_home.path().join("engine").exists());
 }
 
 #[test]
