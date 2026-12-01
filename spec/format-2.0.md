@@ -231,6 +231,7 @@ app and the fixture app.
    deskref prints them with the core's lines. `ref_other_tab` stays in the core for tabref; deskref prints
    `ref_other_app` (§D7).
 3. `(verified: …)` in receipts (Part C point 3): left out, `--json` only, unless agent-data-gen asks for it.
-4. Settled: block scrolling and its errors are core (§A14, §A11, §A5; tabref round 3 at 7097b503). deskref needs
-   the contract's equivalents of tabref's `Target::Block(label)` and `Block.rows_below` (tabref #145, #151) and
-   `BlockKind::AlertDialog` for `alert` blocks.
+4. Settled: block scrolling and its errors are core (§A14, §A11, §A5; tabref round 3 at 7097b503). The contract has
+   `Target::Block { label }` (v13) and `Block.rows_below` (v14) for them. Modal kinds (§D4) come from
+   `WindowKind` (`Sheet`, `Alert`, `Dialog`, `Popover`, `Menu`): an alert is a window on the desktop, so no block
+   kind is needed.
