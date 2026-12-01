@@ -1,7 +1,7 @@
 use super::LegacyEngine;
 use crate::adapter::minimal_accessibility_node as node;
 use crate::engine::legacy::fake_adapter::{FakeAdapter, button, tree, window};
-use crate::refs::refs_test_support::HomeGuard;
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::wait::deadline::{VirtualClock, now};
 use crate::{
     Action, ActionResult, AppId, Change, ChangesSince, Deadline, Delivery, Direction, Engine,
@@ -36,7 +36,7 @@ fn named(name: &str) -> EngineLocator {
 
 #[test]
 fn newly_opened_sheet_and_unfocused_window_are_returned_with_full_bodies() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     engine
@@ -97,7 +97,7 @@ fn newly_opened_sheet_and_unfocused_window_are_returned_with_full_bodies() {
 
 #[test]
 fn action_polls_until_a_late_model_change_has_settled() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let engine = engine.with_quiet_ms(600);
@@ -135,7 +135,7 @@ fn action_polls_until_a_late_model_change_has_settled() {
 
 #[test]
 fn failed_post_action_reads_preserve_verified_and_unverified_delivery() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, _) = fixture();
     for verified in [true, false] {
@@ -172,7 +172,7 @@ fn failed_post_action_reads_preserve_verified_and_unverified_delivery() {
 
 #[test]
 fn a_failed_final_poll_preserves_and_saves_the_last_good_model() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, _) = fixture();
     let deadline = Deadline::after(350).unwrap();
@@ -219,7 +219,7 @@ fn a_failed_final_poll_preserves_and_saves_the_last_good_model() {
 
 #[test]
 fn directional_block_scroll_uses_its_first_actionable_descendant() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let mut root = node("window", "Fixture");
@@ -277,7 +277,7 @@ fn directional_block_scroll_uses_its_first_actionable_descendant() {
 
 #[test]
 fn window_key_accepts_the_window_id_and_a_non_ref_text_node() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let window_id = engine.windows(&app, &deadline).unwrap()[1].id;
@@ -326,7 +326,7 @@ fn window_key_accepts_the_window_id_and_a_non_ref_text_node() {
 
 #[test]
 fn cross_window_drag_refuses_cached_drop_geometry_before_dispatch() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let window_id = engine.windows(&app, &deadline).unwrap()[1].id;
     engine
@@ -372,7 +372,7 @@ fn cross_window_drag_refuses_cached_drop_geometry_before_dispatch() {
 
 #[test]
 fn element_from_a_closed_window_is_stale_before_dispatch() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let id = engine.locate(&app, &named("Run"), &deadline).unwrap()[0];
     engine
@@ -390,7 +390,7 @@ fn element_from_a_closed_window_is_stale_before_dispatch() {
 
 #[test]
 fn unknown_window_id_is_stale_when_focusing() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let error = engine.focus(&app, NodeId(1), &deadline).unwrap_err();
     assert_eq!(error.code, RefusalCode::StaleRef);

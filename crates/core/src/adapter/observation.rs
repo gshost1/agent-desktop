@@ -119,6 +119,16 @@ pub trait ObservationOps: Send + Sync {
         Err(AdapterError::not_supported("process_started_ms"))
     }
 
+    /// The renderer an already running process embeds, when the platform can tell (Chromium content needs its
+    /// accessibility switched on before its tree is complete); `None` when it is not one or cannot be told.
+    fn renderer_kind(
+        &self,
+        _pid: crate::ProcessId,
+        _deadline: Deadline,
+    ) -> Result<Option<crate::RendererKind>, AdapterError> {
+        Err(AdapterError::not_supported("renderer_kind"))
+    }
+
     fn list_apps(&self, _deadline: Deadline) -> Result<Vec<AppInfo>, AdapterError> {
         Err(AdapterError::not_supported("list_apps"))
     }

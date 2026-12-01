@@ -1,10 +1,10 @@
 use super::*;
 use crate::adapter::minimal_accessibility_node;
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::engine::legacy::{
     fake_adapter::{FakeAdapter, button, tree},
     legacy_engine::LegacyEngine,
 };
-use crate::refs::refs_test_support::HomeGuard;
 use crate::{Anchor, AppId, Deadline, Engine, EngineAction, Item, PointerButton};
 
 pub(super) fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
@@ -45,7 +45,7 @@ pub(super) fn named(
 
 #[test]
 fn locate_accepts_text_or_id_anchors_and_reports_their_refusals() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let text_anchor = |text: &str| Anchor::Text { text: text.into() };
     let locate = |within, after| {
@@ -95,7 +95,7 @@ fn locate_accepts_text_or_id_anchors_and_reports_their_refusals() {
 
 #[test]
 fn locate_reports_zero_matches_and_returns_only_the_best_normalized_rank() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let locate = |name| engine.locate(&app, &named(name, None, None, None), &deadline);
     let error = locate("zxq").unwrap_err();
@@ -111,7 +111,7 @@ fn locate_reports_zero_matches_and_returns_only_the_best_normalized_rank() {
 
 #[test]
 fn locate_matches_text_items_and_control_values_in_document_order() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let model = engine.model(&app, None, &deadline).unwrap();
     let Item::Block(panel) = &model.windows[0].body.items[0] else {
@@ -139,7 +139,7 @@ fn locate_matches_text_items_and_control_values_in_document_order() {
 
 #[test]
 fn locate_applies_within_after_and_one_based_nth() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let model = engine.model(&app, None, &deadline).unwrap();
     let Item::Block(secondary) = &model.windows[0].body.items[1] else {
@@ -215,7 +215,7 @@ fn locate_applies_within_after_and_one_based_nth() {
 
 #[test]
 fn actions_use_the_same_matches_as_locate() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let _clock = crate::wait::deadline::VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let act = |locator| {
@@ -249,7 +249,7 @@ fn actions_use_the_same_matches_as_locate() {
 
 #[test]
 fn prefixes_exact_names_and_descriptions_rank_consistently() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let mut export = button("axtok1:export");
     export.identity.name = Some("Export PDF…".into());
@@ -318,7 +318,7 @@ fn prefixes_exact_names_and_descriptions_rank_consistently() {
 
 #[test]
 fn block_labels_are_exact_case_sensitive_and_report_every_ambiguous_id() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
     let mut root = minimal_accessibility_node("window", "Fixture");
     root.children = ["Messages", "Archive", "Messages"]

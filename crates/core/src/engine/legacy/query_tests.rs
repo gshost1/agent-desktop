@@ -1,16 +1,16 @@
 use crate::actions::capability::EXPAND;
 use crate::adapter::minimal_accessibility_node;
+use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::engine::legacy::{
     fake_adapter::{FakeAdapter, button},
     legacy_engine::LegacyEngine,
 };
-use crate::refs::refs_test_support::HomeGuard;
 use crate::tree::state::{EXPANDED, HIDDEN};
 use crate::{Deadline, Engine, Item};
 
 #[test]
 fn search_reports_block_ancestors_and_the_collapsed_disclosure_for_a_hidden_hit() {
-    let _home = HomeGuard::new();
+    let _home = LegacyHome::new();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let mut root = minimal_accessibility_node("window", "Fixture");
     let mut outline = minimal_accessibility_node("outline", "Outline");
