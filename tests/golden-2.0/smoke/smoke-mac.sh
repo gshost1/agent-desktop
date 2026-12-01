@@ -5,7 +5,8 @@
 # Env:     DESKREF=/path/to/binary   the 2.0 binary (default: agent-desktop built from feat/deskref-2;
 #                                    the binary is renamed deskref later)
 #          SKIP_FIXTURE_APP=1         skip building tests/fixture-app (needs swiftc)
-# Output:  OUT_DIR (default ~/deskref2-smoke-<timestamp>) with one JSON reply per step, results.tsv
+# Output:  OUT_DIR (default ~/deskref2-smoke-<timestamp>) with one JSON reply and one stderr file per step
+#          (steps/NN.json, steps/NN.stderr; DESKREF_ENGINE_TIMING=1 puts per-phase timing there), results.tsv
 #          (step, command, expected, got, PASS/FAIL) and OUT_DIR.tar.gz.
 #
 # It takes focus for about 2 minutes on TextEdit, Calculator, Finder and the fixture app, and moves the real
@@ -49,7 +50,7 @@ step() {
   local expected="$1"; shift
   step_number=$((step_number + 1))
   local file="$OUT/steps/$(printf '%02d' "$step_number").json"
-  "$BIN" "$@" --json > "$file" 2>> "$LOG"
+  "$BIN" "$@" --json > "$file" 2> "${file%.json}.stderr"
   local got
   got="$(reply_code "$file")"
   local result=FAIL
@@ -63,7 +64,7 @@ script_step() {
   local expected="$1" app="$2" text="$3"
   step_number=$((step_number + 1))
   local file="$OUT/steps/$(printf '%02d' "$step_number").json"
-  printf '%s\n' "$text" | "$BIN" do --app "$app" --json > "$file" 2>> "$LOG"
+  printf '%s\n' "$text" | "$BIN" do --app "$app" --json > "$file" 2> "${file%.json}.stderr"
   local got
   got="$(reply_code "$file")"
   local result=FAIL
@@ -93,12 +94,13 @@ reply_lacks() {
   printf '%-4s %-5s check %s (not %s)\n' "$step_number" "$result" "$label" "$pattern"
 }
 
-# reply_absent STEP_LABEL TEXT FIRST_STEP: records whether no reply from FIRST_STEP on contains TEXT.
+# reply_absent STEP_LABEL TEXT FIRST_STEP: records whether no reply or stderr from FIRST_STEP on contains TEXT.
 reply_absent() {
   local label="$1" text="$2" first="$3" number file result=PASS
   for ((number = first; number <= step_number; number++)); do
-    file="$(printf '%s/steps/%02d.json' "$OUT" "$number")"
-    [ -f "$file" ] && grep -qF -- "$text" "$file" && result=FAIL
+    for file in "$(printf '%s/steps/%02d' "$OUT" "$number")".{json,stderr}; do
+      [ -f "$file" ] && grep -qF -- "$text" "$file" && result=FAIL
+    done
   done
   step_number=$((step_number + 1))
   printf '%s\tcheck %s\tabsent\t-\t%s\n' "$step_number" "$label" "$result" >> "$RESULTS"
