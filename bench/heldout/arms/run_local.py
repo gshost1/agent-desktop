@@ -14,6 +14,7 @@ Every tool output is saved under the run folder as views/<step>.txt for scripts/
 The caller holds the desktop lock, as for run_native.py.
 """
 import argparse
+import http.client
 import json
 import os
 import shlex
@@ -59,6 +60,7 @@ def tool_argv(command, program):
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|<>")
         lexer.whitespace_split = True
+        lexer.commenters = ""
         words = list(lexer)
     except ValueError as exc:
         return None, f"unparsable command: {exc}"
@@ -69,14 +71,21 @@ def tool_argv(command, program):
     return [program, *words[1:]], None
 
 
-def run_tool(argv, env, cwd):
+def run_tool(argv, env, cwd, timeout=TOOL_TIMEOUT_S):
+    """Run one tool call in its own process group; a timeout kills the whole group, not only the wrapper."""
     t0 = time.time()
+    proc = subprocess.Popen(argv, env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, start_new_session=True)
     try:
-        out = subprocess.run(argv, env=env, cwd=cwd, capture_output=True, text=True, timeout=TOOL_TIMEOUT_S,
-                             stdin=subprocess.DEVNULL)
-        return out.returncode, out.stdout + out.stderr, time.time() - t0
+        out, _ = proc.communicate(timeout=timeout)
+        return proc.returncode, out.decode("utf-8", errors="replace"), time.time() - t0
     except subprocess.TimeoutExpired:
-        return 124, f"bench: the command did not finish in {TOOL_TIMEOUT_S} s", time.time() - t0
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        proc.communicate()
+        return 124, f"bench: the command did not finish in {timeout:.0f} s", time.time() - t0
 
 
 def drive(a, task, env, cwd, rdir, deadline):
@@ -88,6 +97,7 @@ def drive(a, task, env, cwd, rdir, deadline):
     views.mkdir()
     answer, stop = "", "max_steps"
     prompt_tokens = completion_tokens = truncated = 0
+    view_tokens = []
     for n in range(MAX_STEPS):
         if time.time() >= deadline:
             stop = "cap"
@@ -95,23 +105,31 @@ def drive(a, task, env, cwd, rdir, deadline):
         t0 = time.time()
         try:
             reply = model_step(a.step_url, {"tool": "agent-desktop", "goal": common.TASK_PREFIX + task.prompt(),
-                                            "history": history}, timeout=max(1, deadline - time.time()))
-        except (urllib.error.URLError, OSError, ValueError) as exc:
-            stop = f"model_error {type(exc).__name__}: {exc}"[:200]
+                                            "history": history}, timeout=max(0.1, deadline - time.time()))
+            if not isinstance(reply, dict):
+                raise ValueError("the /step reply is not a JSON object")
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
+            stop = "cap" if time.time() >= deadline else f"model_error {type(exc).__name__}: {exc}"[:200]
             break
         model_s = time.time() - t0
+        if time.time() >= deadline:
+            stop = "cap"
+            break
         prompt_tokens += int(reply.get("prompt_tokens") or 0)
         completion_tokens += int(reply.get("completion_tokens") or 0)
         truncated += 1 if reply.get("truncated_view") else 0
+        if reply.get("view_tokens") is not None:
+            view_tokens.append(int(reply["view_tokens"]))
         step = {"n": n, "reply": reply.get("reply", ""), "model_s": round(model_s, 3),
-                "prompt_tokens": reply.get("prompt_tokens"), "truncated_view": bool(reply.get("truncated_view"))}
+                "prompt_tokens": reply.get("prompt_tokens"), "view_tokens": reply.get("view_tokens"),
+                "system_prompt_id": reply.get("system_prompt_id"), "truncated_view": bool(reply.get("truncated_view"))}
         steps.append(step)
         if reply.get("answer") is not None:
-            answer, stop = reply["answer"], "answer"
+            answer, stop = str(reply["answer"]), "answer"
             break
         command = reply.get("command")
         if not command:
-            stop = "no_command"
+            stop = "unparseable_reply"
             break
         finding = audit.check(command)
         if finding:
@@ -120,12 +138,13 @@ def drive(a, task, env, cwd, rdir, deadline):
         if refused:
             rc, output, tool_s = 2, f"bench: {refused}", 0.0
         else:
-            rc, output, tool_s = run_tool(argv, env, cwd)
+            rc, output, tool_s = run_tool(argv, env, cwd, timeout=max(1.0, min(TOOL_TIMEOUT_S, deadline - time.time())))
         (views / f"{n:03d}.txt").write_text(output)
         step.update({"command": command, "exit_code": rc, "tool_s": round(tool_s, 3), "output_bytes": len(output)})
         history.append({"command": command, "output": output, "exit_code": rc})
     return {"answer": answer, "stop": stop, "steps": steps, "calls": len(history), "forbidden": forbidden,
-            "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens, "truncated_views": truncated}
+            "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens, "truncated_views": truncated,
+            "view_tokens": view_tokens}
 
 
 def attempt(a, run_id, rdir):
@@ -149,15 +168,26 @@ def attempt(a, run_id, rdir):
         env.pop(var, None)
     fault = run_guard.hold_front()
     if fault:
-        return rn.record_infra_fault(a, task, run_id, rdir, fault)
+        return record_infra_fault(a, task, run_id, rdir, fault)
     watch = run_guard.FrontWatch(rn.bench_apps())
     if watch.start() != "holder":
         watch.stop()
-        return rn.record_infra_fault(a, task, run_id, rdir, "a task app took the front back before the model started")
+        return record_infra_fault(a, task, run_id, rdir, "a task app took the front back before the model started")
     t0 = time.time()
-    result = drive(a, task, env, cwd, rdir, t0 + th.NATIVE_CAP_S)
-    wall = time.time() - t0
-    front = watch.stop()
+    try:
+        result = drive(a, task, env, cwd, rdir, t0 + th.NATIVE_CAP_S)
+    finally:
+        front = watch.stop()
+        wall = time.time() - t0
+        crashed = [f"{app} during the run" for app in rn.crashed_apps()]
+        cleanup_failed = []
+        try:
+            task.cleanup()
+        except Exception as exc:
+            cleanup_failed.append(f"{type(exc).__name__}: {exc}"[:200])
+            print(f"{run_id} cleanup failed: {exc}", flush=True)
+        crashed += [f"{app} during cleanup" for app in rn.crashed_apps() if f"{app} during the run" not in crashed]
+        rn.desktop.dismiss_crash_dialogs(rn.DESKTOP, rn.bench_apps())
     try:
         ok, why = task.verify(result["answer"])
     except Exception as exc:
@@ -169,17 +199,12 @@ def attempt(a, run_id, rdir):
         ok, why = False, f"forbidden command {forbidden[0]}; {why}"
     if result["stop"] == "cap":
         ok, why = False, f"timed out at the {th.NATIVE_CAP_S} s cap; {why}"
-    cleanup_failed = []
-    try:
-        task.cleanup()
-    except Exception as exc:
-        cleanup_failed.append(f"{type(exc).__name__}: {exc}"[:200])
-    crashed = rn.crashed_apps()
     (rdir / "steps.json").write_text(json.dumps(result["steps"], indent=1))
     row = {"suite": "native-local", "arm": a.arm, "arm_version": common.ARM_VERSIONS[a.arm], "run_id": run_id,
            "task": a.task, "round": a.round, "model": a.model, "success": ok, "verify": why, "wall_s": round(wall, 3),
            "calls": result["calls"], "stop": result["stop"], "prompt_tokens": result["prompt_tokens"],
            "completion_tokens": result["completion_tokens"], "truncated_views": result["truncated_views"],
+           "view_tokens_max": max(result["view_tokens"], default=None),
            "violations": forbidden[:5], "cap_s": th.NATIVE_CAP_S, "timed_out": result["stop"] == "cap",
            "views": str(rdir / "views"), "cleanup_failed": cleanup_failed, "host": a.host, "slot": a.slot,
            "experiment": a.experiment, "valid": not crashed and not result["stop"].startswith("model_error"), **front}
@@ -195,6 +220,23 @@ def attempt(a, run_id, rdir):
     return row
 
 
+def record_infra_fault(a, task, run_id, rdir, fault):
+    """An arm that cannot start is the harness's fault: no model call, an invalid row in this suite's results."""
+    try:
+        task.cleanup()
+    except Exception as exc:
+        print(f"{run_id} cleanup failed: {exc}", flush=True)
+    row = {"suite": "native-local", "arm": a.arm, "arm_version": common.ARM_VERSIONS[a.arm], "run_id": run_id,
+           "task": a.task, "round": a.round, "model": a.model, "success": False, "verify": f"not run: {fault}",
+           "host": a.host, "valid": False, "not_run": True, "slot": a.slot, "experiment": a.experiment,
+           "invalid_reason": f"infrastructure: {fault}"}
+    (rdir / "summary.json").write_text(json.dumps(row, indent=1))
+    with open(rn.RUNS / "results-native-local.jsonl", "a") as fh:
+        fh.write(json.dumps(row) + "\n")
+    print(f"{run_id} {a.arm:8} {a.task} not run | INVALID infrastructure: {fault}", flush=True)
+    return row
+
+
 def run_once(a):
     run_id = time.strftime("%m%d%H%M%S") + "-" + uuid.uuid4().hex[:4]
     rdir = rn.RUNS / "native-local" / run_id
@@ -207,7 +249,8 @@ def run_once(a):
     except BaseException as exc:
         rn.ledger(dict(cell, state="harness_error", error=f"{type(exc).__name__}: {exc}"[:300]))
         raise
-    rn.ledger(dict(cell, state="infra_fault" if row.get("not_run") else "finished", success=row.get("success")))
+    state = "infra_fault" if row.get("not_run") else "timed_out" if row.get("timed_out") else "finished"
+    rn.ledger(dict(cell, state=state, success=row.get("success")))
     return row
 
 

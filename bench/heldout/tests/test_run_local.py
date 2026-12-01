@@ -68,6 +68,11 @@ class ToolArgvTests(unittest.TestCase):
         self.assertIsNone(refused)
         self.assertEqual(argv, ["deskref", "snap", "--app", "Text Edit"])
 
+    def test_a_hash_is_text_not_a_comment(self):
+        argv, refused = run_local.tool_argv("agent-desktop open http://x/#frag --app A", "deskref")
+        self.assertIsNone(refused)
+        self.assertEqual(argv, ["deskref", "open", "http://x/#frag", "--app", "A"])
+
     def test_quoted_operators_are_text(self):
         argv, refused = run_local.tool_argv('agent-desktop fill e3 "a; b | c"', "agent-desktop")
         self.assertIsNone(refused)
@@ -125,10 +130,40 @@ class DriveTests(unittest.TestCase):
         self.assertEqual((rdir / "views" / "000.txt").read_text(), "bench: shell syntax is not run: one tool command per reply")
         self.assertEqual(log[1]["last_exit_code"], 2)
 
+    def test_an_unparseable_reply_stops_the_run(self):
+        result, _, _ = self.run_drive("ad16", ["   "])
+        self.assertEqual(result["stop"], "unparseable_reply")
+        self.assertEqual(result["calls"], 0)
+
     def test_the_cap_stops_the_loop(self):
         result, _, _ = self.run_drive("ad16", ["agent-desktop snap"] * 5, deadline_s=-1)
         self.assertEqual(result["stop"], "cap")
         self.assertEqual(result["calls"], 0)
+
+
+class RunToolTests(unittest.TestCase):
+    def test_a_timeout_kills_the_whole_process_group(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as tmp:
+            marker = Path(tmp) / "late"
+            script = Path(tmp) / "tool"
+            script.write_text(f'#!/bin/sh\n(sleep 2; touch "{marker}") &\nsleep 30\n')
+            script.chmod(0o755)
+            t0 = time.time()
+            rc, output, _ = run_local.run_tool([str(script)], dict(os.environ), tmp, timeout=0.5)
+            self.assertEqual(rc, 124)
+            self.assertLess(time.time() - t0, 5)
+            time.sleep(2.5)
+            self.assertFalse(marker.exists(), "a grandchild outlived the timeout")
+
+    def test_output_that_is_not_utf8_is_kept_with_replacements(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as tmp:
+            script = Path(tmp) / "tool"
+            script.write_text("#!/bin/sh\nprintf 'ok \\377\\376 done'\n")
+            script.chmod(0o755)
+            rc, output, _ = run_local.run_tool([str(script)], dict(os.environ), tmp)
+            self.assertEqual(rc, 0)
+            self.assertIn("ok", output)
+            self.assertIn("done", output)
 
 
 class DemoTaskTests(unittest.TestCase):

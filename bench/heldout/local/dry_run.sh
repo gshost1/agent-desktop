@@ -36,7 +36,9 @@ right, wrong = rows["dry-run-right"], rows["dry-run-wrong"]
 view = (Path(right["views"]) / "000.txt").read_text()
 checks = [("right answer passes", right["success"] is True), ("wrong answer fails", wrong["success"] is False),
           ("one tool call each", right["calls"] == 1 and wrong["calls"] == 1),
-          ("the view came from TextEdit and shows the word", "MARIGOLD" in view)]
+          ("the view came from TextEdit and shows the word", "MARIGOLD" in view),
+          ("both rows valid, cleanup clean, no violations",
+           all(r.get("valid") and not r.get("cleanup_failed") and not r.get("violations") for r in (right, wrong)))]
 for name, ok in checks:
     print(("ok    " if ok else "FAIL  ") + name)
 print(f"right: {right['verify']} | wrong: {wrong['verify']} | view {len(view)} bytes")
