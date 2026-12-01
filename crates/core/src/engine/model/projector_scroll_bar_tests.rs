@@ -120,3 +120,65 @@ fn the_textedit_document_projects_without_its_scroll_bars() {
         projection.refs
     );
 }
+
+fn project_window(children: Vec<AccessibilityNode>) -> crate::engine::model::Projection {
+    let mut window = node("window");
+    window.children = children;
+    project(
+        ProjectRequest {
+            app: app_id(10),
+            version: 1,
+            windows: vec![WindowSource {
+                root: &window,
+                key: "w-1".to_string(),
+                kind: WindowKind::Window,
+                title: "Doc".to_string(),
+                on_screen: true,
+            }],
+            menubar: None,
+            truncated: None,
+        },
+        &mut SeqIds::new(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_scrolling_area_keeps_its_block_and_ref_once_its_bars_are_gone() {
+    let mut area = actionable("scrollarea", "", "area");
+    area.identity.name = None;
+    area.presentation.available_actions = vec!["Scroll".to_string()];
+    area.children = vec![
+        actionable("textfield", "Body", "text"),
+        scroll_bar("0.5", "vertical"),
+    ];
+    let projection = project_window(vec![area]);
+    let [Item::Block(block)] = projection.model.windows[0].body.items.as_slice() else {
+        panic!("{:?}", projection.model.windows[0].body.items);
+    };
+    assert!(matches!(&block.items[..], [Item::Control(text)] if text.name == "Body"));
+    let mut refs: Vec<_> = projection.refs.iter().map(|(_, r)| r.as_str()).collect();
+    refs.sort_unstable();
+    assert_eq!(refs, vec!["@area", "@text"]);
+    assert!(projection.refs.contains(&(block.id, "@area".to_string())));
+}
+
+#[test]
+fn a_scroll_bar_without_a_ref_inside_a_control_leaves_its_buttons_out() {
+    let mut bar = node("scrollbar");
+    bar.children = vec![
+        actionable("button", "Line up", "up"),
+        actionable("button", "Page down", "down"),
+    ];
+    let mut edit = actionable("textfield", "Notes", "edit");
+    edit.children = vec![bar];
+    let projection = project_window(vec![edit]);
+    assert!(
+        matches!(
+            projection.model.windows[0].body.items.as_slice(),
+            [Item::Control(control)] if control.name == "Notes"
+        ),
+        "{:?}",
+        projection.model.windows[0].body.items
+    );
+}
