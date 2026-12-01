@@ -28,7 +28,7 @@ fn timed_out_launch() -> AdapterError {
 }
 
 #[test]
-fn cold_launch_uses_the_callers_full_budget_and_waits_for_a_readable_window() {
+fn cold_launch_reserves_time_and_waits_for_a_readable_window() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let adapter = FakeAdapter::new();
@@ -49,7 +49,7 @@ fn cold_launch_uses_the_callers_full_budget_and_waits_for_a_readable_window() {
     assert_eq!(app.pid, i32::try_from(app_info().pid).unwrap());
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1"]);
     let seams = engine.adapter.seams.lock().unwrap();
-    assert_eq!(seams.effects.system.launch_budgets, [(5_000, 5_000)]);
+    assert_eq!(seams.effects.system.launch_budgets, [(4_250, 4_250)]);
 }
 
 #[test]
@@ -68,11 +68,11 @@ fn launch_recovers_a_started_process_after_window_inventory_times_out() {
     );
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1"]);
     let seams = engine.adapter.seams.lock().unwrap();
-    assert_eq!(seams.effects.system.launch_budgets, [(12_000, 12_000)]);
+    assert_eq!(seams.effects.system.launch_budgets, [(11_250, 11_250)]);
 }
 
 #[test]
-fn launch_does_not_recover_identity_after_the_callers_deadline() {
+fn launch_recovers_identity_after_the_adapter_uses_all_its_budget() {
     let _home = LegacyHome::new();
     let clock = VirtualClock::freeze();
     let adapter = FakeAdapter::new();
@@ -82,26 +82,32 @@ fn launch_does_not_recover_identity_after_the_callers_deadline() {
         seams.effects.system.launch_consumes_budget = true;
     }
     let engine = LegacyEngine::new(adapter);
-    let deadline = Deadline::after(10_000).unwrap();
-    let error = engine.launch(&app_info().name, &deadline).unwrap_err();
-    assert_eq!(error.code, RefusalCode::Timeout);
-    assert_eq!(clock.elapsed(), Duration::from_secs(10));
+    engine.adapter.windows.lock().unwrap().clear();
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.launch(&app_info().name, &deadline).unwrap();
+    assert_eq!(app.pid, i32::try_from(app_info().pid).unwrap());
+    assert_eq!(clock.elapsed(), Duration::from_millis(4_250));
+    assert_eq!(deadline.remaining_ms(), 750);
+    assert!(!deadline.is_expired());
     assert!(engine.adapter.reads.lock().unwrap().is_empty());
 }
 
 #[test]
 fn windowless_launch_succeeds_after_at_most_three_seconds() {
-    for (budget_ms, window_wait_ms) in [(10_000, 3_000), (1_250, 1_250)] {
+    for (budget_ms, window_wait) in [
+        (5_000, Duration::from_secs(3)),
+        (1_250, Duration::from_micros(937_500)),
+    ] {
         let _home = LegacyHome::new();
         let clock = VirtualClock::freeze();
         let adapter = FakeAdapter::new();
         adapter.windows.lock().unwrap().clear();
         adapter.seams.lock().unwrap().effects.system.launch_result = Some(Ok(started_launch()));
         let engine = LegacyEngine::new(adapter);
-        let app = engine
-            .launch(&app_info().name, &Deadline::after(budget_ms).unwrap())
-            .unwrap();
-        assert_eq!(clock.elapsed(), Duration::from_millis(window_wait_ms));
+        let deadline = Deadline::after(budget_ms).unwrap();
+        let app = engine.launch(&app_info().name, &deadline).unwrap();
+        assert_eq!(clock.elapsed(), window_wait);
+        assert!(!deadline.is_expired());
         assert!(
             engine
                 .windows(&app, &Deadline::standard().unwrap())

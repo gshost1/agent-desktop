@@ -1,5 +1,5 @@
 use crate::wait::deadline::sleep;
-use crate::{AdapterError, Deadline};
+use crate::{AdapterError, Deadline, ErrorCode};
 use std::time::Duration;
 
 const RETRY_INTERVAL: Duration = Duration::from_millis(150);
@@ -24,6 +24,12 @@ pub(super) fn until<T>(
 
 pub(super) fn retryable(error: &AdapterError) -> bool {
     error.is_explicitly_retryable()
+        || (error.code == ErrorCode::Timeout
+            && matches!(
+                error.message.as_str(),
+                "CoreGraphics window inventory timed out"
+                    | "CoreGraphics window inventory deadline elapsed before any capture attempt"
+            ))
         || matches!(
             error
                 .details

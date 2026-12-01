@@ -5,16 +5,17 @@ use super::{
 };
 use crate::snapshot::{SnapshotResult, build_for_owners};
 use crate::{
-    Deadline, EngineError, ErrorCode, PlatformAdapter, SnapshotOwner, TreeOptions, Truncation,
-    WindowSummary,
+    Deadline, EngineError, ErrorCode, NodeId, PlatformAdapter, SnapshotOwner, TreeOptions,
+    Truncation, WindowSummary,
 };
 use std::time::Duration;
 
-const RECONCILE_RESERVE: Duration = Duration::from_millis(250);
+const BUSY_READ_CAP: Duration = Duration::from_secs(3);
 const BUSY_REASON: &str = "app_unresponsive: ";
 
 pub(super) struct WindowSnapshots<'a> {
     pub(super) captured: Vec<(&'a WindowSummary, &'a str, SnapshotResult)>,
+    pub(super) inaccessible: Vec<NodeId>,
     pub(super) truncated: Option<Truncation>,
 }
 
@@ -26,9 +27,9 @@ pub(super) fn read<'a>(
     force_renderer_accessibility: bool,
 ) -> Result<WindowSnapshots<'a>, EngineError> {
     let allow_fallback = matches!(selection, WindowRead::Observation(_));
+    let skip_inaccessible = matches!(selection, WindowRead::OnScreen);
     let capture_deadline = if allow_fallback {
-        let remaining = deadline.remaining();
-        deadline.capped(remaining - RECONCILE_RESERVE.min(remaining / 4))
+        deadline.capped(BUSY_READ_CAP.min(deadline.remaining() / 2))
     } else {
         deadline
     };
@@ -40,6 +41,8 @@ pub(super) fn read<'a>(
         ..TreeOptions::default()
     };
     let mut captured = Vec::with_capacity(selected.len());
+    let mut inaccessible = Vec::new();
+    let mut first_inaccessible = None;
     let mut truncated = None;
     for summary in selected {
         let window_id = &inventory
@@ -74,6 +77,18 @@ pub(super) fn read<'a>(
         });
         match snapshot {
             Ok(snapshot) => captured.push((summary, window_id.as_str(), snapshot)),
+            Err(error)
+                if skip_inaccessible
+                    && error.code == ErrorCode::ActionNotSupported
+                    && error
+                        .details
+                        .as_ref()
+                        .and_then(|details| details["kind"].as_str())
+                        == Some("window_without_accessibility_element") =>
+            {
+                inaccessible.push(summary.id);
+                first_inaccessible.get_or_insert(error);
+            }
             Err(error) => {
                 if deadline.is_expired()
                     || !capture_deadline.is_expired()
@@ -95,8 +110,14 @@ pub(super) fn read<'a>(
             }
         }
     }
+    if captured.is_empty()
+        && let Some(error) = first_inaccessible
+    {
+        return Err(error.into());
+    }
     Ok(WindowSnapshots {
         captured,
+        inaccessible,
         truncated,
     })
 }
@@ -104,3 +125,7 @@ pub(super) fn read<'a>(
 #[cfg(test)]
 #[path = "read_snapshots_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "read_snapshots_regression_tests.rs"]
+mod regression_tests;

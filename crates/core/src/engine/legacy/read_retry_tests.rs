@@ -42,6 +42,30 @@ fn windows_retries_an_adapter_attempt_that_spent_its_own_budget() {
 }
 
 #[test]
+fn windows_retries_a_coregraphics_timeout_without_retry_details() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(2_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .inventory_errors
+        .push_back((
+            AdapterError::timeout("CoreGraphics window inventory timed out"),
+            true,
+        ));
+
+    assert_eq!(engine.windows(&app, &deadline).unwrap().len(), 2);
+    assert!(deadline.remaining_ms() > 0);
+}
+
+#[test]
 fn windows_returns_the_last_retryable_error_at_the_deadline() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();

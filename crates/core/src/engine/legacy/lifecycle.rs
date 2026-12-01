@@ -19,15 +19,16 @@ use std::time::Duration;
 const FIRST_WINDOW_APPEARANCE: Duration = Duration::from_secs(3);
 const FIRST_WINDOW_ATTEMPT: Duration = Duration::from_secs(1);
 const FIRST_WINDOW_POLL: Duration = Duration::from_millis(100);
+const RETURN_RESERVE: Duration = Duration::from_millis(750);
 
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     pub(super) fn launch_app(&self, name: &str, deadline: Deadline) -> Result<AppId, EngineError> {
         deadline.ensure_remaining()?;
-        let lease = self.adapter.acquire_interaction_lease(deadline)?;
-        let deadline = lease.deadline();
-        deadline.ensure_remaining()?;
+        let launch_deadline = before_return_reserve(deadline);
+        let lease = self.adapter.acquire_interaction_lease(launch_deadline)?;
+        lease.deadline().ensure_remaining()?;
         let options = LaunchOptions {
-            timeout_ms: deadline.remaining_ms(),
+            timeout_ms: lease.deadline().remaining_ms().max(1),
             ..LaunchOptions::default()
         };
         let launched = self.adapter.launch_app(name, &options, &lease);
@@ -52,14 +53,15 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     .ok()
                     .and_then(|info| {
                         let started = started_ms(&self.adapter, &info, deadline).ok()?;
-                        LiveApp::new(info, started).ok().map(|live| live.id)
+                        LiveApp::new(info, started).ok()
                     })
                     .ok_or(error)?
             }
             Err(error) => return Err(error.into()),
         };
-        self.wait_for_first_window(&app, deadline);
-        Ok(app)
+        self.wait_for_first_window(&app, launch_deadline);
+        app.verify(&self.adapter, deadline)?;
+        Ok(app.id)
     }
 
     fn launched_app(
@@ -68,7 +70,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         pid: crate::ProcessId,
         process_instance: Option<String>,
         deadline: Deadline,
-    ) -> Result<AppId, EngineError> {
+    ) -> Result<LiveApp, EngineError> {
         deadline.ensure_remaining()?;
         let fallback = AppInfo {
             name,
@@ -92,20 +94,14 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         }
         let info = live.unwrap_or(fallback);
         let started = started_ms(&self.adapter, &info, deadline)?;
-        Ok(LiveApp::new(info, started)?.id)
+        LiveApp::new(info, started)
     }
 
-    fn wait_for_first_window(&self, app: &AppId, deadline: Deadline) {
-        let appearance = deadline.capped(FIRST_WINDOW_APPEARANCE);
-        let mut window_deadline = appearance;
-        loop {
-            if window_deadline.is_expired() {
-                return;
-            }
+    fn wait_for_first_window(&self, app: &LiveApp, deadline: Deadline) {
+        let window_deadline = deadline.capped(FIRST_WINDOW_APPEARANCE);
+        while !window_deadline.is_expired() {
             let attempt = window_deadline.capped(FIRST_WINDOW_ATTEMPT);
-            let windows = self
-                .live_app(app, attempt)
-                .and_then(|live| window_inventory::list(&self.adapter, &live.info, attempt));
+            let windows = window_inventory::list(&self.adapter, &app.info, attempt);
             match windows {
                 Ok(windows) => {
                     let target = windows
@@ -113,12 +109,11 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         .find(|window| window.state.is_focused)
                         .or_else(|| windows.first());
                     if let Some(window) = target {
-                        window_deadline = deadline;
                         if build_for_owners(
                             &self.adapter,
                             &TreeOptions::default(),
                             vec![SnapshotOwner::Window(window.clone())],
-                            deadline.capped(FIRST_WINDOW_ATTEMPT),
+                            window_deadline.capped(FIRST_WINDOW_ATTEMPT),
                         )
                         .is_ok()
                         {
@@ -195,6 +190,11 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             )
         })
     }
+}
+
+fn before_return_reserve(deadline: Deadline) -> Deadline {
+    let remaining = deadline.remaining();
+    deadline.capped(remaining - RETURN_RESERVE.min(remaining / 4))
 }
 
 #[cfg(test)]

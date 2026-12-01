@@ -174,7 +174,7 @@ fn reconcile(
     let mut bindings = Vec::new();
     let mut descriptions = BTreeMap::new();
     let mut observed = BTreeMap::new();
-    let mut refreshed = HashSet::new();
+    let mut refreshed: HashSet<_> = snapshots.inaccessible.iter().copied().collect();
     let mut nodes_read = 0u32;
     let mut incomplete = false;
     for (summary, window_id, snapshot) in &snapshots.captured {
@@ -253,6 +253,8 @@ fn reconcile(
     for summary in &inventory.summaries {
         let mut window = if let Some(window) = observed.remove(&summary.id) {
             window
+        } else if snapshots.inaccessible.contains(&summary.id) {
+            empty_window(summary)
         } else {
             previous
                 .and_then(|model| model.windows.iter().find(|window| window.id == summary.id))

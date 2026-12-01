@@ -57,8 +57,8 @@ fn busy_window_uses_inventory_metadata_and_an_empty_body_when_unseen() {
     assert_eq!(sheet.id, sheet.body.id);
     assert!(sheet.body.items.is_empty());
     assert_eq!(sheet.body.rows_below, Some(7));
-    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-2", "w-2", "w-2"]);
-    assert_eq!(deadline.remaining_ms(), 150);
+    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-2", "w-2"]);
+    assert_eq!(deadline.remaining_ms(), 300);
 }
 
 #[test]
