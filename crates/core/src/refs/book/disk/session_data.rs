@@ -37,15 +37,21 @@ impl Default for SessionData {
 
 impl SessionData {
     pub(super) fn parse(bytes: &[u8], path: &Path) -> Result<Self, SessionError> {
-        let data: Self =
+        let value: serde_json::Value =
             serde_json::from_slice(bytes).map_err(|error| storage_error("decode", path, error))?;
-        if data.format_version != FORMAT_VERSION {
+        let version = value
+            .get("format_version")
+            .and_then(serde_json::Value::as_u64);
+        if version != Some(FORMAT_VERSION) {
+            let found = version.map_or_else(|| "none".to_string(), |v| v.to_string());
             return Err(storage_error(
                 "read",
                 path,
-                format!("unsupported format version {}", data.format_version),
+                format!("unsupported format version {found}"),
             ));
         }
+        let data: Self =
+            serde_json::from_value(value).map_err(|error| storage_error("decode", path, error))?;
         if data.notes.len() > MAX_NOTES
             || data
                 .notes

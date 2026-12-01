@@ -172,8 +172,27 @@ fn corrupt_and_unsupported_state_is_refused_without_overwriting() {
     future["format_version"] = 99.into();
     let mut older = original.clone();
     older["format_version"] = 0.into();
-    let mut invalid_owners = original;
+    let mut future_shape = original.clone();
+    future_shape["format_version"] = 2.into();
+    future_shape["owners"] = "a new shape".into();
+    let mut invalid_owners = original.clone();
     invalid_owners["last_number"] = 0.into();
+    let mut duplicate_owner = original.clone();
+    let first_owner = duplicate_owner["owners"][0].clone();
+    let mut second_owner = first_owner.clone();
+    second_owner[0] = 2.into();
+    duplicate_owner["owners"] = serde_json::json!([first_owner, second_owner]);
+    duplicate_owner["last_number"] = 2.into();
+    let mut unordered_owners = original.clone();
+    let mut later = first_owner.clone();
+    later[0] = 2.into();
+    later[1]["id"] = 51.into();
+    unordered_owners["owners"] = serde_json::json!([later, first_owner]);
+    unordered_owners["last_number"] = 2.into();
+    let mut too_many_notes = original.clone();
+    too_many_notes["notes"] = serde_json::json!(["1", "2", "3", "4", "5", "6"]);
+    let mut long_note = original;
+    long_note["notes"] = serde_json::json!(["x".repeat(81)]);
     for (bytes, reason) in [
         (b"{".to_vec(), "decode"),
         (
@@ -185,8 +204,28 @@ fn corrupt_and_unsupported_state_is_refused_without_overwriting() {
             "unsupported format version 0",
         ),
         (
+            serde_json::to_vec(&future_shape).unwrap(),
+            "unsupported format version 2",
+        ),
+        (
             serde_json::to_vec(&invalid_owners).unwrap(),
             "invalid ref owner map",
+        ),
+        (
+            serde_json::to_vec(&duplicate_owner).unwrap(),
+            "invalid ref owner map",
+        ),
+        (
+            serde_json::to_vec(&unordered_owners).unwrap(),
+            "invalid ref owner map",
+        ),
+        (
+            serde_json::to_vec(&too_many_notes).unwrap(),
+            "invalid pinned notes",
+        ),
+        (
+            serde_json::to_vec(&long_note).unwrap(),
+            "invalid pinned notes",
         ),
     ] {
         fs::write(&path, &bytes).unwrap();
@@ -230,6 +269,10 @@ fn validates_id_before_creating_any_path() {
         "a.b",
         "with space",
         &"a".repeat(65),
+        "Work",
+        "DEFAULT",
+        "con",
+        "lpt1",
     ] {
         let message = storage_message(DiskSessionState::open(
             &root,
@@ -242,7 +285,7 @@ fn validates_id_before_creating_any_path() {
         );
     }
     assert!(!root.join("sessions").exists());
-    for valid in ["a", "Ab0_-", &"a".repeat(64)] {
+    for valid in ["a", "ab0_-", "console", &"a".repeat(64)] {
         assert!(open(&root, valid).current_app().is_none());
     }
 }

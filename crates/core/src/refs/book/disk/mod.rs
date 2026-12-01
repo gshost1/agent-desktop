@@ -18,6 +18,11 @@ use crate::storage::private_file::{read_private_bounded, write_atomic};
 pub(crate) mod session_data;
 
 const MAX_OWNERS: usize = 50_000;
+const MAX_STATE_BYTES: u64 = 16 * 1024 * 1024;
+const WINDOWS_RESERVED_NAMES: [&str; 22] = [
+    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
 
 /// A session whose lock is held from open until drop. Changes to its state file
 /// are made only by [`SessionState::commit`].
@@ -50,20 +55,19 @@ impl DiskSessionState {
 
     /// Opens and locks one session under an explicit root.
     pub fn open(root: &Path, session: &str, deadline: Deadline) -> Result<Self, SessionError> {
-        if session.is_empty()
-            || session.len() > 64
-            || !session
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-        {
+        if !is_valid_session_id(session) {
             return Err(invalid_session_id());
         }
         let directory = root.join("sessions").join(session);
+        let new_session = !directory.exists();
         let lock_path = directory.join("lock");
         let lock = FileLock::acquire(&lock_path, deadline, "deskref session lock")
             .map_err(|error| storage_error("lock", &lock_path, error))?;
+        if new_session {
+            sync_new_directories(root);
+        }
         let path = directory.join("state.json");
-        let data = match read_private_bounded(&path, u64::MAX) {
+        let data = match read_private_bounded(&path, MAX_STATE_BYTES) {
             Ok(bytes) => SessionData::parse(&bytes, &path)?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => SessionData::default(),
             Err(error) => return Err(storage_error("read", &path, error)),
@@ -182,9 +186,29 @@ fn select_session<'a>(
     }
 }
 
+/// Lowercase only: on a case-insensitive volume `Work` and `work` would share one folder.
+fn is_valid_session_id(session: &str) -> bool {
+    !session.is_empty()
+        && session.len() <= 64
+        && session.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'-')
+        })
+        && !WINDOWS_RESERVED_NAMES.contains(&session)
+}
+
 fn invalid_session_id() -> SessionError {
     SessionError::Storage {
-        message: "invalid session id: use 1-64 characters from [A-Za-z0-9_-]".into(),
+        message:
+            "invalid session id: use 1-64 characters from [a-z0-9_-], not a reserved device name"
+                .into(),
+    }
+}
+
+/// Makes a first session's new folders survive power loss, where the platform can sync a directory. Best effort:
+/// a platform that cannot open a directory as a file keeps the session working without the extra guarantee.
+fn sync_new_directories(root: &Path) {
+    for directory in [root.join("sessions"), root.to_path_buf()] {
+        let _ = std::fs::File::open(&directory).and_then(|handle| handle.sync_all());
     }
 }
 
