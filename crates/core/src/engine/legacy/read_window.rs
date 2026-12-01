@@ -1,33 +1,20 @@
 use super::{
     app_state::LegacyAppState,
-    degraded_inventory,
-    inventory_model::{self, empty_window},
+    degraded_inventory, inventory_model,
     live_app::{LiveApp, before_verification},
-    locate, locator_description, model_walk, read_menubar, read_retry,
-    read_snapshots::{self, WindowSnapshots},
-    ref_binding::RefBinding,
-    window_ids::WindowIds,
+    locate, read_menubar, read_reconcile, read_retry, read_snapshots,
     window_inventory::{self, WindowInventory},
     window_read::WindowRead,
 };
-use crate::engine::{
-    identity::{read_scope::ReadScope, rebind::rebind},
-    model::{
-        project::{mark_ambiguous, project},
-        project_request::ProjectRequest,
-        projection::Projection,
-        secret_text::without_secrets,
-        window_source::WindowSource,
-    },
-};
-use crate::snapshot::SnapshotResult;
+use crate::engine::identity::read_scope::ReadScope;
 use crate::{
-    AccessibilityNode, AdapterError, Anchor, AppId, AppModel, Deadline, EngineError, EngineLocator,
-    NodeId, PlatformAdapter, RefusalCode, Truncation,
+    Anchor, AppModel, Deadline, EngineError, EngineLocator, NodeId, PlatformAdapter, RefusalCode,
 };
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::HashSet;
+use std::time::Duration;
 
 const MAX_STALE_READS: u32 = 3;
+const FINAL_AX_READ_RESERVE: Duration = Duration::from_millis(150);
 
 pub(super) fn refresh_locator(
     adapter: &dyn PlatformAdapter,
@@ -104,293 +91,214 @@ pub(super) fn read(
     selection: WindowRead<'_>,
     deadline: Deadline,
 ) -> Result<(AppModel, Option<NodeId>), EngineError> {
-    let retain_known = matches!(selection, WindowRead::Observation(_));
-    let can_degrade = retain_known || matches!(selection, WindowRead::AfterAction { .. });
-    let inventory_deadline = if retain_known {
-        before_verification(deadline)
-    } else {
-        deadline
-    };
-    let infos = if can_degrade {
-        window_inventory::list_for_model(adapter, &app.info, inventory_deadline)
-    } else {
-        window_inventory::list(adapter, &app.info, deadline)
-    };
-    let infos = match infos {
-        Err(error) if retain_known && read_retry::cg_stalled(&error) => {
-            app.verify(adapter, deadline)?;
-            return degraded_inventory::retain_known(adapter, app, state);
-        }
-        result => result?,
-    };
-    let inventory = window_inventory::bind(adapter, &mut state.table, &app.info, infos, deadline)?;
-    let refresh_menubar = !matches!(selection, WindowRead::AfterAction { .. });
-    let force_renderer_accessibility = state.renderer.request_accessibility(
+    let reader = WindowReader {
         adapter,
         app,
-        refresh_menubar && !inventory.summaries.is_empty(),
-        deadline,
-    );
-    let snapshots = match read_snapshots::read(
-        adapter,
-        &inventory,
         selection,
         deadline,
-        force_renderer_accessibility,
-    ) {
-        Err(error) if retain_known && read_retry::cg_stalled(&error) => {
-            app.verify(adapter, deadline)?;
-            return degraded_inventory::retain_known(adapter, app, state);
-        }
-        result => result?,
     };
-    app.verify(adapter, deadline)?;
-    let focused = inventory
-        .summaries
-        .iter()
-        .find(|summary| summary.focused)
-        .map(|summary| summary.id);
-    if let Some(truncated) = snapshots.truncated {
-        deadline.ensure_remaining()?;
-        state.observation_busy = true;
-        let model = inventory_model::truncated(app, state.history.latest(), &inventory, truncated);
-        state.windows = inventory.bindings;
-        return Ok((model, focused));
+    let result = window_inventory::list_for_model(adapter, &app.info, reader.inventory_deadline())
+        .and_then(|infos| {
+            window_inventory::bind(adapter, &mut state.table, &app.info, infos, deadline)
+        })
+        .and_then(|inventory| reader.capture(state, inventory));
+    match result {
+        Err(error) if read_retry::cg_stalled(&error) => reader.read_accessibility(state, error),
+        result => result,
     }
-    let menubar = if refresh_menubar {
-        read_menubar::read(adapter, app, deadline, force_renderer_accessibility).ok()
-    } else {
-        None
-    };
-    let scope = ReadScope::windows(
-        app.id.pid,
-        snapshots
-            .captured
-            .iter()
-            .map(|(_, key, _)| (*key).to_owned())
-            .collect(),
-    );
-    let model = reconcile(state, app.id.clone(), &inventory, snapshots, menubar)?;
-    state.observation_busy = false;
-    state.windows = inventory.bindings;
-    let keep = state.refs.iter().map(|binding| binding.id).collect();
-    state
-        .table
-        .retain_after_read(&scope, &state.history, &keep, MAX_STALE_READS);
-    Ok((model, focused))
 }
 
-fn reconcile(
-    state: &mut LegacyAppState,
-    app: AppId,
-    inventory: &WindowInventory,
-    snapshots: WindowSnapshots<'_>,
-    menubar_read: Option<Option<SnapshotResult>>,
-) -> Result<AppModel, EngineError> {
-    let version = state.history.latest().map_or(0, |model| model.version);
-    let mut model = AppModel {
-        app,
-        version,
-        windows: Vec::new(),
-        menubar: None,
-        focused: None,
-        truncated: None,
-    };
-    let mut bindings = Vec::new();
-    let mut descriptions = BTreeMap::new();
-    let mut observed = BTreeMap::new();
-    let mut refreshed: HashSet<_> = snapshots.inaccessible.iter().copied().collect();
-    let mut nodes_read = 0u32;
-    let mut incomplete = false;
-    for (summary, window_id, snapshot) in &snapshots.captured {
-        let projection = project(
-            ProjectRequest {
-                app: model.app.clone(),
-                version,
-                windows: vec![WindowSource {
-                    root: &snapshot.tree,
-                    key: (*window_id).to_owned(),
-                    kind: summary.kind,
-                    title: summary.title.clone(),
-                    on_screen: summary.on_screen,
-                }],
-                menubar: None,
-                truncated: None,
-            },
-            &mut WindowIds {
-                table: &mut state.table,
-                window: summary.id,
-                root_assigned: false,
-            },
-        )?;
-        collect_bindings(
-            &projection,
-            snapshot,
-            &without_secrets(&snapshot.tree),
-            &mut bindings,
-            &mut descriptions,
-        );
-        incomplete |= !snapshot.complete;
-        nodes_read =
-            nodes_read.saturating_add(u32::try_from(snapshot.nodes_observed).unwrap_or(u32::MAX));
-        refreshed.insert(summary.id);
-        if let Some(mut window) = projection.model.windows.into_iter().next() {
-            if summary.focused {
-                model.focused = projection.model.focused;
+struct WindowReader<'a> {
+    adapter: &'a dyn PlatformAdapter,
+    app: &'a LiveApp,
+    selection: WindowRead<'a>,
+    deadline: Deadline,
+}
+
+impl WindowReader<'_> {
+    fn inventory_deadline(&self) -> Deadline {
+        let deadline = before_verification(self.deadline);
+        if !matches!(
+            self.selection,
+            WindowRead::AfterAction {
+                final_read: true,
+                ..
             }
-            window.id = summary.id;
-            window.body.id = summary.id;
-            observed.insert(summary.id, window);
+        ) {
+            return deadline;
         }
-    }
-    if let Some(Some(snapshot)) = menubar_read {
-        let safe_tree = without_secrets(&snapshot.tree);
-        let projection = project(
-            ProjectRequest {
-                app: model.app.clone(),
-                version,
-                windows: Vec::new(),
-                menubar: Some(&safe_tree),
-                truncated: None,
-            },
-            &mut state.table,
-        )?;
-        collect_bindings(
-            &projection,
-            &snapshot,
-            &safe_tree,
-            &mut bindings,
-            &mut descriptions,
-        );
-        model.menubar = projection.model.menubar;
-        refreshed.extend(model.menubar.as_ref().map(|bar| bar.id));
-    } else if menubar_read.is_none() {
-        model.menubar = state
-            .history
-            .latest()
-            .and_then(|model| model.menubar.clone());
-    }
-    model.truncated = incomplete.then(|| Truncation {
-        nodes_read,
-        reason: "snapshot_incomplete".into(),
-    });
-    let previous = state.history.latest();
-    for summary in &inventory.summaries {
-        let mut window = if let Some(window) = observed.remove(&summary.id) {
-            window
-        } else if snapshots.inaccessible.contains(&summary.id) {
-            empty_window(summary)
-        } else {
-            previous
-                .and_then(|model| model.windows.iter().find(|window| window.id == summary.id))
-                .cloned()
-                .unwrap_or_else(|| empty_window(summary))
-        };
-        window.kind = summary.kind;
-        window.title.clone_from(&summary.title);
-        window.on_screen = summary.on_screen;
-        model.windows.push(window);
+        let remaining = deadline.remaining();
+        let ax_reserve = FINAL_AX_READ_RESERVE.min(remaining / 2);
+        deadline.capped(remaining - ax_reserve)
     }
 
-    if let Some(before) = previous
-        && let Some(focused) = before.focused
-        && let Some(window) = model_walk::window_of(before, focused)
-        && inventory
+    fn read_accessibility(
+        &self,
+        state: &mut LegacyAppState,
+        mut cg_error: EngineError,
+    ) -> Result<(AppModel, Option<NodeId>), EngineError> {
+        if let Some(details) = cg_error
+            .details
+            .as_mut()
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            details.insert("retryable".into(), true.into());
+        }
+        let windows = self
+            .adapter
+            .list_accessibility_windows(&self.app.info, before_verification(self.deadline));
+        self.verify_for_accessibility(&cg_error)?;
+        let windows = windows.ok().filter(|windows| {
+            window_inventory::valid_accessibility_windows(windows, &self.app.info)
+        });
+        let observation = matches!(self.selection, WindowRead::Observation(_));
+        let Some(windows) = windows.filter(|windows| {
+            !windows.is_empty() || !matches!(self.selection, WindowRead::AfterAction { .. })
+        }) else {
+            if observation {
+                return degraded_inventory::retain_known(self.adapter, self.app, state);
+            }
+            return Err(cg_error);
+        };
+        let inventory =
+            window_inventory::bind_accessibility(&mut state.table, &self.app.info, windows)?;
+        let result = self.capture(state, inventory);
+        match result {
+            Err(error)
+                if observation
+                    || matches!(
+                        error.code,
+                        RefusalCode::WindowNotFound | RefusalCode::AppNotFound
+                    ) =>
+            {
+                self.verify_for_accessibility(&cg_error)?;
+                if observation {
+                    degraded_inventory::retain_known(self.adapter, self.app, state)
+                } else {
+                    Err(cg_error)
+                }
+            }
+            result => result,
+        }
+    }
+
+    fn verify_for_accessibility(&self, cg_error: &EngineError) -> Result<(), EngineError> {
+        self.app
+            .verify(self.adapter, self.deadline)
+            .map_err(|error| {
+                if error.code == RefusalCode::AppNotFound {
+                    error
+                } else {
+                    cg_error.clone()
+                }
+            })
+    }
+
+    fn capture(
+        &self,
+        state: &mut LegacyAppState,
+        mut inventory: WindowInventory,
+    ) -> Result<(AppModel, Option<NodeId>), EngineError> {
+        let Self {
+            adapter,
+            app,
+            selection,
+            deadline,
+        } = *self;
+        let refresh_menubar = !matches!(selection, WindowRead::AfterAction { .. });
+        let force_renderer_accessibility = state.renderer.request_accessibility(
+            adapter,
+            app,
+            refresh_menubar && !inventory.summaries.is_empty(),
+            deadline,
+        );
+        let snapshots = read_snapshots::read(
+            adapter,
+            &inventory,
+            selection,
+            if inventory.accessibility_only {
+                before_verification(deadline)
+            } else {
+                deadline
+            },
+            force_renderer_accessibility,
+        )?;
+        app.verify(adapter, deadline)?;
+        let focused = inventory
             .summaries
             .iter()
-            .any(|summary| summary.id == window && summary.focused)
-        && !refreshed.contains(&window)
-    {
-        model.focused = Some(focused);
-    }
-
-    mark_ambiguous(&mut model);
-    let rebound = previous.map_or_else(HashSet::new, |before| {
-        let mut rebound = HashSet::new();
-        model_walk::visit(before, |_, _, node| {
-            if let model_walk::ModelNode::Control(control) = node
-                && control.rebound
-            {
-                rebound.insert(control.id);
+            .find(|summary| summary.focused)
+            .map(|summary| summary.id);
+        if let Some(truncated) = snapshots.truncated {
+            deadline.ensure_remaining()?;
+            if inventory.accessibility_only {
+                return degraded_inventory::retain_known(adapter, app, state);
             }
-        });
-        rebound
-    });
-    for window in &mut model.windows {
-        super::merge_refs::preserve_rebound(&mut window.body.items, &rebound);
-    }
-
-    let renames = previous
-        .map(|before| rebind(before, &mut model, &mut state.table))
-        .unwrap_or_default();
-    for binding in &mut bindings {
-        binding.id = renames.get(&binding.id).copied().unwrap_or(binding.id);
-    }
-    let descriptions = descriptions
-        .into_iter()
-        .map(|(id, description)| (renames.get(&id).copied().unwrap_or(id), description))
-        .collect();
-    super::merge_refs::update(state, &model, &refreshed, bindings, descriptions);
-    if state.history.latest() != Some(&model) {
-        model.version = version
-            .checked_add(1)
-            .ok_or_else(|| AdapterError::internal("Legacy model version exhausted"))?;
-    }
-    state.history.push(model.clone());
-    Ok(model)
-}
-
-fn collect_bindings(
-    projection: &Projection,
-    snapshot: &SnapshotResult,
-    safe_tree: &AccessibilityNode,
-    bindings: &mut Vec<RefBinding>,
-    descriptions: &mut BTreeMap<NodeId, locator_description::LocatorDescription>,
-) {
-    let mut nodes = HashMap::new();
-    index_references(safe_tree, &mut nodes);
-    let mut supplies_names = HashSet::new();
-    for (id, reference) in &projection.refs {
-        let Some(node) = nodes.get(reference.as_str()) else {
-            continue;
+            state.observation_busy = true;
+            let model =
+                inventory_model::truncated(app, state.history.latest(), &inventory, truncated);
+            state.windows = inventory.bindings;
+            return Ok((model, focused));
+        }
+        let menubar = if refresh_menubar {
+            read_menubar::read(adapter, app, deadline, force_renderer_accessibility).ok()
+        } else {
+            None
         };
-        if locator_description::uses_fallback_name(node) {
-            supplies_names.insert(*id);
+        let refreshed_menubar = menubar.is_some();
+        let scope = ReadScope::windows(
+            app.id.pid,
+            snapshots
+                .captured
+                .iter()
+                .map(|(_, key, _)| (*key).to_owned())
+                .collect(),
+        );
+        let query_windows = (inventory.accessibility_only
+            && matches!(selection, WindowRead::One(_) | WindowRead::OnScreen))
+        .then(|| {
+            snapshots
+                .captured
+                .iter()
+                .map(|(summary, _, _)| summary.id)
+                .collect::<HashSet<_>>()
+        });
+        let mut model =
+            read_reconcile::reconcile(state, app.id.clone(), &inventory, snapshots, menubar)?;
+        state.observation_busy = inventory.accessibility_only;
+        if inventory.accessibility_only {
+            for binding in state.windows.drain(..) {
+                if !inventory
+                    .bindings
+                    .iter()
+                    .any(|current| current.id == binding.id)
+                {
+                    inventory.bindings.push(binding);
+                }
+            }
         }
-        if let Some(entry) = snapshot.refmap.get(reference) {
-            let mut entry = entry.clone();
-            entry.identity.name = entry.identity.name.filter(|_| node.identity.name.is_some());
-            entry.identity.description = entry
-                .identity
-                .description
-                .filter(|_| node.identity.description.is_some());
-            entry.identity.value = entry
-                .identity
-                .value
-                .filter(|_| node.identity.value.is_some());
-            bindings.push(RefBinding { id: *id, entry });
+        state.windows = inventory.bindings;
+        let keep = state.refs.iter().map(|binding| binding.id).collect();
+        state
+            .table
+            .retain_after_read(&scope, &state.history, &keep, MAX_STALE_READS);
+        if let Some(read) = query_windows {
+            if !refreshed_menubar {
+                model.menubar = None;
+            }
+            model.windows.retain(|window| {
+                inventory
+                    .summaries
+                    .iter()
+                    .any(|summary| summary.id == window.id)
+            });
+            for window in &mut model.windows {
+                if !read.contains(&window.id) {
+                    window.body.items.clear();
+                }
+            }
         }
-    }
-    descriptions.extend(projection.descriptions.iter().map(|(id, text)| {
-        (
-            *id,
-            locator_description::LocatorDescription {
-                text: text.clone(),
-                supplies_name: supplies_names.contains(id),
-            },
-        )
-    }));
-}
-
-fn index_references<'a>(
-    node: &'a AccessibilityNode,
-    nodes: &mut HashMap<&'a str, &'a AccessibilityNode>,
-) {
-    if let Some(reference) = node.ref_id.as_deref() {
-        nodes.insert(reference, node);
-    }
-    for child in &node.children {
-        index_references(child, nodes);
+        Ok((model, focused))
     }
 }
 

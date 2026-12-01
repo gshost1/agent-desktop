@@ -1,6 +1,7 @@
 use super::window_inventory;
 use crate::{AppModel, EngineError, NodeId, WindowSummary};
 
+#[derive(Clone, Copy)]
 pub(super) enum WindowRead<'a> {
     One(Option<NodeId>),
     Observation(Option<NodeId>),
@@ -8,6 +9,7 @@ pub(super) enum WindowRead<'a> {
     AfterAction {
         target: Option<NodeId>,
         before: &'a AppModel,
+        final_read: bool,
     },
 }
 
@@ -26,7 +28,7 @@ impl WindowRead<'_> {
                 .iter()
                 .filter(|summary| summary.on_screen)
                 .collect()),
-            Self::AfterAction { target, before } => {
+            Self::AfterAction { target, before, .. } => {
                 let target = target.filter(|id| summaries.iter().any(|summary| summary.id == *id));
                 let primary =
                     window_inventory::select(summaries, target)?.map(|summary| summary.id);

@@ -1,6 +1,21 @@
 use super::*;
 use std::time::Duration;
 
+#[test]
+fn legacy_surface_inventory_keeps_its_existing_roles() {
+    for (role, subrole, expected) in [
+        ("AXWindow", Some("AXDialog"), Some("alert")),
+        ("AXWindow", Some("AXAlert"), Some("alert")),
+        ("AXWindow", Some("AXSheet"), Some("sheet")),
+        ("AXWindow", Some("AXPopover"), Some("popover")),
+        ("AXWindow", Some("AXSystemDialog"), None),
+        ("AXDialog", None, None),
+        ("AXAlert", None, None),
+    ] {
+        assert_eq!(legacy_surface_kind(Some(role), subrole), expected);
+    }
+}
+
 fn surface(id: &str, kind: &str) -> SurfaceInfo {
     SurfaceInfo {
         id: id.into(),
