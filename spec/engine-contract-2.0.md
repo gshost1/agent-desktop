@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v17.3 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v17.4 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -213,7 +213,12 @@ Settle   = Quiet { ms } | Capped { ms }
 
 - Quiet: no change in the engine's model of the target window for `quiet_ms`, ignoring elements that changed
   repeatedly during the action (progress bars, clocks). A verified postcondition ends the wait early.
-  `quiet_ms` is engine configuration, set from probe P2's measurements.
+  `quiet_ms` is engine configuration: default 500 ms, provisional until a hardware rerun (probe rows D2-1..D2-9:
+  250 ms is ruled out; changes arrived up to 356 ms apart, and the first change 1.0-2.8 s after the action).
+- Quiet starts counting only after the first model change or a verified postcondition, so a slow app's first change
+  is never mistaken for settled.
+- A read right after launch or activation may be partial (probes: Safari, Settings and Activity Monitor grew between
+  reads); the engine treats a first read as possibly incomplete and re-reads before answering.
 - Hard cap per action: `min(5 s, time left in the deadline)`. At the cap the outcome is `Capped`, and the
   surface prints the fixed line pinned in the format spec.
 - `wait` conditions (text, gone, window, focus, element state) are evaluated by the engine against its
@@ -230,6 +235,7 @@ Settle   = Quiet { ms } | Capped { ms }
 - The engine half lives in `crates/macos/src/resident/**` (an added layer folder; the architecture check's list
   changes with it); the host process lives in `src/daemon/**` (surface).
 - It subscribes AXObserver notifications only for apps the caller has looked at.
+  It also observes the panel-service process of an open/save panel the app shows (its elements carry that pid).
 
 ## 9. Ownership
 
