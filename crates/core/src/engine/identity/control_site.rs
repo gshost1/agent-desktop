@@ -1,10 +1,10 @@
-use crate::NodeId;
+use crate::{NodeId, RoleWord};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ControlSite {
     pub(crate) parent: NodeId,
     pub(crate) id: NodeId,
-    pub(crate) role: String,
+    pub(crate) role: RoleWord,
     pub(crate) key: String,
     pub(crate) ambiguous: bool,
 }

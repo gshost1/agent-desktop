@@ -21,7 +21,7 @@ fn collect(block: &Block, parent: NodeId, sites: &mut Vec<ControlSite>) {
             Item::Control(control) => sites.push(ControlSite {
                 parent,
                 id: control.id,
-                role: control.role.clone(),
+                role: control.role,
                 key: control.stable.key.clone(),
                 ambiguous: control.stable.ambiguous,
             }),
