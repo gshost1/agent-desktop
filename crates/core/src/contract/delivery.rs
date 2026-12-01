@@ -8,6 +8,6 @@ use serde::{Deserialize, Serialize};
 pub enum Delivery {
     Verified { signal: String },
     Delivered,
-    NotDelivered { code: RefusalCode },
-    Uncertain { code: RefusalCode },
+    NotDelivered { signal: String },
+    Uncertain { code: RefusalCode, message: String },
 }
