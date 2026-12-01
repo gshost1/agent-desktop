@@ -1,19 +1,20 @@
 use super::LegacyEngine;
-use crate::actions::capability::SET_VALUE;
+use crate::actions::capability::{CLICK, SET_VALUE};
 use crate::adapter::minimal_accessibility_node;
 use crate::engine::legacy::{app_state::LegacyAppState, fake_adapter::FakeAdapter, model_walk};
-use crate::refs::{ref_identity::identity_matches, refs_test_support::HomeGuard};
+use crate::locator::live_locator::{IdentifierEvidence, LocatorField};
+use crate::refs::{ref_identity::identity_match, refs_test_support::HomeGuard};
 use crate::tree::state::{SECURE, SECURE_VALUE_MASK};
 use crate::wait::deadline::VirtualClock;
 use crate::{
-    Action, Change, ChangesSince, Deadline, Engine, EngineAction, EngineLocator, Readback,
-    RefusalCode, Target, WaitCondition,
+    Action, Change, ChangesSince, Deadline, Engine, EngineAction, EngineLocator, IdentityMatch,
+    Item, Readback, RefusalCode, Target, WaitCondition,
 };
 
 const PASSWORD: &str = "hunter2-correct-horse";
 
 #[test]
-fn a_leaking_adapter_value_is_masked_in_outputs_and_persisted_refs() {
+fn leaking_adapter_text_is_redacted_in_outputs_and_persisted_refs() {
     let _home = HomeGuard::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -25,6 +26,8 @@ fn a_leaking_adapter_value_is_masked_in_outputs_and_persisted_refs() {
     secure.presentation.states = vec![SECURE.into()];
     secure.presentation.available_actions = vec![SET_VALUE.into()];
     root.children.push(secure);
+    root.children
+        .push(minimal_accessibility_node("button", "Correct-Horse Help"));
     engine
         .adapter
         .trees
@@ -43,6 +46,9 @@ fn a_leaking_adapter_value_is_masked_in_outputs_and_persisted_refs() {
     let before = engine.model(&app, None, &deadline).unwrap();
     let id = engine
         .locate(&app, &locator(Some("Password"), None), &deadline)
+        .unwrap()[0];
+    let near_miss = engine
+        .locate(&app, &locator(Some("Correct-Horse Help"), None), &deadline)
         .unwrap()[0];
     assert_eq!(model_walk::control(&before, id).unwrap().value, None);
     let value_actions = [
@@ -64,15 +70,17 @@ fn a_leaking_adapter_value_is_masked_in_outputs_and_persisted_refs() {
         assert!(
             matches!(&dispatched.last().unwrap().action, Action::SetValue(value) if value == PASSWORD)
         );
-        adapter
-            .trees
-            .lock()
-            .unwrap()
-            .get_mut("w-1")
-            .unwrap()
-            .children[0]
-            .identity
-            .value = Some(PASSWORD.into());
+        let mut trees = adapter.trees.lock().unwrap();
+        let field = &mut trees.get_mut("w-1").unwrap().children[0];
+        field.identity.value = Some(PASSWORD.into());
+        field.identity.name = Some(PASSWORD.into());
+        field.identity.description = Some(format!("Protected entry: {PASSWORD}"));
+        let mut echo = minimal_accessibility_node("statictext", PASSWORD);
+        echo.identity.value = Some(PASSWORD.into());
+        echo.identity.description = Some(format!("Echo: {PASSWORD}"));
+        echo.identity.retained_object = Some("axtok1:echo".into());
+        echo.presentation.available_actions = vec![CLICK.into()];
+        field.children.push(echo);
     });
     let outcome = engine
         .act(
@@ -91,29 +99,47 @@ fn a_leaking_adapter_value_is_masked_in_outputs_and_persisted_refs() {
             value: SECURE_VALUE_MASK.into()
         })
     );
-    assert!(!serde_json::to_string(&outcome).unwrap().contains(PASSWORD));
+    assert!(
+        !serde_json::to_string(&outcome).unwrap().contains(PASSWORD),
+        "action outcome contains secure text"
+    );
 
     let state_file = LegacyAppState::file(&app).unwrap();
     assert!(
         !std::fs::read_to_string(state_file.path())
             .unwrap()
-            .contains(PASSWORD)
+            .contains(PASSWORD),
+        "state.json contains secure text"
     );
     let saved = LegacyAppState::load(&state_file).unwrap();
-    let mut entry = saved.entry(id).unwrap().clone();
+    let entry = saved.entry(id).unwrap();
     assert_eq!(entry.identity.value.as_deref(), Some(SECURE_VALUE_MASK));
+    assert!(entry.identity.name.is_none());
+    assert!(entry.identity.description.is_none());
     assert_eq!(
         entry.identity.retained_object.as_deref(),
         Some("axtok1:secure")
     );
-    entry.identity.retained_object = None;
-    assert!(identity_matches(
-        &entry,
-        Some("Password"),
-        Some(PASSWORD),
-        None,
-        None
-    ));
+    let live_echo = LocatorField::Known(PASSWORD.into());
+    assert_eq!(
+        identity_match(
+            entry,
+            &live_echo,
+            &live_echo,
+            &LocatorField::Absent,
+            &IdentifierEvidence::absent().with_retained_object("axtok1:secure".into()),
+        ),
+        IdentityMatch::Match
+    );
+    let echo = saved
+        .refs
+        .iter()
+        .map(|binding| &binding.entry.identity)
+        .find(|entry| entry.retained_object.as_deref() == Some("axtok1:echo"))
+        .unwrap();
+    assert!(echo.name.is_none());
+    assert!(echo.description.is_none());
+    assert!(echo.value.is_none());
 
     let model = engine.model(&app, None, &deadline).unwrap();
     for action in &value_actions {
@@ -136,7 +162,12 @@ fn a_leaking_adapter_value_is_masked_in_outputs_and_persisted_refs() {
     let ChangesSince::Changes(changes) = changes else {
         panic!("expected a changeset")
     };
-    assert!(changes.records.iter().any(|change| matches!(change, Change::Value { id: changed, new: Some(value), .. } if *changed == id && value == SECURE_VALUE_MASK)));
+    assert!(changes.records.iter().any(|change| matches!(
+        change,
+        Change::Replaced { id: changed, item: Item::Control(control) }
+            if *changed == id && control.name.is_empty()
+                && control.value.as_deref() == Some(SECURE_VALUE_MASK)
+    )));
 
     assert!(
         engine
@@ -149,7 +180,7 @@ fn a_leaking_adapter_value_is_masked_in_outputs_and_persisted_refs() {
         .unwrap();
     assert_eq!(hits[0].id, Some(id));
     assert!(!serde_json::to_string(&hits).unwrap().contains(PASSWORD));
-    let read = engine.read(&app, Some(id), &deadline).unwrap();
+    let read = engine.read(&app, None, &deadline).unwrap();
     assert!(read.contains(SECURE_VALUE_MASK));
     assert!(!read.contains(PASSWORD));
     let wait = |text: &str| {
@@ -164,13 +195,22 @@ fn a_leaking_adapter_value_is_masked_in_outputs_and_persisted_refs() {
     };
     assert!(!wait(PASSWORD));
     assert!(wait(SECURE_VALUE_MASK));
-    assert_eq!(
-        engine
-            .locate(&app, &locator(None, Some(PASSWORD)), &deadline)
-            .unwrap_err()
-            .code,
-        RefusalCode::LocateNotFound
-    );
+    for query in [locator(None, Some(PASSWORD)), locator(Some(PASSWORD), None)] {
+        let err = engine.locate(&app, &query, &deadline).unwrap_err();
+        assert_eq!(err.code, RefusalCode::LocateNotFound);
+        assert!(!serde_json::to_string(&err).unwrap().contains(PASSWORD));
+        assert_eq!(err.candidates, [near_miss]);
+        for id in err.candidates {
+            let candidate = model_walk::control(&model, id).unwrap();
+            assert!(!candidate.name.contains(PASSWORD));
+            assert!(
+                candidate
+                    .value
+                    .as_deref()
+                    .is_none_or(|text| !text.contains(PASSWORD))
+            );
+        }
+    }
     assert_eq!(
         engine
             .locate(&app, &locator(None, Some(SECURE_VALUE_MASK)), &deadline)
@@ -189,4 +229,10 @@ fn a_leaking_adapter_value_is_masked_in_outputs_and_persisted_refs() {
     assert_eq!(refused.code, RefusalCode::ActionNotSupported);
     assert!(!serde_json::to_string(&refused).unwrap().contains(PASSWORD));
     assert!(engine.adapter.seams.lock().unwrap().selections.is_empty());
+    assert!(
+        !std::fs::read_to_string(state_file.path())
+            .unwrap()
+            .contains(PASSWORD),
+        "state.json contains secure text after querying"
+    );
 }

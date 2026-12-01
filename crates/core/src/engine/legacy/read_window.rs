@@ -9,16 +9,17 @@ use crate::engine::{
         project::{mark_ambiguous, project},
         project_request::ProjectRequest,
         projection::Projection,
+        secret_text::without_secrets,
         window_source::WindowSource,
     },
 };
 use crate::snapshot::{SnapshotResult, build_for_owners};
 use crate::{
-    AdapterError, AppId, AppModel, Block, BlockKind, Deadline, EngineError, EngineLocator, NodeId,
-    PlatformAdapter, RefusalCode, SnapshotOwner, TreeOptions, Truncation, WindowModel,
-    WindowSummary,
+    AccessibilityNode, AdapterError, AppId, AppModel, Block, BlockKind, Deadline, EngineError,
+    EngineLocator, NodeId, PlatformAdapter, RefusalCode, SnapshotOwner, TreeOptions, Truncation,
+    WindowModel, WindowSummary,
 };
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const MAX_STALE_READS: u32 = 3;
 
@@ -181,7 +182,13 @@ fn reconcile(
                 root_assigned: false,
             },
         )?;
-        collect_bindings(&projection, snapshot, &mut bindings, &mut descriptions);
+        collect_bindings(
+            &projection,
+            snapshot,
+            &without_secrets(&snapshot.tree),
+            &mut bindings,
+            &mut descriptions,
+        );
         incomplete |= !snapshot.complete;
         nodes_read =
             nodes_read.saturating_add(u32::try_from(snapshot.nodes_observed).unwrap_or(u32::MAX));
@@ -196,17 +203,24 @@ fn reconcile(
         }
     }
     if let Some(Some(snapshot)) = menubar_read {
+        let safe_tree = without_secrets(&snapshot.tree);
         let projection = project(
             ProjectRequest {
                 app: model.app.clone(),
                 version,
                 windows: Vec::new(),
-                menubar: Some(&snapshot.tree),
+                menubar: Some(&safe_tree),
                 truncated: None,
             },
             &mut state.table,
         )?;
-        collect_bindings(&projection, &snapshot, &mut bindings, &mut descriptions);
+        collect_bindings(
+            &projection,
+            &snapshot,
+            &safe_tree,
+            &mut bindings,
+            &mut descriptions,
+        );
         model.menubar = projection.model.menubar;
         refreshed.extend(model.menubar.as_ref().map(|bar| bar.id));
     } else if menubar_read.is_none() {
@@ -285,20 +299,32 @@ fn reconcile(
 fn collect_bindings(
     projection: &Projection,
     snapshot: &SnapshotResult,
+    safe_tree: &AccessibilityNode,
     bindings: &mut Vec<RefBinding>,
     descriptions: &mut BTreeMap<NodeId, locator_description::LocatorDescription>,
 ) {
-    let fallback_names = locator_description::references_using_fallback_names(&snapshot.tree);
+    let mut nodes = HashMap::new();
+    index_references(safe_tree, &mut nodes);
     let mut supplies_names = HashSet::new();
     for (id, reference) in &projection.refs {
-        if fallback_names.contains(reference.as_str()) {
+        let Some(node) = nodes.get(reference.as_str()) else {
+            continue;
+        };
+        if locator_description::uses_fallback_name(node) {
             supplies_names.insert(*id);
         }
         if let Some(entry) = snapshot.refmap.get(reference) {
-            bindings.push(RefBinding {
-                id: *id,
-                entry: entry.clone(),
-            });
+            let mut entry = entry.clone();
+            entry.identity.name = entry.identity.name.filter(|_| node.identity.name.is_some());
+            entry.identity.description = entry
+                .identity
+                .description
+                .filter(|_| node.identity.description.is_some());
+            entry.identity.value = entry
+                .identity
+                .value
+                .filter(|_| node.identity.value.is_some());
+            bindings.push(RefBinding { id: *id, entry });
         }
     }
     descriptions.extend(projection.descriptions.iter().map(|(id, text)| {
@@ -310,6 +336,18 @@ fn collect_bindings(
             },
         )
     }));
+}
+
+fn index_references<'a>(
+    node: &'a AccessibilityNode,
+    nodes: &mut HashMap<&'a str, &'a AccessibilityNode>,
+) {
+    if let Some(reference) = node.ref_id.as_deref() {
+        nodes.insert(reference, node);
+    }
+    for child in &node.children {
+        index_references(child, nodes);
+    }
 }
 
 fn empty_window(summary: &WindowSummary) -> WindowModel {
