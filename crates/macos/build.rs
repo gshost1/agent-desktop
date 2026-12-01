@@ -67,6 +67,12 @@ fn main() {
     let deployment = deployment_target();
     let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "unknown".into());
     println!("cargo:rustc-env=AGENT_DESKTOP_MACOS_HELPER_BUILD_ID={version}:{target}:{deployment}");
+    if !cfg!(target_os = "macos") {
+        println!(
+            "cargo:warning=non-Apple host: Objective-C bridges skipped, so this build type-checks but cannot link"
+        );
+        return;
+    }
     let Some(out_dir) = std::env::var_os("OUT_DIR").map(PathBuf::from) else {
         eprintln!("OUT_DIR is required");
         std::process::exit(1);
