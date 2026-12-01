@@ -12,6 +12,12 @@ struct FakeSources {
     complete: bool,
     on_any_space: Option<bool>,
     element: bool,
+    cg_stalled: bool,
+    ax_numbers: Vec<i64>,
+    ax_pid: i32,
+    instance_checks: Cell<usize>,
+    instance_changed_after_list: bool,
+    ax_lists: Cell<usize>,
     ax_reads: Cell<usize>,
     space_deadline: Cell<Option<Instant>>,
 }
@@ -37,6 +43,12 @@ impl FakeSources {
             complete: true,
             on_any_space: Some(false),
             element: false,
+            cg_stalled: false,
+            ax_numbers: Vec::new(),
+            ax_pid: current_pid(),
+            instance_checks: Cell::new(0),
+            instance_changed_after_list: false,
+            ax_lists: Cell::new(0),
             ax_reads: Cell::new(0),
             space_deadline: Cell::new(None),
         }
@@ -45,6 +57,13 @@ impl FakeSources {
 
 impl WindowSources for FakeSources {
     fn record(&self, number: i64, _: Instant) -> Result<Option<WindowRecord>, AdapterError> {
+        if self.cg_stalled {
+            return Err(
+                AdapterError::timeout("CG exact capture timed out").with_details(
+                    serde_json::json!({ "kind": WINDOW_INVENTORY_TIMEOUT_KIND, "retryable": true }),
+                ),
+            );
+        }
         Ok((number == NUMBER).then(|| self.record.clone()))
     }
 
@@ -77,6 +96,30 @@ impl WindowSources for FakeSources {
     ) -> Result<Option<AXElement>, AdapterError> {
         Ok(self.element.then(|| crate::tree::element_for_pid(pid)))
     }
+
+    fn numbered_ax_windows(
+        &self,
+        pid: i32,
+        _: Instant,
+    ) -> Result<Vec<(i64, AXElement)>, AdapterError> {
+        self.ax_lists.set(self.ax_lists.get() + 1);
+        Ok(self
+            .ax_numbers
+            .iter()
+            .map(|number| (*number, crate::tree::element_for_pid(pid)))
+            .collect())
+    }
+
+    fn element_pid(&self, _: &AXElement, _: Instant) -> Option<i32> {
+        Some(self.ax_pid)
+    }
+
+    fn matches_instance(&self, pid: i32, instance: &str) -> Result<bool, AdapterError> {
+        self.instance_checks.set(self.instance_checks.get() + 1);
+        Ok(pid == current_pid()
+            && self.record.process_instance.as_deref() == Some(instance)
+            && !(self.instance_changed_after_list && self.ax_lists.get() > 0))
+    }
 }
 
 fn current_pid() -> i32 {
@@ -106,10 +149,89 @@ fn deadline() -> Instant {
 }
 
 fn element_error(sources: &FakeSources) -> AdapterError {
-    match resolve_window_element_strict(&requested(), deadline(), sources) {
+    match resolve_window_element_strict(&requested(), deadline(), sources, true) {
         Ok(_) => panic!("the element path resolved a window it should refuse"),
         Err(error) => error,
     }
+}
+
+fn stalled_sources(ax_numbers: Vec<i64>) -> FakeSources {
+    let mut sources = FakeSources::new(WindowPresence::Offscreen);
+    sources.cg_stalled = true;
+    sources.ax_numbers = ax_numbers;
+    sources
+}
+
+fn assert_retryable_cg_timeout(error: AdapterError) {
+    assert_eq!(error.code, ErrorCode::Timeout);
+    assert!(error.is_explicitly_retryable());
+    assert_eq!(
+        error.details.unwrap()["kind"],
+        WINDOW_INVENTORY_TIMEOUT_KIND
+    );
+}
+
+#[test]
+fn exact_cg_stall_resolves_a_unique_ax_window_without_space_liveness() {
+    let sources = stalled_sources(vec![NUMBER + 1, NUMBER]);
+    assert!(resolve_window_element_strict(&requested(), deadline(), &sources, true).is_ok());
+    assert_eq!(sources.ax_lists.get(), 1);
+    assert_eq!(sources.instance_checks.get(), 2);
+    assert_eq!(sources.ax_reads.get(), 0);
+    assert_eq!(sources.space_deadline.get(), None);
+}
+
+#[test]
+fn exact_cg_stall_without_read_fallback_returns_timeout_without_querying_ax() {
+    let sources = stalled_sources(vec![NUMBER]);
+    let Err(error) = resolve_window_element_strict(&requested(), deadline(), &sources, false)
+    else {
+        panic!("window resolution without read fallback should time out");
+    };
+    assert_retryable_cg_timeout(error);
+    assert_eq!(sources.ax_lists.get(), 0);
+}
+
+#[test]
+fn cg_answer_keeps_the_strict_path_when_it_cannot_verify_the_record() {
+    let mut sources = FakeSources::new(WindowPresence::Offscreen);
+    sources.record.pid += 1;
+    sources.ax_numbers = vec![NUMBER];
+    assert_eq!(element_error(&sources).code, ErrorCode::WindowNotFound);
+    assert_eq!(sources.ax_lists.get(), 0);
+}
+
+#[test]
+fn exact_cg_stall_with_no_matching_ax_window_returns_timeout() {
+    assert_retryable_cg_timeout(element_error(&stalled_sources(vec![NUMBER + 1])));
+}
+
+#[test]
+fn exact_cg_stall_with_duplicate_ax_window_numbers_returns_timeout() {
+    assert_retryable_cg_timeout(element_error(&stalled_sources(vec![NUMBER, NUMBER])));
+}
+
+#[test]
+fn exact_cg_stall_with_an_ax_pid_mismatch_returns_timeout() {
+    let mut sources = stalled_sources(vec![NUMBER]);
+    sources.ax_pid += 1;
+    assert_retryable_cg_timeout(element_error(&sources));
+}
+
+#[test]
+fn exact_cg_stall_with_a_reused_pid_returns_timeout() {
+    let mut sources = stalled_sources(vec![NUMBER]);
+    sources.record.process_instance = Some("another start time".into());
+    assert_retryable_cg_timeout(element_error(&sources));
+    assert_eq!(sources.ax_lists.get(), 0);
+}
+
+#[test]
+fn exact_cg_stall_rejects_a_process_that_changed_during_the_ax_read() {
+    let mut sources = stalled_sources(vec![NUMBER]);
+    sources.instance_changed_after_list = true;
+    assert_retryable_cg_timeout(element_error(&sources));
+    assert_eq!(sources.instance_checks.get(), 2);
 }
 
 fn is_not_accessible(error: &AdapterError) -> bool {
@@ -195,7 +317,7 @@ fn element_path_keeps_not_accessible_for_an_onscreen_window_without_reading_ax_s
 fn element_path_returns_a_published_element_without_reading_ax_state() {
     let mut sources = FakeSources::new(WindowPresence::Offscreen);
     sources.element = true;
-    assert!(resolve_window_element_strict(&requested(), deadline(), &sources).is_ok());
+    assert!(resolve_window_element_strict(&requested(), deadline(), &sources, true).is_ok());
     assert_eq!(sources.ax_reads.get(), 0);
 }
 

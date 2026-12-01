@@ -118,7 +118,8 @@ fn menubar_read_failure_keeps_the_previous_menu_and_allows_window_reads() {
         .unwrap()
         .effects
         .reads
-        .menubar_error = Some(AdapterError::internal("menu busy"));
+        .menubar
+        .error = Some(AdapterError::internal("menu busy"));
     engine
         .adapter
         .trees
@@ -137,7 +138,8 @@ fn menubar_read_failure_keeps_the_previous_menu_and_allows_window_reads() {
         .unwrap()
         .effects
         .reads
-        .menubar_error = None;
+        .menubar
+        .error = None;
     let with_menu = engine.model(&app, None, &deadline).unwrap();
     assert!(with_menu.menubar.is_some());
     engine
@@ -147,7 +149,8 @@ fn menubar_read_failure_keeps_the_previous_menu_and_allows_window_reads() {
         .unwrap()
         .effects
         .reads
-        .menubar_error = Some(AdapterError::internal("menu busy again"));
+        .menubar
+        .error = Some(AdapterError::internal("menu busy again"));
     engine
         .adapter
         .trees
@@ -178,7 +181,8 @@ fn menubar_read_failure_keeps_the_previous_menu_and_allows_window_reads() {
         .unwrap()
         .effects
         .reads
-        .menubar_error = Some(AdapterError::surface_absent(
+        .menubar
+        .error = Some(AdapterError::surface_absent(
         SnapshotSurface::Menubar,
         "no menu",
     ));

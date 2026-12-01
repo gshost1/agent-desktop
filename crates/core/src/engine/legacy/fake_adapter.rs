@@ -1,5 +1,6 @@
 use super::fake_action_seams::FakeActionSeams;
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
+use crate::adapter::accessibility_window::AccessibilityWindow;
 use crate::adapter::{
     ActionOps, InputOps, ObservationOps, minimal_accessibility_node, observed_tree,
 };
@@ -102,12 +103,13 @@ impl ObservationOps for FakeAdapter {
         &self,
         _app: &AppInfo,
         deadline: Deadline,
-    ) -> Result<Vec<WindowInfo>, AdapterError> {
-        let seams = self.seams.lock().unwrap();
-        let reads = &seams.effects.reads;
-        crate::wait::deadline::sleep(reads.accessibility_read_time.min(deadline.remaining()));
-        deadline.ensure_remaining()?;
-        Ok(reads.accessibility_windows.clone())
+    ) -> Result<Vec<AccessibilityWindow>, AdapterError> {
+        let mut seams = self.seams.lock().unwrap();
+        seams
+            .effects
+            .reads
+            .ax
+            .list_with_kinds(&self.started_ms, deadline)
     }
 
     fn list_surfaces(
@@ -164,7 +166,19 @@ impl ObservationOps for FakeAdapter {
                 if let Some(error) = error {
                     return Err(error);
                 }
-                observed_tree(&root, self.trees.lock().unwrap()[&window.id].clone())
+                let tree = self
+                    .trees
+                    .lock()
+                    .unwrap()
+                    .get(&window.id)
+                    .cloned()
+                    .ok_or_else(|| {
+                        AdapterError::new(
+                            crate::ErrorCode::WindowNotFound,
+                            "Missing fake window tree",
+                        )
+                    })?;
+                observed_tree(&root, tree)
             }
             ObservationRoot::Application {
                 app: owner,
@@ -174,11 +188,12 @@ impl ObservationOps for FakeAdapter {
                 {
                     let mut seams = self.seams.lock().unwrap();
                     let reads = &mut seams.effects.reads;
-                    reads.menubar_reads += 1;
+                    reads.menubar.count += 1;
                     if let Some(error) = reads
-                        .menubar_errors
+                        .menubar
+                        .errors
                         .pop_front()
-                        .or_else(|| reads.menubar_error.clone())
+                        .or_else(|| reads.menubar.error.clone())
                     {
                         return Err(error);
                     }
