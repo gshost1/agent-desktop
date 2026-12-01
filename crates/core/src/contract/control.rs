@@ -1,5 +1,6 @@
 use super::control_state::ControlState;
 use super::node_id::NodeId;
+use super::role_word::RoleWord;
 use super::stable_key::StableKey;
 use serde::{Deserialize, Serialize};
 
@@ -7,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub struct Control {
     pub id: NodeId,
     pub stable: StableKey,
-    pub role: String,
+    pub role: RoleWord,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,

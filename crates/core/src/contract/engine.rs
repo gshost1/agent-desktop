@@ -6,6 +6,7 @@ use super::delivery::Delivery;
 use super::engine_action::EngineAction;
 use super::engine_error::EngineError;
 use super::node_id::NodeId;
+use super::observation::Observation;
 use super::search_hit::SearchHit;
 use super::target::Target;
 use super::wait_condition::WaitCondition;
@@ -38,6 +39,17 @@ pub trait Engine: Send + Sync {
         _deadline: &Deadline,
     ) -> Result<AppModel, EngineError> {
         Err(EngineError::not_supported("model"))
+    }
+
+    /// The model and the changes since `since`, both at the same version.
+    fn observe(
+        &self,
+        _app: &AppId,
+        _window: Option<NodeId>,
+        _since: Option<u64>,
+        _deadline: &Deadline,
+    ) -> Result<Observation, EngineError> {
+        Err(EngineError::not_supported("observe"))
     }
 
     fn changes_since(
