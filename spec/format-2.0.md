@@ -7,7 +7,7 @@ appendix. The appendix plays the role tabref's Part B plays for the web: it says
 fills the core's placeholders and lists the desktop's own codes. Where this file and Part A disagree, Part A wins
 and this file is the defect.
 
-Core pin (draft): `gshost1/tabref spec/format-0.3.md @ 7097b503` (PR #136, round 3); re-pinned to the merged commit when #136 merges.
+Core pin (draft): `gshost1/tabref spec/format-0.3.md @ a4b4357ed` (PR #136, DRAFT 9); re-pinned to the merged commit when #136 merges.
 References below as §A<n> are to that file.
 
 Every example here is a golden (§D9). Until the R1 Mac capture lands, examples are hand-written; R1 replaces them
