@@ -1,15 +1,17 @@
 use super::RecordingEngine;
+use crate::Deadline;
 use crate::contract::action_outcome::ActionOutcome;
 use crate::contract::app_id::AppId;
 use crate::contract::app_model::AppModel;
 use crate::contract::engine::Engine;
 use crate::contract::engine_action::EngineAction;
+use crate::contract::engine_error::EngineError;
 use crate::contract::node_id::NodeId;
+use crate::contract::refusal_code::RefusalCode;
 use crate::contract::target::Target;
 use crate::view::replay::recording::Recording;
 use crate::view::replay::replay_engine::ReplayEngine;
 use crate::view::replay::replay_engine::tests::{app, click, model, outcome};
-use crate::{AdapterError, Deadline, ErrorCode};
 
 struct ScriptedEngine;
 
@@ -19,7 +21,7 @@ impl Engine for ScriptedEngine {
         _app: &AppId,
         _window: Option<NodeId>,
         _deadline: &Deadline,
-    ) -> Result<AppModel, AdapterError> {
+    ) -> Result<AppModel, EngineError> {
         Ok(model(3))
     }
 
@@ -29,10 +31,14 @@ impl Engine for ScriptedEngine {
         target: &Target,
         _action: &EngineAction,
         _deadline: &Deadline,
-    ) -> Result<ActionOutcome, AdapterError> {
+    ) -> Result<ActionOutcome, EngineError> {
         match target {
             Target::Id { id } if *id == NodeId(7) => Ok(outcome()),
-            _ => Err(AdapterError::new(ErrorCode::StaleRef, "element is gone")),
+            _ => Err(EngineError {
+                code: RefusalCode::StaleRef,
+                message: "element is gone".into(),
+                details: None,
+            }),
         }
     }
 }
@@ -71,11 +77,9 @@ fn a_recording_replays_to_the_same_results() {
     let replayed_error = replay
         .act(&app(), &miss, &click(), &deadline())
         .expect_err("stale");
-    assert_eq!(replayed_error.code, live_error.code);
-    assert_eq!(replayed_error.message, live_error.message);
+    assert_eq!(replayed_error, live_error);
     let replayed_apps = replay.apps(&deadline()).expect_err("not supported");
-    assert_eq!(replayed_apps.code, live_apps.code);
-    assert_eq!(replayed_apps.disposition, live_apps.disposition);
+    assert_eq!(replayed_apps, live_apps);
     assert_eq!(replay.remaining(), 0);
 }
 

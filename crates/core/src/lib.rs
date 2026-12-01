@@ -210,7 +210,6 @@ pub use tree::tree_options::TreeOptions;
 pub use tree::value_matches::value_matches;
 pub use view::replay::engine_call::EngineCall;
 pub use view::replay::recorded_call::RecordedCall;
-pub use view::replay::recorded_error::RecordedError;
 pub use view::replay::recorded_result::RecordedResult;
 pub use view::replay::recording::Recording;
 pub use view::replay::recording_engine::RecordingEngine;

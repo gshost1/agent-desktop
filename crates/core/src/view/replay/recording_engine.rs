@@ -4,9 +4,10 @@ use serde::Serialize;
 
 use super::engine_call::EngineCall;
 use super::recorded_call::RecordedCall;
-use super::recorded_error::RecordedError;
 use super::recorded_result::RecordedResult;
 use super::recording::Recording;
+use super::replay_failure;
+use crate::Deadline;
 use crate::contract::action_outcome::ActionOutcome;
 use crate::contract::app_id::AppId;
 use crate::contract::app_model::AppModel;
@@ -14,13 +15,13 @@ use crate::contract::changes_since::ChangesSince;
 use crate::contract::delivery::Delivery;
 use crate::contract::engine::Engine;
 use crate::contract::engine_action::EngineAction;
+use crate::contract::engine_error::EngineError;
 use crate::contract::node_id::NodeId;
 use crate::contract::search_hit::SearchHit;
 use crate::contract::target::Target;
 use crate::contract::wait_condition::WaitCondition;
 use crate::contract::wait_outcome::WaitOutcome;
 use crate::contract::window_summary::WindowSummary;
-use crate::{AdapterError, Deadline};
 
 /// Wraps any engine, passes every call through unchanged and keeps the call and its result for a `Recording`.
 pub struct RecordingEngine<E> {
@@ -47,20 +48,20 @@ impl<E: Engine> RecordingEngine<E> {
     fn record<T: Serialize>(
         &self,
         call: EngineCall,
-        result: Result<T, AdapterError>,
-    ) -> Result<T, AdapterError> {
+        result: Result<T, EngineError>,
+    ) -> Result<T, EngineError> {
         let recorded = match &result {
             Ok(value) => match serde_json::to_value(value) {
                 Ok(value) => RecordedResult::Ok { value },
                 Err(err) => RecordedResult::Err {
-                    error: RecordedError::from(&AdapterError::internal(format!(
+                    error: replay_failure(format!(
                         "result of {} did not serialize: {err}",
                         call.method()
-                    ))),
+                    )),
                 },
             },
             Err(error) => RecordedResult::Err {
-                error: RecordedError::from(error),
+                error: error.clone(),
             },
         };
         self.calls
@@ -75,15 +76,11 @@ impl<E: Engine> RecordingEngine<E> {
 }
 
 impl<E: Engine> Engine for RecordingEngine<E> {
-    fn apps(&self, deadline: &Deadline) -> Result<Vec<AppId>, AdapterError> {
+    fn apps(&self, deadline: &Deadline) -> Result<Vec<AppId>, EngineError> {
         self.record(EngineCall::Apps, self.inner.apps(deadline))
     }
 
-    fn windows(
-        &self,
-        app: &AppId,
-        deadline: &Deadline,
-    ) -> Result<Vec<WindowSummary>, AdapterError> {
+    fn windows(&self, app: &AppId, deadline: &Deadline) -> Result<Vec<WindowSummary>, EngineError> {
         let result = self.inner.windows(app, deadline);
         self.record(EngineCall::Windows { app: app.clone() }, result)
     }
@@ -93,7 +90,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         app: &AppId,
         window: Option<NodeId>,
         deadline: &Deadline,
-    ) -> Result<AppModel, AdapterError> {
+    ) -> Result<AppModel, EngineError> {
         let result = self.inner.model(app, window, deadline);
         let call = EngineCall::Model {
             app: app.clone(),
@@ -107,7 +104,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         app: &AppId,
         version: u64,
         deadline: &Deadline,
-    ) -> Result<ChangesSince, AdapterError> {
+    ) -> Result<ChangesSince, EngineError> {
         let result = self.inner.changes_since(app, version, deadline);
         let call = EngineCall::ChangesSince {
             app: app.clone(),
@@ -122,7 +119,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         target: &Target,
         action: &EngineAction,
         deadline: &Deadline,
-    ) -> Result<ActionOutcome, AdapterError> {
+    ) -> Result<ActionOutcome, EngineError> {
         let result = self.inner.act(app, target, action, deadline);
         let call = EngineCall::Act {
             app: app.clone(),
@@ -138,7 +135,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         text: &str,
         role: Option<&str>,
         deadline: &Deadline,
-    ) -> Result<Vec<SearchHit>, AdapterError> {
+    ) -> Result<Vec<SearchHit>, EngineError> {
         let result = self.inner.search(app, text, role, deadline);
         let call = EngineCall::Search {
             app: app.clone(),
@@ -153,7 +150,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         app: &AppId,
         scope: Option<NodeId>,
         deadline: &Deadline,
-    ) -> Result<String, AdapterError> {
+    ) -> Result<String, EngineError> {
         let result = self.inner.read(app, scope, deadline);
         let call = EngineCall::Read {
             app: app.clone(),
@@ -167,7 +164,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         app: &AppId,
         node: Option<NodeId>,
         deadline: &Deadline,
-    ) -> Result<Vec<u8>, AdapterError> {
+    ) -> Result<Vec<u8>, EngineError> {
         let result = self.inner.screenshot(app, node, deadline);
         let call = EngineCall::Screenshot {
             app: app.clone(),
@@ -176,7 +173,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         self.record(call, result)
     }
 
-    fn launch(&self, name: &str, deadline: &Deadline) -> Result<AppId, AdapterError> {
+    fn launch(&self, name: &str, deadline: &Deadline) -> Result<AppId, EngineError> {
         let result = self.inner.launch(name, deadline);
         let call = EngineCall::Launch {
             name: name.to_string(),
@@ -184,7 +181,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         self.record(call, result)
     }
 
-    fn quit(&self, app: &AppId, deadline: &Deadline) -> Result<Delivery, AdapterError> {
+    fn quit(&self, app: &AppId, deadline: &Deadline) -> Result<Delivery, EngineError> {
         let result = self.inner.quit(app, deadline);
         self.record(EngineCall::Quit { app: app.clone() }, result)
     }
@@ -194,7 +191,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         app: &AppId,
         window: NodeId,
         deadline: &Deadline,
-    ) -> Result<Delivery, AdapterError> {
+    ) -> Result<Delivery, EngineError> {
         let result = self.inner.focus(app, window, deadline);
         let call = EngineCall::Focus {
             app: app.clone(),
@@ -208,7 +205,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         app: &AppId,
         condition: &WaitCondition,
         deadline: &Deadline,
-    ) -> Result<WaitOutcome, AdapterError> {
+    ) -> Result<WaitOutcome, EngineError> {
         let result = self.inner.wait(app, condition, deadline);
         let call = EngineCall::Wait {
             app: app.clone(),
