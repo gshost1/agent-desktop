@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import json
+import os
+import signal
 import subprocess
 import sys
 import threading
@@ -21,8 +23,11 @@ def read_response(proc, request_id):
             parsed = json.loads(line)
         except ValueError:
             continue
-        if parsed.get("id") == request_id:
-            return line.rstrip(b"\r\n"), parsed
+        if not isinstance(parsed, dict) or parsed.get("id") != request_id:
+            continue
+        if "error" in parsed or "result" not in parsed:
+            raise RuntimeError("request %s failed: %s" % (request_id, json.dumps(parsed.get("error"))))
+        return line.rstrip(b"\r\n"), parsed
 
 
 def run(binary):
@@ -31,8 +36,16 @@ def run(binary):
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
+        start_new_session=True,
     )
-    watchdog = threading.Timer(TIMEOUT_SECONDS, proc.kill)
+
+    def kill_group():
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    watchdog = threading.Timer(TIMEOUT_SECONDS, kill_group)
     watchdog.start()
     try:
         send(proc, {
@@ -49,10 +62,12 @@ def run(binary):
         send(proc, {"jsonrpc": "2.0", "method": "notifications/initialized"})
         send(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         raw, parsed = read_response(proc, 2)
+        if parsed["result"].get("nextCursor"):
+            raise RuntimeError("tools/list is paginated; this meter counts one page only")
         return {"mcp_tools": len(parsed["result"]["tools"]), "mcp_tools_list_bytes": len(raw)}
     finally:
         watchdog.cancel()
-        proc.kill()
+        kill_group()
         proc.wait()
 
 
