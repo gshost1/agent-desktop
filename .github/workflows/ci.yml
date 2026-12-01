@@ -486,6 +486,9 @@ jobs:
           # Windows leaves feat/deskref-2 with the cut. Until then its live Start-menu tests, which time out
           # reading the desktop root on hosted runners (UIA_E_TIMEOUT), are skipped on that branch only;
           # release/1.x and main keep running them. Both lanes skip the same tests, so parity still holds.
+          # A suite counts when nothing was filtered, or (here) when the skip filtered fewer tests than ran:
+          # core's tests re-run single tests in child processes ("1 passed; 2605 filtered out"), and those
+          # lines appear a varying number of times, so they must never count.
           $skip = ''
           if ($env:GITHUB_BASE_REF -eq 'feat/deskref-2' -or $env:GITHUB_REF -eq 'refs/heads/feat/deskref-2') {
             $skip = '--skip system::shell::shell_surface_open::command_live_tests --skip system::window::window_resolve::shell_tests --skip tree::surfaces::tests::shell_surfaces'
@@ -496,7 +499,7 @@ jobs:
           $passed = 0
           $suites = 0
           foreach ($line in @($output)) {
-            if ("$line" -match '^test result: ok\.\s+(\d+) passed;.*?(\d+) filtered out' -and ([int]$Matches[2] -eq 0 -or $skip)) {
+            if ("$line" -match '^test result: ok\.\s+(\d+) passed;.*?(\d+) filtered out' -and ([int]$Matches[2] -eq 0 -or ($skip -and [int]$Matches[2] -lt [int]$Matches[1]))) {
               $passed += [int]$Matches[1]
               $suites += 1
             }
@@ -640,6 +643,9 @@ jobs:
           # Windows leaves feat/deskref-2 with the cut. Until then its live Start-menu tests, which time out
           # reading the desktop root on hosted runners (UIA_E_TIMEOUT), are skipped on that branch only;
           # release/1.x and main keep running them. Both lanes skip the same tests, so parity still holds.
+          # A suite counts when nothing was filtered, or (here) when the skip filtered fewer tests than ran:
+          # core's tests re-run single tests in child processes ("1 passed; 2605 filtered out"), and those
+          # lines appear a varying number of times, so they must never count.
           $skip = ''
           if ($env:GITHUB_BASE_REF -eq 'feat/deskref-2' -or $env:GITHUB_REF -eq 'refs/heads/feat/deskref-2') {
             $skip = '--skip system::shell::shell_surface_open::command_live_tests --skip system::window::window_resolve::shell_tests --skip tree::surfaces::tests::shell_surfaces'
@@ -650,7 +656,7 @@ jobs:
           $passed = 0
           $suites = 0
           foreach ($line in @($output)) {
-            if ("$line" -match '^test result: ok\.\s+(\d+) passed;.*?(\d+) filtered out' -and ([int]$Matches[2] -eq 0 -or $skip)) {
+            if ("$line" -match '^test result: ok\.\s+(\d+) passed;.*?(\d+) filtered out' -and ([int]$Matches[2] -eq 0 -or ($skip -and [int]$Matches[2] -lt [int]$Matches[1]))) {
               $passed += [int]$Matches[1]
               $suites += 1
             }
