@@ -17,7 +17,11 @@ fn window_kind_word(kind: WindowKind) -> &'static str {
     }
 }
 
-fn project_window(projector: &mut Projector<'_>, source: &WindowSource<'_>, path: &str) -> Option<WindowModel> {
+fn project_window(
+    projector: &mut Projector<'_>,
+    source: &WindowSource<'_>,
+    path: &str,
+) -> Option<WindowModel> {
     let claims = projector.claims_focus(source.root);
     let id = projector.claim_id(source.root, path)?;
     if claims {
@@ -39,7 +43,11 @@ fn project_window(projector: &mut Projector<'_>, source: &WindowSource<'_>, path
 }
 
 fn controls_of(model: &mut AppModel) -> Vec<&mut Vec<Item>> {
-    let mut lists: Vec<&mut Vec<Item>> = model.windows.iter_mut().map(|window| &mut window.body.items).collect();
+    let mut lists: Vec<&mut Vec<Item>> = model
+        .windows
+        .iter_mut()
+        .map(|window| &mut window.body.items)
+        .collect();
     if let Some(menubar) = model.menubar.as_mut() {
         lists.push(&mut menubar.items);
     }
@@ -77,7 +85,11 @@ pub(crate) fn project(request: ProjectRequest<'_>, ids: &mut dyn IdAssigner) -> 
             .or_insert(0);
         let path = format!("{}:{}#{}", source.root.role, source.title, slot);
         *slot += 1;
-        projector.set_scope(format!("{app_scope}|{}:{}", window_kind_word(source.kind), source.title));
+        projector.set_scope(format!(
+            "{app_scope}|{}:{}",
+            window_kind_word(source.kind),
+            source.title
+        ));
         windows.extend(project_window(&mut projector, source, &path));
     }
     projector.set_scope(format!("{app_scope}|menubar:"));

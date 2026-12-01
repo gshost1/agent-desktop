@@ -2,7 +2,9 @@ use super::element_diff::ElementDiff;
 use crate::{AppModel, Change, WindowModel};
 
 fn window_records(diff: &mut ElementDiff<'_>, old: &AppModel, new: &AppModel) {
-    let held = |model: &AppModel, window: &WindowModel| model.windows.iter().any(|other| other.id == window.id);
+    let held = |model: &AppModel, window: &WindowModel| {
+        model.windows.iter().any(|other| other.id == window.id)
+    };
     let mut records = Vec::new();
     for window in new.windows.iter().filter(|window| !held(old, window)) {
         records.push(Change::WindowOpened {
@@ -21,7 +23,12 @@ fn window_records(diff: &mut ElementDiff<'_>, old: &AppModel, new: &AppModel) {
     let pairs: Vec<(&WindowModel, &WindowModel)> = new
         .windows
         .iter()
-        .filter_map(|window| Some((old.windows.iter().find(|other| other.id == window.id)?, window)))
+        .filter_map(|window| {
+            Some((
+                old.windows.iter().find(|other| other.id == window.id)?,
+                window,
+            ))
+        })
         .collect();
     for (before, after) in &pairs {
         if before.kind != after.kind || before.on_screen != after.on_screen {

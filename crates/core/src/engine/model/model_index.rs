@@ -11,7 +11,11 @@ pub(crate) struct ModelIndex<'a> {
 
 /// A model's windows then its menubar, each with the id its items name as their top-level parent.
 pub(crate) fn container_bodies(model: &AppModel) -> Vec<(NodeId, &Block)> {
-    let mut bodies: Vec<(NodeId, &Block)> = model.windows.iter().map(|window| (window.id, &window.body)).collect();
+    let mut bodies: Vec<(NodeId, &Block)> = model
+        .windows
+        .iter()
+        .map(|window| (window.id, &window.body))
+        .collect();
     if let Some(menubar) = &model.menubar {
         bodies.push((menubar.id, menubar));
     }

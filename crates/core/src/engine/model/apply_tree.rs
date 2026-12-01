@@ -21,8 +21,15 @@ pub(crate) fn find_item_mut<'m>(
 }
 
 /// Detaches the first item under `items` with this id that `wanted` accepts.
-pub(crate) fn take_item(items: &mut Vec<Item>, id: NodeId, wanted: &dyn Fn(&Item) -> bool) -> Option<Item> {
-    if let Some(position) = items.iter().position(|item| item_id(item) == id && wanted(item)) {
+pub(crate) fn take_item(
+    items: &mut Vec<Item>,
+    id: NodeId,
+    wanted: &dyn Fn(&Item) -> bool,
+) -> Option<Item> {
+    if let Some(position) = items
+        .iter()
+        .position(|item| item_id(item) == id && wanted(item))
+    {
         return Some(items.remove(position));
     }
     for item in items.iter_mut() {
@@ -37,7 +44,11 @@ pub(crate) fn take_item(items: &mut Vec<Item>, id: NodeId, wanted: &dyn Fn(&Item
 
 /// Every window body, then the menubar.
 pub(crate) fn bodies_mut(model: &mut AppModel) -> Vec<(NodeId, &mut Block)> {
-    let mut bodies: Vec<(NodeId, &mut Block)> = model.windows.iter_mut().map(|window| (window.id, &mut window.body)).collect();
+    let mut bodies: Vec<(NodeId, &mut Block)> = model
+        .windows
+        .iter_mut()
+        .map(|window| (window.id, &mut window.body))
+        .collect();
     if let Some(menubar) = model.menubar.as_mut() {
         bodies.push((menubar.id, menubar));
     }
@@ -59,7 +70,11 @@ pub(crate) fn model_item_mut<'m>(
 }
 
 /// Detaches the first item in the model with this id that `wanted` accepts.
-pub(crate) fn take_model_item(model: &mut AppModel, id: NodeId, wanted: &dyn Fn(&Item) -> bool) -> Option<Item> {
+pub(crate) fn take_model_item(
+    model: &mut AppModel,
+    id: NodeId,
+    wanted: &dyn Fn(&Item) -> bool,
+) -> Option<Item> {
     bodies_mut(model)
         .into_iter()
         .find_map(|(_, body)| take_item(&mut body.items, id, wanted))
@@ -68,7 +83,10 @@ pub(crate) fn take_model_item(model: &mut AppModel, id: NodeId, wanted: &dyn Fn(
 /// The block with this id: a window's body (by window id), the menubar, or a block item.
 pub(crate) fn block_mut(model: &mut AppModel, id: NodeId) -> Option<&mut Block> {
     let is_container = model.windows.iter().any(|window| window.id == id)
-        || model.menubar.as_ref().is_some_and(|menubar| menubar.id == id);
+        || model
+            .menubar
+            .as_ref()
+            .is_some_and(|menubar| menubar.id == id);
     if is_container {
         return bodies_mut(model)
             .into_iter()
@@ -89,7 +107,10 @@ fn holds(items: &[Item], id: NodeId) -> bool {
 
 /// True when a window, the menubar or any item carries this id.
 pub(crate) fn model_holds(model: &AppModel, id: NodeId) -> bool {
-    model.windows.iter().any(|window| window.id == id || holds(&window.body.items, id))
+    model
+        .windows
+        .iter()
+        .any(|window| window.id == id || holds(&window.body.items, id))
         || model
             .menubar
             .as_ref()

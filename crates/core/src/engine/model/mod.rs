@@ -1,5 +1,5 @@
 //! The elided app model: projection from an accessibility tree, diff, apply and per-app history.
-#![cfg_attr(not(test), allow(dead_code))]
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
 
 pub(crate) mod applier;
 pub(crate) mod applier_elements;
@@ -24,3 +24,13 @@ pub(crate) mod projector;
 pub(crate) mod role_word;
 pub(crate) mod window_order;
 pub(crate) mod window_source;
+
+pub(crate) use apply::{apply, check_net};
+pub(crate) use apply_error::ApplyError;
+pub(crate) use diff::diff;
+pub(crate) use model_history::ModelHistory;
+pub(crate) use project::project;
+pub(crate) use project_request::ProjectRequest;
+pub(crate) use projection::Projection;
+pub(crate) use window_order::settle_window_order;
+pub(crate) use window_source::WindowSource;

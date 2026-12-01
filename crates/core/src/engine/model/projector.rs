@@ -5,8 +5,8 @@ use super::role_word::{role_word, role_word_text};
 use crate::tree::roles::is_interactive_role;
 use crate::tree::state::{FOCUSED, has_state};
 use crate::{
-    AccessibilityNode, Block, BlockKind, Control, ControlState, IdAssigner, Item, NodeId,
-    NodeKey, StableKey, TextItem,
+    AccessibilityNode, Block, BlockKind, Control, ControlState, IdAssigner, Item, NodeId, NodeKey,
+    StableKey, TextItem,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -25,7 +25,11 @@ fn is_control(node: &AccessibilityNode) -> bool {
     node.ref_id.is_some() || is_interactive_role(&node.role)
 }
 
-fn segment(node: &AccessibilityNode, name: &str, counts: &mut HashMap<(String, String), usize>) -> String {
+fn segment(
+    node: &AccessibilityNode,
+    name: &str,
+    counts: &mut HashMap<(String, String), usize>,
+) -> String {
     let slot = counts
         .entry((node.role.clone(), name.to_string()))
         .or_insert(0);
@@ -103,7 +107,12 @@ impl<'a> Projector<'a> {
     }
 
     /// Projects one node to zero, one or (for a control with controls inside) several items.
-    pub(crate) fn visit(&mut self, node: &AccessibilityNode, path: &str, labels: &mut Vec<String>) -> Vec<Item> {
+    pub(crate) fn visit(
+        &mut self,
+        node: &AccessibilityNode,
+        path: &str,
+        labels: &mut Vec<String>,
+    ) -> Vec<Item> {
         if let Some(token) = &node.identity.retained_object
             && self.seen_tokens.contains(token)
         {
@@ -116,12 +125,21 @@ impl<'a> Projector<'a> {
             self.visit_container(node, path, labels)
         };
         if claims {
-            self.focused = items.first().map(item_id);
+            if let Some(first) = items.first() {
+                self.focused = Some(item_id(first));
+            } else {
+                self.focus_claimed = false;
+            }
         }
         items
     }
 
-    pub(crate) fn visit_children(&mut self, node: &AccessibilityNode, path: &str, labels: &mut Vec<String>) -> Vec<Item> {
+    pub(crate) fn visit_children(
+        &mut self,
+        node: &AccessibilityNode,
+        path: &str,
+        labels: &mut Vec<String>,
+    ) -> Vec<Item> {
         let paths = child_paths(node, path);
         let mut items = Vec::new();
         for (child, child_path) in node.children.iter().zip(&paths) {
@@ -130,7 +148,12 @@ impl<'a> Projector<'a> {
         items
     }
 
-    fn visit_control(&mut self, node: &AccessibilityNode, path: &str, labels: &mut Vec<String>) -> Vec<Item> {
+    fn visit_control(
+        &mut self,
+        node: &AccessibilityNode,
+        path: &str,
+        labels: &mut Vec<String>,
+    ) -> Vec<Item> {
         let Some(id) = self.claim_id(node, path) else {
             return Vec::new();
         };
@@ -140,7 +163,13 @@ impl<'a> Projector<'a> {
         items
     }
 
-    fn collect_controls(&mut self, node: &AccessibilityNode, path: &str, labels: &mut Vec<String>, out: &mut Vec<Item>) {
+    fn collect_controls(
+        &mut self,
+        node: &AccessibilityNode,
+        path: &str,
+        labels: &mut Vec<String>,
+        out: &mut Vec<Item>,
+    ) {
         let paths = child_paths(node, path);
         for (child, child_path) in node.children.iter().zip(&paths) {
             if is_control(child) {
@@ -151,7 +180,12 @@ impl<'a> Projector<'a> {
         }
     }
 
-    fn visit_container(&mut self, node: &AccessibilityNode, path: &str, labels: &mut Vec<String>) -> Vec<Item> {
+    fn visit_container(
+        &mut self,
+        node: &AccessibilityNode,
+        path: &str,
+        labels: &mut Vec<String>,
+    ) -> Vec<Item> {
         let label = own_label(node).map(str::to_string);
         if let Some(label) = &label {
             labels.push(label.clone());
@@ -170,11 +204,20 @@ impl<'a> Projector<'a> {
             };
         }
         let kind = block_kind_for(&node.role);
-        if is_elidable(&kind) && label.is_none() && node.presentation.available_actions.is_empty() && items.len() == 1 {
+        if is_elidable(&kind)
+            && label.is_none()
+            && node.presentation.available_actions.is_empty()
+            && items.len() == 1
+        {
             return items;
         }
         match self.claim_id(node, path) {
-            Some(id) => vec![Item::Block(Block { id, kind, label, items })],
+            Some(id) => vec![Item::Block(Block {
+                id,
+                kind,
+                label,
+                items,
+            })],
             None => items,
         }
     }
@@ -192,13 +235,22 @@ impl<'a> Projector<'a> {
         }
         let role = role_word(&node.role);
         let name = control_name(node);
-        let key = format!("{}|{}|{}:{}", self.scope, labels.join(">"), role_word_text(role), name);
+        let key = format!(
+            "{}|{}|{}:{}",
+            self.scope,
+            labels.join(">"),
+            role_word_text(role),
+            name
+        );
         let mut states = node.presentation.states.clone();
         states.sort();
         states.dedup();
         Control {
             id,
-            stable: StableKey { key, ambiguous: false },
+            stable: StableKey {
+                key,
+                ambiguous: false,
+            },
             role,
             name,
             value: node.identity.value.clone(),
@@ -216,14 +268,34 @@ impl<'a> Projector<'a> {
     pub(crate) fn menubar(&mut self, node: &AccessibilityNode) -> Option<Block> {
         let name = node.identity.name.as_deref().unwrap_or_default();
         let path = format!("menubar/{}:{}#0", node.role, name);
-        let id = self.claim_id(node, &path)?;
+        let claims = self.claims_focus(node);
+        let Some(id) = self.claim_id(node, &path) else {
+            if claims {
+                self.focus_claimed = false;
+            }
+            return None;
+        };
+        if claims {
+            self.set_focused(Some(id));
+        }
         let paths = child_paths(node, &path);
         let mut items = Vec::new();
         for (child, child_path) in node.children.iter().zip(&paths) {
+            let child_claims = self.claims_focus(child);
             if let Some(child_id) = self.claim_id(child, child_path) {
+                if child_claims {
+                    self.set_focused(Some(child_id));
+                }
                 items.push(Item::Control(self.control(child, child_id, &[], None)));
+            } else if child_claims {
+                self.focus_claimed = false;
             }
         }
-        Some(Block { id, kind: BlockKind::Menu, label: None, items })
+        Some(Block {
+            id,
+            kind: BlockKind::Menu,
+            label: None,
+            items,
+        })
     }
 }

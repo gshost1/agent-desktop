@@ -18,12 +18,18 @@ fn excluded_by_replace(slot: &str) -> bool {
     matches!(slot, "text" | "value" | "states")
 }
 
-fn net_violation(seen: &HashSet<(NodeId, &'static str)>, id: NodeId, slot: &'static str) -> Option<String> {
+fn net_violation(
+    seen: &HashSet<(NodeId, &'static str)>,
+    id: NodeId,
+    slot: &'static str,
+) -> Option<String> {
     if seen.contains(&(id, slot)) {
         return Some(format!("a second {slot} record for {}", id.0));
     }
     let clashes = if slot == "replaced" {
-        ["text", "value", "states"].iter().any(|other| seen.contains(&(id, *other)))
+        ["text", "value", "states"]
+            .iter()
+            .any(|other| seen.contains(&(id, *other)))
     } else {
         excluded_by_replace(slot) && seen.contains(&(id, "replaced"))
     };

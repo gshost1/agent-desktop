@@ -39,7 +39,11 @@ impl Applier {
         match record {
             Change::WindowOpened { window } => self.open_window(window),
             Change::WindowClosed { id } => self.close_window(*id),
-            Change::WindowMeta { id, kind, on_screen } => self.window_meta(*id, *kind, *on_screen),
+            Change::WindowMeta {
+                id,
+                kind,
+                on_screen,
+            } => self.window_meta(*id, *kind, *on_screen),
             Change::Title { window, old, new } => self.retitle(*window, old, new),
             Change::MenuOpened { menu } => self.open_menubar(menu),
             Change::MenuClosed { id } => self.close_menubar(*id),
@@ -91,7 +95,10 @@ impl Applier {
     fn retitle(&mut self, id: NodeId, old: &str, new: &str) -> Result<(), String> {
         let window = self.window_mut(id)?;
         if window.title != old {
-            return Err(format!("window {} is titled {:?}, not {old:?}", id.0, window.title));
+            return Err(format!(
+                "window {} is titled {:?}, not {old:?}",
+                id.0, window.title
+            ));
         }
         window.title = new.to_string();
         Ok(())
