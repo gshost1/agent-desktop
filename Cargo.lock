@@ -28,7 +28,6 @@ dependencies = [
  "clap",
  "serde",
  "serde_json",
- "tracing-subscriber",
  "windows-sys",
 ]
 
