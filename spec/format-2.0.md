@@ -98,6 +98,15 @@ app. A ref from another app fails `ref_other_app` (§D7).
 
 Not in 2.0: tabref's `upload`, `js`, `connect`, `tabs`, `tab`; agent-desktop 1.6's other 47 commands.
 
+### D3.0 The real pointer
+
+deskref acts through accessibility actions and never moves the real pointer unless the command allows it. `hover`,
+`drag`, and `click --double` / `click --right` on an element that offers no accessibility action for them need the
+pointer: by default they fail before anything is sent, with
+`error policy_denied: hover moves the real pointer` + `hint: add --pointer to let this command move it`.
+The global flag `--pointer` (or `DESKREF_POINTER=1`) allows it for that command only; the pointer is not put back
+afterwards.
+
 ### D3.1 Names
 
 The binary is `deskref` (no `agent-desktop` alias); its macOS helper is `deskref-macos-helper`. State lives under
@@ -255,7 +264,7 @@ Desktop error codes, added to §A11's table. `usage` (surface) is a command line
 | `timeout` | `error timeout: the time limit ran out while reading TextEdit` (a read, search or observe ran out; an action that ran out before sending is §A11's `deadline_before_send`). A busy session: `error timeout: another command of this session holds its lock` + `hint: another command of this session is still running; wait for it, or raise --timeout` |
 | `wait_timeout` (surface, §A11) | `--text`: `error wait_timeout: "Saved" did not appear in 10s`; `--gone`: `error wait_timeout: "Saving…" was still shown after 10s`; `--window`: `error wait_timeout: no window "Export" appeared in 10s`; `--ref --state`: `error wait_timeout: [e5 button Save] was not enabled after 10s`; each + the delta since the wait began |
 | `invalid_args` | `error invalid_args: <the engine's message>` |
-| `policy_denied` | `error policy_denied: <the engine's message>` |
+| `policy_denied` | `error policy_denied: hover moves the real pointer` + `hint: add --pointer to let this command move it` (§D3.0); other policy refusals: `error policy_denied: <the engine's message>` |
 | `platform_not_supported` | `error platform_not_supported: <verb> needs macOS` |
 | `internal` | `error internal: <message>` |
 
@@ -263,7 +272,7 @@ Desktop error codes, added to §A11's table. `usage` (surface) is a command line
 
 `open APP --window N`; `snap --window N`, `--root T`, `--from A --to B`, `--rows A-B`, `--all`, `--png FILE`
 (screenshot); `click T --double`, `click T --right`; `scroll ... --until TEXT`, `--to-end`; `find TEXT --role R`;
-`wait --ref T --state S`; `do` steps `hover T`, `focus T`, `drag T to T2`; global `--app A`, `--json`,
+`wait --ref T --state S`; `do` steps `hover T`, `focus T`, `drag T to T2`; global `--pointer` (§D3.0), `--app A`, `--json`,
 `--timeout MS`, `--session ID` (or `DESKREF_SESSION`); and `deskref --stop-resident` (§D9).
 
 ## D9. Resident process control
@@ -291,7 +300,7 @@ The binary on `feat/deskref-2` does not yet do these; each lands with the view r
 text output (the binary prints JSON in both modes until the renderer), `do STEP` as arguments, the §D7 texts of
 `target_kind` and the menu-path refusals, `scroll down|up eN` and
 `scroll down|up in "<label>"` (`Target::Block`), `snap --all`, `deskref --stop-resident` and
-`DESKREF_RESIDENT`, and the resident process itself.
+`DESKREF_RESIDENT`, the resident process itself, and `--pointer` / `DESKREF_POINTER` (§D3.0).
 
 ## D12. Settled points
 
