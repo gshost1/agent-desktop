@@ -8,8 +8,8 @@ use crate::tree::state::{SECURE, SECURE_VALUE_MASK, has_state};
 use crate::wait::deadline::enter_scope;
 use crate::{
     Action, ActionOutcome, ActionRequest, AppId, AppModel, CommandContext, Deadline, Delivery,
-    EngineAction, EngineError, EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback,
-    RefusalCode, ScrollTo, Target,
+    DeliverySemantics, EngineAction, EngineError, EngineLocator, ErrorCode, NodeId,
+    PlatformAdapter, PointerButton, Readback, RefusalCode, ScrollTo, Target,
 };
 
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
@@ -20,6 +20,13 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         action: &EngineAction,
         deadline: Deadline,
     ) -> Result<ActionOutcome, EngineError> {
+        if !self.pointer_input {
+            match action {
+                EngineAction::Hover => return Err(delivery_for::pointer_required("hover")),
+                EngineAction::Drag { .. } => return Err(delivery_for::pointer_required("drag")),
+                _ => {}
+            }
+        }
         let menu = match target {
             Target::Locate {
                 locator: EngineLocator::MenuPath { segments },
@@ -132,15 +139,22 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     let delivery = if scroll {
                         scroll_block(&self.adapter, live, entry, request, deadline)?
                     } else {
-                        delivery_for::result(
-                            &live.info.name,
-                            crate::ref_action::execute_entry_with_context(
-                                &self.adapter,
-                                entry,
-                                request,
-                                &context,
-                            ),
-                        )?
+                        let result = crate::ref_action::execute_entry_with_context(
+                            &self.adapter,
+                            entry,
+                            request,
+                            &context,
+                        );
+                        if !self.pointer_input
+                            && matches!(action, EngineAction::Click { .. })
+                            && result.as_ref().is_err_and(|error| {
+                                error.code == ErrorCode::PolicyDenied
+                                    && error.disposition == DeliverySemantics::NotDelivered
+                            })
+                        {
+                            return Err(delivery_for::pointer_required("click"));
+                        }
+                        delivery_for::result(&live.info.name, result)?
                     };
                     (window, delivery)
                 };

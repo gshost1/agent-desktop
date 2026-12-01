@@ -325,6 +325,7 @@ fn window_key_accepts_the_window_id_and_a_non_ref_text_node() {
 fn cross_window_drag_refuses_cached_drop_geometry_before_dispatch() {
     let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
+    let engine = engine.with_pointer_input(true);
     let window_id = engine.windows(&app, &deadline).unwrap()[1].id;
     engine
         .adapter

@@ -7,9 +7,10 @@ use crate::engine::legacy::{
 };
 use crate::wait::deadline::VirtualClock;
 use crate::{
-    Action, Deadline, Delivery, Engine, EngineAction, EngineLocator, InteractionPolicy,
-    PointerButton, RefusalCode, Target,
+    Action, AdapterError, Deadline, Delivery, Engine, EngineAction, EngineError, EngineLocator,
+    InteractionPolicy, PointerButton, RefusalCode, Target,
 };
+use serde_json::json;
 
 fn adapter() -> FakeAdapter {
     let adapter = FakeAdapter::new();
@@ -45,24 +46,62 @@ fn click() -> EngineAction {
     }
 }
 
-#[test]
-fn pointer_input_defaults_to_denied_without_dispatch() {
+fn assert_pointer_refused(error: EngineError, verb: &str) {
+    assert_eq!(error.code, RefusalCode::PolicyDenied);
+    assert_eq!(error.message, format!("{verb} moves the real pointer"));
+    assert_eq!(error.details, Some(json!({ "needs": "pointer" })));
+    assert!(!serde_json::to_string(&error).unwrap().contains("--headed"));
+}
+
+fn assert_refused_without_dispatch(action: EngineAction, verb: &str) {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(adapter());
     let deadline = Deadline::standard().unwrap();
     let app = engine.apps(&deadline).unwrap().remove(0);
-    for action in [
-        EngineAction::Hover,
-        EngineAction::Drag { to: named("Drop") },
-        click(),
-    ] {
-        let error = engine
-            .act(&app, &named("Source"), &action, &deadline)
-            .unwrap_err();
-        assert_eq!(error.code, RefusalCode::PolicyDenied);
-    }
+    let error = engine
+        .act(&app, &named("Source"), &action, &deadline)
+        .unwrap_err();
+    assert_pointer_refused(error, verb);
     assert!(engine.adapter.actions.lock().unwrap().is_empty());
+}
+
+#[test]
+fn hover_defaults_to_pointer_denied_without_dispatch() {
+    assert_refused_without_dispatch(EngineAction::Hover, "hover");
+}
+
+#[test]
+fn drag_defaults_to_pointer_denied_without_dispatch() {
+    assert_refused_without_dispatch(EngineAction::Drag { to: named("Drop") }, "drag");
+}
+
+#[test]
+fn pointer_only_click_defaults_to_pointer_denied_without_dispatch() {
+    assert_refused_without_dispatch(click(), "click");
+}
+
+#[test]
+fn pointer_off_normalizes_a_click_fallback_refusal_from_the_adapter() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(adapter()).with_pointer_input(false);
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    *engine.adapter.next_action.lock().unwrap() =
+        Some(Err(AdapterError::policy_denied_for_policy(
+            "Physical click fallback is disabled by the current interaction policy",
+            InteractionPolicy::headless(),
+        )));
+
+    let error = engine
+        .act(&app, &named("Drop"), &click(), &deadline)
+        .unwrap_err();
+
+    assert_pointer_refused(error, "click");
+    let actions = engine.adapter.actions.lock().unwrap();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0].policy, InteractionPolicy::headless());
 }
 
 #[test]

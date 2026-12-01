@@ -3,6 +3,16 @@ use crate::{
     ActionResult, AdapterError, Delivery, DeliverySemantics, EngineError, ErrorCode, RefusalCode,
 };
 
+pub(super) fn pointer_required(verb: &str) -> EngineError {
+    EngineError {
+        details: Some(serde_json::json!({ "needs": "pointer" })),
+        ..refusal(
+            RefusalCode::PolicyDenied,
+            format!("{verb} moves the real pointer"),
+        )
+    }
+}
+
 pub(super) fn result(
     app: &str,
     result: Result<ActionResult, AdapterError>,
