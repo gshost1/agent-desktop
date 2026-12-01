@@ -1,7 +1,7 @@
 use crate::{
-    AccessibilityNode, AppId, AppModel, Block, BlockKind, Control, ControlState, IdAssigner, Item,
-    NodeId, NodeIdentity, NodeKey, NodePresentation, RoleWord, StableKey, TextItem, WindowKind,
-    WindowModel,
+    AccessibilityNode, AdapterError, AppId, AppModel, Block, BlockKind, Control, ControlState,
+    IdAssigner, Item, NodeId, NodeIdentity, NodeKey, NodePresentation, RoleWord, StableKey,
+    TextItem, WindowKind, WindowModel,
 };
 use std::collections::HashMap;
 
@@ -26,15 +26,15 @@ impl SeqIds {
 }
 
 impl IdAssigner for SeqIds {
-    fn assign(&mut self, key: &NodeKey) -> NodeId {
+    fn assign(&mut self, key: &NodeKey) -> Result<NodeId, AdapterError> {
         if let Some(&id) = self.by_key.get(key) {
-            return id;
+            return Ok(id);
         }
         let id = NodeId(self.next);
         self.next += 1;
         self.by_key.insert(key.clone(), id);
         self.by_id.insert(id, key.clone());
-        id
+        Ok(id)
     }
 }
 

@@ -48,7 +48,7 @@ pub(crate) fn rebind(
     renames
 }
 
-/// Rebinds `current.model` against `previous` and rewrites `current.refs` to follow the rebound ids.
+/// Rebinds `current.model` against `previous` and rewrites `current.refs` and `current.descriptions` to follow the rebound ids.
 pub(crate) fn rebind_projection(
     previous: &AppModel,
     current: &mut Projection,
@@ -57,6 +57,11 @@ pub(crate) fn rebind_projection(
     let renames = rebind(previous, &mut current.model, table);
     if !renames.is_empty() {
         for (id, _) in &mut current.refs {
+            if let Some(&old) = renames.get(id) {
+                *id = old;
+            }
+        }
+        for (id, _) in &mut current.descriptions {
             if let Some(&old) = renames.get(id) {
                 *id = old;
             }

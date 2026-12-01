@@ -1,9 +1,12 @@
 use super::apply::check_net;
 use super::apply_error::ApplyError;
 use super::item_walk::item_id;
-use crate::{Change, Item, NodeId};
+use crate::{AppModel, Change, Item, NodeId};
 use std::collections::{HashMap, HashSet};
 use std::mem::{Discriminant, discriminant};
+
+type OldRanges = HashMap<NodeId, (usize, usize)>;
+type Removals<'a> = (&'a OldRanges, &'a [(NodeId, usize)]);
 
 fn collect_item_ids(item: &Item, index: usize, out: &mut HashMap<NodeId, usize>) {
     out.insert(item_id(item), index);
@@ -14,21 +17,58 @@ fn collect_item_ids(item: &Item, index: usize, out: &mut HashMap<NodeId, usize>)
     }
 }
 
-fn is_window_level(record: &Change) -> bool {
-    matches!(
-        record,
-        Change::WindowOpened { .. }
-            | Change::WindowClosed { .. }
-            | Change::WindowMeta { .. }
-            | Change::Title { .. }
-            | Change::MenuOpened { .. }
-            | Change::MenuClosed { .. }
-            | Change::Truncated { .. }
-    )
+fn collect_old_ranges(items: &[Item], next: &mut usize, out: &mut HashMap<NodeId, (usize, usize)>) {
+    for item in items {
+        let start = *next;
+        *next += 1;
+        if let Item::Block(block) = item {
+            collect_old_ranges(&block.items, next, out);
+        }
+        out.insert(item_id(item), (start, *next));
+    }
+}
+
+fn build_old_ranges(old: &AppModel) -> HashMap<NodeId, (usize, usize)> {
+    let mut ranges = HashMap::new();
+    let mut next = 0;
+    for window in &old.windows {
+        let start = next;
+        next += 1;
+        collect_old_ranges(&window.body.items, &mut next, &mut ranges);
+        ranges.insert(window.id, (start, next));
+    }
+    if let Some(menubar) = &old.menubar {
+        let start = next;
+        next += 1;
+        collect_old_ranges(&menubar.items, &mut next, &mut ranges);
+        ranges.insert(menubar.id, (start, next));
+    }
+    ranges
+}
+
+fn old_contains(ranges: &HashMap<NodeId, (usize, usize)>, root: NodeId, id: NodeId) -> bool {
+    ranges
+        .get(&root)
+        .zip(ranges.get(&id))
+        .is_some_and(|(&(r_start, r_end), &(i_start, _))| (r_start..r_end).contains(&i_start))
+}
+
+fn window_rank(record: &Change) -> Option<u8> {
+    match record {
+        Change::WindowOpened { .. } => Some(0),
+        Change::WindowClosed { .. } => Some(1),
+        Change::WindowMeta { .. } => Some(2),
+        Change::Title { .. } => Some(3),
+        Change::MenuClosed { .. } => Some(4),
+        Change::MenuOpened { .. } => Some(5),
+        Change::Truncated { .. } => Some(6),
+        _ => None,
+    }
 }
 
 fn check_sections(records: &[Change]) -> Result<(), ApplyError> {
     let mut past_window = false;
+    let mut last_window_rank: Option<u8> = None;
     let mut saw_focus = false;
     for (index, record) in records.iter().enumerate() {
         if saw_focus {
@@ -37,13 +77,22 @@ fn check_sections(records: &[Change]) -> Result<(), ApplyError> {
                 message: "Focus must be the last record".to_string(),
             });
         }
-        if is_window_level(record) {
+        if let Some(rank) = window_rank(record) {
             if past_window {
                 return Err(ApplyError {
                     index,
                     message: "window-level record after element records".to_string(),
                 });
             }
+            if let Some(prev) = last_window_rank
+                && rank < prev
+            {
+                return Err(ApplyError {
+                    index,
+                    message: "window-level records out of canonical order".to_string(),
+                });
+            }
+            last_window_rank = Some(rank);
         } else if matches!(record, Change::Focus { .. }) {
             past_window = true;
             saw_focus = true;
@@ -74,20 +123,21 @@ fn check_added_then_removed(records: &[Change]) -> Result<(), ApplyError> {
     Ok(())
 }
 
-/// Checks the net rule, section order, and dependency order of `records`.
-pub(crate) fn check_order(records: &[Change]) -> Result<(), ApplyError> {
+/// Checks the net rule, section order, and dependency order of `records` against `old`.
+pub(crate) fn check_order(old: &AppModel, records: &[Change]) -> Result<(), ApplyError> {
     check_net(records)?;
     check_sections(records)?;
     check_added_then_removed(records)?;
 
+    let old_ranges = build_old_ranges(old);
     let mut added_at: HashMap<NodeId, usize> = HashMap::new();
-    let mut removed_at: HashMap<NodeId, usize> = HashMap::new();
+    let mut removed_roots: Vec<(NodeId, usize)> = Vec::new();
     let mut moved_ids: HashSet<NodeId> = HashSet::new();
 
     for (index, record) in records.iter().enumerate() {
         match record {
             Change::Added { item, .. } => collect_item_ids(item, index, &mut added_at),
-            Change::Removed { item, .. } => collect_item_ids(item, index, &mut removed_at),
+            Change::Removed { id, .. } => removed_roots.push((*id, index)),
             Change::Moved { id, .. } => {
                 moved_ids.insert(*id);
             }
@@ -100,24 +150,36 @@ pub(crate) fn check_order(records: &[Change]) -> Result<(), ApplyError> {
             Change::Added { parent, after, .. } => {
                 check_parent_order(index, *parent, &added_at)?;
                 if let Some(anchor) = after {
-                    check_anchor_order(index, *anchor, &added_at, &removed_at, &moved_ids)?;
+                    check_anchor_order(
+                        index,
+                        *anchor,
+                        &added_at,
+                        &moved_ids,
+                        (&old_ranges, &removed_roots),
+                    )?;
                 }
             }
             Change::Moved { id, parent, after } => {
-                if let Some(&rem_idx) = removed_at.get(id)
-                    && index > rem_idx
-                {
-                    return Err(ApplyError {
-                        index,
-                        message: format!(
-                            "moved item {} appears after its enclosing Removed at {rem_idx}",
-                            id.0
-                        ),
-                    });
+                for &(rem_id, rem_idx) in &removed_roots {
+                    if index > rem_idx && old_contains(&old_ranges, rem_id, *id) {
+                        return Err(ApplyError {
+                            index,
+                            message: format!(
+                                "moved item {} appears after its enclosing Removed at {rem_idx}",
+                                id.0
+                            ),
+                        });
+                    }
                 }
                 check_parent_order(index, *parent, &added_at)?;
                 if let Some(anchor) = after {
-                    check_anchor_order(index, *anchor, &added_at, &removed_at, &moved_ids)?;
+                    check_anchor_order(
+                        index,
+                        *anchor,
+                        &added_at,
+                        &moved_ids,
+                        (&old_ranges, &removed_roots),
+                    )?;
                 }
             }
             _ => {}
@@ -149,8 +211,8 @@ fn check_anchor_order(
     index: usize,
     anchor: NodeId,
     added_at: &HashMap<NodeId, usize>,
-    removed_at: &HashMap<NodeId, usize>,
     moved_ids: &HashSet<NodeId>,
+    removals: Removals<'_>,
 ) -> Result<(), ApplyError> {
     if let Some(&add_idx) = added_at.get(&anchor)
         && add_idx > index
@@ -161,17 +223,19 @@ fn check_anchor_order(
         });
     }
     let anchor_survives = moved_ids.contains(&anchor) || added_at.contains_key(&anchor);
-    if !anchor_survives
-        && let Some(&rem_idx) = removed_at.get(&anchor)
-        && index > rem_idx
-    {
-        return Err(ApplyError {
-            index,
-            message: format!(
-                "placed after removed anchor {} after its Removed at {rem_idx}",
-                anchor.0
-            ),
-        });
+    if !anchor_survives {
+        let (old_ranges, removed_roots) = removals;
+        for &(rem_id, rem_idx) in removed_roots {
+            if index > rem_idx && old_contains(old_ranges, rem_id, anchor) {
+                return Err(ApplyError {
+                    index,
+                    message: format!(
+                        "placed after removed anchor {} after its Removed at {rem_idx}",
+                        anchor.0
+                    ),
+                });
+            }
+        }
     }
     Ok(())
 }

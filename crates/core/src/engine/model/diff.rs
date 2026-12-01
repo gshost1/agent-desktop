@@ -51,10 +51,10 @@ fn window_records(diff: &mut ElementDiff<'_>, old: &AppModel, new: &AppModel) {
     match (&old.menubar, &new.menubar) {
         (Some(before), Some(after)) if before.id == after.id => {}
         (Some(before), Some(after)) => {
+            records.push(Change::MenuClosed { id: before.id });
             records.push(Change::MenuOpened {
                 menu: diff.prune_block(after),
             });
-            records.push(Change::MenuClosed { id: before.id });
         }
         (None, Some(after)) => records.push(Change::MenuOpened {
             menu: diff.prune_block(after),

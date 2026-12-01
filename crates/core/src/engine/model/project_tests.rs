@@ -19,6 +19,7 @@ fn single_window(root: &crate::AccessibilityNode, title: &str, ids: &mut SeqIds)
         },
         ids,
     )
+    .expect("project")
 }
 
 #[test]
@@ -231,7 +232,8 @@ fn builds_stable_keys_and_marks_duplicates_ambiguous() {
             truncated: None,
         },
         &mut ids,
-    );
+    )
+    .expect("project");
     let Item::Block(bar) = &projection.model.windows[0].body.items[0] else {
         panic!("expected toolbar block");
     };
@@ -243,10 +245,16 @@ fn builds_stable_keys_and_marks_duplicates_ambiguous() {
             other => panic!("expected control, got {other:?}"),
         })
         .collect();
-    assert_eq!(controls[0].stable.key, "Builder|dialog|Main|button:Run");
+    assert_eq!(
+        controls[0].stable.key,
+        "Builder|dialog:dlg-1|Main|button:Run"
+    );
     assert!(controls[0].stable.ambiguous);
     assert!(controls[1].stable.ambiguous);
-    assert_eq!(controls[2].stable.key, "Builder|dialog|Main|button:Stop");
+    assert_eq!(
+        controls[2].stable.key,
+        "Builder|dialog:dlg-1|Main|button:Stop"
+    );
     assert!(!controls[2].stable.ambiguous);
 }
 
@@ -329,7 +337,8 @@ fn projects_menubar_with_top_level_items_only() {
             truncated: None,
         },
         &mut ids,
-    );
+    )
+    .expect("project");
     let menubar = projection.model.menubar.expect("menubar projected");
     assert_eq!(menubar.kind, BlockKind::Menu);
     assert_eq!(menubar.items.len(), 2);
