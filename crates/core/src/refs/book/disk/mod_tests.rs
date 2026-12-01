@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use super::shared_tests::{app, owner};
 use super::*;
+use crate::refs::book::deskref_root::resolve_root;
 use crate::refs::refs_test_support::TempDir;
 
 fn open(root: &Path, session: &str) -> DiskSessionState {

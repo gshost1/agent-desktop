@@ -42,10 +42,7 @@ impl DiskSessionState {
         session: Option<&str>,
         deadline: Deadline,
     ) -> Result<Self, SessionError> {
-        let root = resolve_root(
-            std::env::var_os("DESKREF_HOME").map(PathBuf::from),
-            crate::refs::home_dir,
-        )?;
+        let root = crate::refs::book::deskref_root::deskref_root()?;
         let configured = std::env::var_os("DESKREF_SESSION");
         Self::open(
             &root,
@@ -180,20 +177,6 @@ impl SessionState for DiskSessionState {
             .map_err(|error| storage_error("encode", &self.path, error))?;
         write_atomic(&self.path, &bytes).map_err(|error| storage_error("write", &self.path, error))
     }
-}
-
-fn resolve_root(
-    configured: Option<PathBuf>,
-    home: impl FnOnce() -> Option<PathBuf>,
-) -> Result<PathBuf, SessionError> {
-    if let Some(root) = configured {
-        return Ok(root);
-    }
-    home()
-        .map(|path| path.join(".deskref"))
-        .ok_or_else(|| SessionError::Storage {
-            message: "no home directory; set DESKREF_HOME to a session storage root".into(),
-        })
 }
 
 fn select_session<'a>(
