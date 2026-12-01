@@ -1,5 +1,6 @@
 app "Editor" window "Fixture"
 [e1 disclosure Details]
-  A short description · [e2 button First] [e3 button Second]
+  A short description
+  [e2 button First] [e3 button Second]
   … 2 more rows below: deskref scroll down e3
--- 3 lines, 131 chars, all shown
+-- 4 lines, 131 chars, all shown

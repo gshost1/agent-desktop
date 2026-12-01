@@ -2,7 +2,7 @@ use crate::{Block, BlockKind, Item, NodeId, WindowKind};
 
 use super::{
     cut::Cut,
-    items::without_repeated_labels,
+    items::{is_form_control, is_form_item, without_repeated_labels},
     line::Line,
     literal,
     numbers::Numbers,
@@ -84,44 +84,41 @@ impl<'data> Body<'data, '_> {
 
     pub(super) fn items(&mut self, items: &'data [Item], depth: usize, menu: bool) {
         let mut line = Pack::new(depth);
-        let mut items = without_repeated_labels(items, self.title).peekable();
-        while let Some(item) = items.next() {
+        let visible: Vec<_> = without_repeated_labels(items, self.title)
+            .filter(|item| !menu || !matches!(item, Item::Text(_)))
+            .collect();
+        let mut items = visible
+            .chunk_by(|left, right| is_form_item(left) && is_form_item(right))
+            .flat_map(|run| {
+                let has_form_control = run.iter().any(|item| is_form_control(item));
+                run.iter().map(move |&item| (item, has_form_control))
+            })
+            .peekable();
+        while let Some((item, in_form)) = items.next() {
             if let Item::Control(control) = item {
                 line.control(self, control);
-                if let Some(held) = items.peek().and_then(|item| held_by(item, control.id)) {
+                if let Some(held) = items.peek().and_then(|(item, _)| held_by(item, control.id)) {
                     items.next();
                     line.flush(self);
                     self.held(held, depth + 2);
                 }
                 continue;
             }
-            if menu && matches!(item, Item::Text(_)) {
-                continue;
-            }
             match item {
                 Item::Text(text) => {
-                    let mut prose = vec![text];
-                    while let Some(Item::Text(text)) = items.peek() {
-                        prose.push(text);
+                    let mut prose = vec![(text, in_form)];
+                    while let Some(&(Item::Text(text), in_form)) = items.peek() {
+                        prose.push((text, in_form));
                         items.next();
                     }
-                    let mut paragraphs = 0;
-                    let mut uncut_width = 0;
-                    for width in prose
+                    let paragraphs = prose
                         .iter()
-                        .flat_map(|text| text.text.lines())
-                        .map(literal::width)
-                    {
-                        if width > ITEM_WIDTH {
-                            paragraphs += 1;
-                        } else if width == ITEM_WIDTH {
-                            uncut_width += width;
-                        }
-                    }
-                    let cap = self.options.prose_limit(paragraphs, uncut_width);
-                    for text in prose {
-                        let width = literal::width(&text.text);
-                        if width <= ITEM_WIDTH && !text.text.contains(['\r', '\n']) {
+                        .flat_map(|(text, _)| text.text.lines())
+                        .filter(|value| literal::width(value) > ITEM_WIDTH)
+                        .count();
+                    let cap = self.options.prose_limit(paragraphs);
+                    for (text, in_form) in prose {
+                        if in_form {
                             line.text(self, &text.text);
                         } else {
                             line.flush(self);

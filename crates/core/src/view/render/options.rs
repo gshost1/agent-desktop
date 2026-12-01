@@ -28,10 +28,10 @@ impl Default for Options {
 impl Options {
     pub(super) const PARAGRAPH_LIMIT: usize = 140;
 
-    pub(super) fn prose_limit(self, paragraphs: usize, uncut_width: usize) -> usize {
+    pub(super) fn prose_limit(self, paragraphs: usize) -> usize {
         if self.chars.is_none() || paragraphs == 0 {
             return Self::PARAGRAPH_LIMIT;
         }
-        (Self::PARAGRAPH_LIMIT.saturating_sub(uncut_width) / paragraphs).max(16)
+        (Self::PARAGRAPH_LIMIT / paragraphs).max(16)
     }
 }

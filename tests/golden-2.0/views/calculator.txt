@@ -1,8 +1,9 @@
 app "Calculator" window "Calculator"
-0 · [e1 button Delete] [e2 button All Clear] [e3 button Percent] [e4 button Divide] [e5 button 7]
-[e6 button 8] [e7 button 9] [e8 button Multiply] [e9 button 4] [e10 button 5] [e11 button 6]
-[e12 button Subtract] [e13 button 1] [e14 button 2] [e15 button 3] [e16 button Add] [e17 button Change Sign]
-[e18 button 0] [e19 button Point] [e20 button Equals]
+0
+[e1 button Delete] [e2 button All Clear] [e3 button Percent] [e4 button Divide] [e5 button 7] [e6 button 8]
+[e7 button 9] [e8 button Multiply] [e9 button 4] [e10 button 5] [e11 button 6] [e12 button Subtract]
+[e13 button 1] [e14 button 2] [e15 button 3] [e16 button Add] [e17 button Change Sign] [e18 button 0]
+[e19 button Point] [e20 button Equals]
 toolbar: [e21 button Show Sidebar] [e22 button Mode]
 [e23 button Close] [e24 button Zoom (disabled)] [e25 button Minimize]
--- 6 lines, 477 chars, all shown
+-- 7 lines, 475 chars, all shown

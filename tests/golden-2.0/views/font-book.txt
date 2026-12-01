@@ -13,13 +13,21 @@ list "Sidebar" 13 items:
 - [e11 row Web]
 - [e12 row Smart Collections (expanded)]
 … 1 more item (13 in all): deskref snap --rows 13-
-Show Academy Engraved LET: Aa · 1 style
+Show Academy Engraved LET:
+  Aa
+  1 style
 Academy Engraved LET
-Show Adelle Sans Devanagari: क · 7 styles
+Show Adelle Sans Devanagari:
+  क
+  7 styles
 Adelle Sans Devanagari
-Show AkayaKanadaka: ಕ · 1 style
+Show AkayaKanadaka:
+  ಕ
+  1 style
 AkayaKanadaka
-Show AkayaTelivigala: క · 1 style
+Show AkayaTelivigala:
+  క
+  1 style
 AkayaTelivigala
 Show Al Bayan: 2 styles
 Al Bayan
@@ -27,92 +35,163 @@ Show Al Nile: 2 styles
 Al Nile
 Show Al Tarikh: 1 style
 Al Tarikh
-Show American Typewriter: Aa · 7 styles
+Show American Typewriter:
+  Aa
+  7 styles
 American Typewriter
-Show Andale Mono: Aa · 1 style
+Show Andale Mono:
+  Aa
+  1 style
 Andale Mono
-Show Annai MN: Aa · 1 style
+Show Annai MN:
+  Aa
+  1 style
 Annai MN
-Show Apple Braille: ⠝ · 5 styles
+Show Apple Braille:
+  ⠝
+  5 styles
 Apple Braille
-Show Apple Chancery: Aa · 1 style
+Show Apple Chancery:
+  Aa
+  1 style
 Apple Chancery
-Show Apple Color Emoji: 😀 · 1 style
+Show Apple Color Emoji:
+  😀
+  1 style
 Apple Color Emoji
 Show Apple LiGothic: 1 style
 Apple LiGothic
 Show Apple LiSung: 1 style
 Apple LiSung
-Show Apple SD Gothic Neo: 동 · 9 styles
+Show Apple SD Gothic Neo:
+  동
+  9 styles
 Apple SD Gothic Neo
-Show Apple Symbols: ☎☺ · 1 style
+Show Apple Symbols:
+  ☎☺
+  1 style
 Apple Symbols
-Show AppleGothic: 동 · 1 style
+Show AppleGothic:
+  동
+  1 style
 AppleGothic
-Show AppleMyungjo: 동 · 1 style
+Show AppleMyungjo:
+  동
+  1 style
 AppleMyungjo
-Show Arial: Aa · 4 styles
+Show Arial:
+  Aa
+  4 styles
 Arial
-Show Arial Black: Aa · 1 style
+Show Arial Black:
+  Aa
+  1 style
 Arial Black
-Show Arial Hebrew: א · 3 styles
+Show Arial Hebrew:
+  א
+  3 styles
 Arial Hebrew
-Show Arial Hebrew Scholar: א · 3 styles
+Show Arial Hebrew Scholar:
+  א
+  3 styles
 Arial Hebrew Scholar
-Show Arial Narrow: Aa · 4 styles
+Show Arial Narrow:
+  Aa
+  4 styles
 Arial Narrow
-Show Arial Rounded MT Bold: Aa · 1 style
+Show Arial Rounded MT Bold:
+  Aa
+  1 style
 Arial Rounded MT Bold
-Show Arial Unicode MS: Aa · 1 style
+Show Arial Unicode MS:
+  Aa
+  1 style
 Arial Unicode MS
-Show Arima Koshi: ക · 8 styles
+Show Arima Koshi:
+  ക
+  8 styles
 Arima Koshi
-Show Arima Madurai: க · 8 styles
+Show Arima Madurai:
+  க
+  8 styles
 Arima Madurai
-Show Avenir: Aa · 12 styles
+Show Avenir:
+  Aa
+  12 styles
 Avenir
-Show Avenir Next: Aa · 12 styles
+Show Avenir Next:
+  Aa
+  12 styles
 Avenir Next
-Show Avenir Next Condensed: Aa · 12 styles
+Show Avenir Next Condensed:
+  Aa
+  12 styles
 Avenir Next Condensed
-Show Ayuthaya: ก · 1 style
+Show Ayuthaya:
+  ก
+  1 style
 Ayuthaya
 Show Baghdad: 1 style
 Baghdad
-Show Bai Jamjuree: ก · 12 styles
+Show Bai Jamjuree:
+  ก
+  12 styles
 Bai Jamjuree
-Show Baloo 2: क · 5 styles
+Show Baloo 2:
+  क
+  5 styles
 Baloo 2
-Show Baloo Bhai 2: ક · 5 styles
+Show Baloo Bhai 2:
+  ક
+  5 styles
 Baloo Bhai 2
 Show Baloo Bhaijaan: 1 style
 Baloo Bhaijaan
-Show Baloo Bhaina 2: କ · 5 styles
+Show Baloo Bhaina 2:
+  କ
+  5 styles
 Baloo Bhaina 2
-Show Baloo Chettan 2: ക · 5 styles
+Show Baloo Chettan 2:
+  ക
+  5 styles
 Baloo Chettan 2
-Show Baloo Da 2: ক · 5 styles
+Show Baloo Da 2:
+  ক
+  5 styles
 Baloo Da 2
-Show Baloo Paaji 2: ਕ · 5 styles
+Show Baloo Paaji 2:
+  ਕ
+  5 styles
 Baloo Paaji 2
-Show Baloo Tamma 2: ಕ · 5 styles
+Show Baloo Tamma 2:
+  ಕ
+  5 styles
 Baloo Tamma 2
-Show Baloo Tammudu 2: క · 5 styles
+Show Baloo Tammudu 2:
+  క
+  5 styles
 Baloo Tammudu 2
-Show Baloo Thambi 2: க · 5 styles
+Show Baloo Thambi 2:
+  க
+  5 styles
 Baloo Thambi 2
-Show Bangla MN: ক · 2 styles
+Show Bangla MN:
+  ক
+  2 styles
 Bangla MN
-Show Bangla Sangam MN: ক · 2 styles
+Show Bangla Sangam MN:
+  ক
+  2 styles
 Bangla Sangam MN
 Show Baoli SC: 1 style
 Baoli SC
 Show Baoli TC: 1 style
-Baoli TC · [e13 item = "0"] [e14 button] [e15 button]
+Baoli TC
+[e13 item = "0"] [e14 button] [e15 button]
 toolbar:
   [e16 button Hide Sidebar] [e17 switch Show filter bar = "0"] [e18 radio View as Grid = "1" (checked)]
   [e19 radio View as Samples = "0"] [e20 radio View as List = "0"] [e21 button Font Size]
   [e22 slider Font Size = "3.4"] [e23 button Font Size] [e24 switch Show info pane = "0"] [e25 textbox Search]
 [e26 button Close] [e27 button Full Screen] [e28 button Minimize] [e29 item All Fonts = "All Fonts"]
 357 typefaces
--- 116 lines, 3.0k chars; cut: 1 item; more: deskref snap --rows 13-
+-- 195 lines, 3.1k chars; cut: 1 item; more: deskref snap --rows 13-

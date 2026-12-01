@@ -20,7 +20,8 @@ Welcome:
       [e20 button Split Editor Right (⌘\) \[⌥\] Split Editor Down]
       [e21 select More Actions... (readonly)]
     Overview of how to get up to speed with your editor.:
-      Visual Studio Code · Start
+      Visual Studio Code
+      Start
       4 items:
       - [e22 button  New File...]
       - [e23 button  Open...]
@@ -37,7 +38,8 @@ Welcome:
       - [e28 button  Learn the Fundamentals]
       Editor window
       Work on one task at a time, with AI at your side.
-      Agents window · New
+      Agents window
+      New
       Run multiple tasks at the same time, isolated from each other.
       [e29 button Sign in to GitHub]
       [e30 checkbox When checked, this page will be shown on startup.]
@@ -63,4 +65,4 @@ Welcome:
     Notifications: [e46 button Notifications]
     Copilot status: [e47 button Copilot status]
 [e48 button Close] [e49 button Full Screen] [e50 button Minimize]
--- 64 lines, 3.0k chars, all shown
+-- 66 lines, 3.0k chars, all shown

@@ -2,7 +2,7 @@ use crate::{AppModel, Block, BlockKind, Item, MemorySessionState, NodeId, Window
 
 use super::{
     Options, render,
-    tests::{control, model, text},
+    tests::{control, model, text, textbox},
 };
 
 fn output(model: &AppModel, options: Options) -> String {
@@ -142,7 +142,39 @@ fn a_forty_character_item_stays_uncut_next_to_paragraphs() {
         text(7, &forty_one),
     ]);
     let output = output(&model, Options::default());
-    assert!(output.contains(&format!("\nLabel · {forty}\n{}…\n", "p".repeat(25))));
+    assert!(output.contains(&format!("\nLabel\n{forty}\n{}…\n", "p".repeat(35))));
+}
+
+#[test]
+fn a_label_joins_its_textbox_with_a_middle_dot() {
+    let output = output(
+        &model(vec![text(2, "Work address"), textbox(3, "Email".into())]),
+        Options::default(),
+    );
+    assert!(output.contains("\nWork address · [e1 textbox Email]\n"));
+}
+
+#[test]
+fn a_control_of_forty_one_printed_characters_stays_alone() {
+    let at_limit = format!("{}[", "a".repeat(26));
+    let over_limit = format!("{}[", "b".repeat(27));
+    let output = output(
+        &model(vec![
+            control(2, at_limit),
+            control(3, "Next".into()),
+            control(4, over_limit),
+            control(5, "Last".into()),
+        ]),
+        Options::default(),
+    );
+    let lines: Vec<_> = output.lines().skip(1).collect();
+    assert_eq!(
+        lines[0],
+        format!("[e1 button {}\\[] [e2 button Next]", "a".repeat(26))
+    );
+    assert_eq!(lines[1].chars().count(), 41);
+    assert_eq!(lines[1], format!("[e3 button {}\\[]", "b".repeat(27)));
+    assert_eq!(lines[2], "[e4 button Last]");
 }
 
 #[test]

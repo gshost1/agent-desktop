@@ -2,9 +2,12 @@ app "Editor" window "Fixture"
 [e1 select Status] · Across
 Panel: [e2 button Across]
 toolbar:
-  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa · \[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[ · ok
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  \[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[\[
+  ok
   wrap
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 [e3 disclosure Details]
-  Message · [e4 button Child] [e5 button Other]
--- 8 lines, 297 chars, all shown
+  Message
+  [e4 button Child] [e5 button Other]
+-- 11 lines, 297 chars, all shown

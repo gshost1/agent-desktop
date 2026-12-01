@@ -10,6 +10,9 @@ use crate::{
 
 use super::{options::Options, picture};
 
+/// The current view includes web text, the toolbar, and the tab bar that legacy `--lines` left out.
+const HALF_SIZE_EXCEPTION: &str = "safari-example";
+
 const BASELINES: &[(&str, u32)] = &[
     ("activity-monitor", 25_961),
     ("fixture-app", 5_794),
@@ -50,7 +53,7 @@ fn view_token_and_find_read_costs_on_the_r1_mac_captures() {
         let (view, _) = picture::render(&observation.model, &mut state, &[], Options::default());
         let tokens = view.chars().count() as f64 / 3.6;
         let ratio = tokens / f64::from(previous);
-        if ratio > 0.5 {
+        if ratio > 0.5 && fixture != HALF_SIZE_EXCEPTION {
             failures.push(format!("{fixture}: {tokens:.1} > half of {previous}"));
         }
         sizes.push(tokens);

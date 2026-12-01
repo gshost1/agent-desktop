@@ -41,6 +41,14 @@ pub(super) fn text(id: u64, value: &str) -> Item {
     })
 }
 
+pub(super) fn textbox(id: u64, name: String) -> Item {
+    let mut item = control(id, name);
+    if let Item::Control(control) = &mut item {
+        control.role = RoleWord::Textbox;
+    }
+    item
+}
+
 pub(super) fn model(items: Vec<Item>) -> AppModel {
     AppModel {
         app: app(),
@@ -145,13 +153,13 @@ fn duplicate_labels_use_adjacent_printable_items_in_the_same_block() {
         Options::default(),
     );
     assert!(output.contains(
-        "\n[e1 button Previous] [e2 button Next] · Across\ntoolbar: [e3 button Across]\n"
+        "\n[e1 button Previous] [e2 button Next]\nAcross\ntoolbar: [e3 button Across]\n"
     ));
     assert_eq!(refs.0.len(), 3);
 }
 
 #[test]
-fn packing_checks_the_unescaped_item_width_and_the_printed_line_width() {
+fn packing_checks_page_text_width_and_printed_line_width() {
     let forty = "a".repeat(40);
     let brackets = "[".repeat(30);
     let forty_one = "b".repeat(41);
@@ -165,9 +173,10 @@ fn packing_checks_the_unescaped_item_width_and_the_printed_line_width() {
             text(3, &brackets),
             text(4, "ok"),
             text(5, "wrap"),
-            text(6, &forty_one),
-            control(7, control_name),
-            control(8, "Last".into()),
+            textbox(6, "Find".into()),
+            text(7, &forty_one),
+            control(8, control_name),
+            control(9, "Last".into()),
         ],
         rows_below: None,
     })]);
@@ -180,12 +189,10 @@ fn packing_checks_the_unescaped_item_width_and_the_printed_line_width() {
     let lines: Vec<_> = output.lines().collect();
     assert_eq!(lines[1], "toolbar:");
     assert_eq!(lines[2], format!("  {forty} · {} · ok", "\\[".repeat(30)));
-    assert_eq!(lines[3], "  wrap");
+    assert_eq!(lines[3], "  wrap · [e1 textbox Find]");
     assert_eq!(lines[4], format!("  {forty_one}"));
-    assert_eq!(
-        lines[5],
-        format!("  [e1 button {}] [e2 button Last]", "\\]".repeat(28))
-    );
+    assert_eq!(lines[5], format!("  [e2 button {}]", "\\]".repeat(28)));
+    assert_eq!(lines[6], "  [e3 button Last]");
 }
 
 #[test]
@@ -198,7 +205,7 @@ fn held_items_pack_under_the_owner_in_full_and_root_views() {
             label: None,
             items: vec![
                 text(4, "Message"),
-                control(5, "Child".into()),
+                textbox(5, "Child".into()),
                 text(6, "Child"),
                 control(7, "Other".into()),
             ],
@@ -217,15 +224,16 @@ fn held_items_pack_under_the_owner_in_full_and_root_views() {
             },
         );
         assert!(
-            output
-                .contains("\n[e1 button Owner]\n  Message · [e2 button Child] [e3 button Other]\n")
+            output.contains(
+                "\n[e1 button Owner]\n  Message · [e2 textbox Child] [e3 button Other]\n"
+            )
         );
         assert_eq!(refs.0.len(), if root.is_some() { 3 } else { 4 });
     }
 }
 
 #[test]
-fn alert_text_and_controls_pack_on_the_modal_header_when_they_fit() {
+fn text_next_to_buttons_keeps_its_own_line() {
     let mut model = model(vec![text(2, "Body")]);
     let mut alert = model.windows[0].clone();
     alert.id = NodeId(3);
@@ -239,19 +247,19 @@ fn alert_text_and_controls_pack_on_the_modal_header_when_they_fit() {
         &[],
         Options::default(),
     );
-    assert!(output.contains("\nalert: Try \\[again\\]? · [e1 button Retry]\nBody\n"));
+    assert!(output.contains("\nalert:\n  Try \\[again\\]?\n  [e1 button Retry]\nBody\n"));
 }
 
 #[test]
 fn structural_text_after_a_block_header_needs_no_line_start_escape() {
     let first = format!("#{}", "a".repeat(33));
     let second = "b".repeat(34);
-    let third = "c".repeat(28);
+    let third = "c".repeat(15);
     let model = model(vec![Item::Block(Block {
         id: NodeId(2),
         kind: BlockKind::Group,
         label: Some("footer".into()),
-        items: vec![text(3, &first), text(4, &second), text(5, &third)],
+        items: vec![text(3, &first), text(4, &second), textbox(5, third.clone())],
         rows_below: None,
     })]);
     let (output, _) = render(
@@ -262,7 +270,7 @@ fn structural_text_after_a_block_header_needs_no_line_start_escape() {
     );
     assert_eq!(
         output.lines().nth(1).unwrap(),
-        format!("footer: {first} · {second} · {third}")
+        format!("footer: {first} · {second} · [e1 textbox {third}]")
     );
 }
 

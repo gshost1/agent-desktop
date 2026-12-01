@@ -33,7 +33,7 @@ impl<'a> Pack<'a> {
     pub(super) fn control(&mut self, body: &mut Body<'a, '_>, control: &'a Control) {
         let number = body.numbers.preview(control.id, &mut self.pending);
         let width = literal::width(&token::control(control, Some(number)));
-        if width > ITEM_WIDTH && token::page_width(control, number) > ITEM_WIDTH {
+        if width > ITEM_WIDTH {
             self.flush(body);
             body.push(Line::text(indent(self.depth)).with_control(control));
             return;

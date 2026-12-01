@@ -17,11 +17,14 @@ list "Sidebar" 17 items:
 [e17 button Light (selected)] [e18 button Dark] [e19 button Auto] · Liquid Glass · Apple Park
 Welcome to Apple Park · Cupertino, California
 Learn about the design and history …
-The Architecture · The Architecture
+The Architecture
+The Architecture
 Apple Park was made for walking and…
-The Pond · The Pond
+The Pond
+The Pond
 With gently lapping waves and a sur…
-The Rainbow · The Rainbow
+The Rainbow
+The Rainbow
 One of the most iconic features of …
 [e20 item = "0"] [e21 button] [e22 button] [e23 button] [e24 button]
 [e25 button Capsule Shape On A Rectangle With A Liquid Glass Effect]
@@ -34,9 +37,13 @@ Theme · [e28 button Color] [e29 button Color] [e30 button Color] [e31 button Co
 [e38 button Icon & widget style (selected)]
 [e39 button Icon & widget style] [e40 button Icon & widget style] [e41 button Icon & widget style]
 Icon & widget style: [e42 radio]
-Folder color · Windows · Sidebar icon size
+Folder color
+Windows
+Sidebar icon size
 Tint window background with wallpaper color
-Show scroll bars · Click in the scroll bar to · [e43 item = "0"] [e44 button] [e45 button]
+Show scroll bars
+Click in the scroll bar to
+[e43 item = "0"] [e44 button] [e45 button]
 toolbar: [e46 button Go Back (disabled)] [e47 button Go Forward (disabled)]
 [e48 button Close] [e49 button Zoom] [e50 button Minimize] [e51 item Appearance = "Appearance"]
--- 40 lines, 1.8k chars; cut: 5 items, 4 paragraphs; more: deskref snap --rows 13- | deskref read
+-- 47 lines, 1.8k chars; cut: 5 items, 4 paragraphs; more: deskref snap --rows 13- | deskref read

@@ -22,7 +22,11 @@ list "item-list" 5 items:
 - [e25 row list-item-4]
 - [e26 row list-item-5]
 [e27 item = "0"] [e28 button] [e29 button] [e30 button enable-later] [e31 button delayed-button (disabled)]
-waiting · 0 · One · [e32 button reset-delayed-button] · none
+waiting
+0
+One
+[e32 button reset-delayed-button]
+none
 tabs "tab-view": [e33 radio Tab One = "1" (checked)] [e34 radio Tab Two = "0"] · tab-one-body
 [e35 disclosure outline-parent = "false"]
 [e36 button permanently-disabled (disabled)]
@@ -30,26 +34,94 @@ tabs "tab-view": [e33 radio Tab One = "1" (checked)] [e34 radio Tab Two = "0"] �
 list "short-item-list" 2 items:
 - [e37 row short-item-1]
 - [e38 row short-item-2]
-[e39 button open-duplicate-windows] [e40 button close-duplicate-windows] · Drag & Drop · Surfaces · Scroll
+[e39 button open-duplicate-windows] [e40 button close-duplicate-windows]
+Drag & Drop
+Surfaces
+Scroll
 Lazy List
 drag-canvas:
-0 · none · idle · idle · image-drag-source · off · 300 · none
+0
+none
+idle
+idle
+image-drag-source
+off
+300
+none
 scroll-area:
-  scroll-row-1 · scroll-row-2 · scroll-row-3 · scroll-row-4 · scroll-row-5 · scroll-row-6 · scroll-row-7
-  scroll-row-8 · scroll-row-9 · scroll-row-10 · scroll-row-11 · scroll-row-12 · scroll-row-13 · scroll-row-14
-  scroll-row-15 · scroll-row-16 · scroll-row-17 · scroll-row-18 · scroll-row-19 · scroll-row-20
-  scroll-row-21 · scroll-row-22 · scroll-row-23 · scroll-row-24 · scroll-row-25 · scroll-row-26
-  scroll-row-27 · scroll-row-28 · scroll-row-29 · scroll-row-30 · scroll-row-31 · scroll-row-32
-  scroll-row-33 · scroll-row-34 · scroll-row-35 · scroll-row-36 · scroll-row-37 · scroll-row-38
-  scroll-row-39 · scroll-row-40 · scroll-row-41 · scroll-row-42 · scroll-row-43 · scroll-row-44
-  scroll-row-45 · scroll-row-46 · scroll-row-47 · scroll-row-48 · scroll-row-49 · scroll-row-50
-  scroll-row-51 · scroll-row-52 · scroll-row-53 · scroll-row-54 · scroll-row-55 · scroll-row-56
-  scroll-row-57 · scroll-row-58 · scroll-row-59 · scroll-row-60
+  scroll-row-1
+  scroll-row-2
+  scroll-row-3
+  scroll-row-4
+  scroll-row-5
+  scroll-row-6
+  scroll-row-7
+  scroll-row-8
+  scroll-row-9
+  scroll-row-10
+  scroll-row-11
+  scroll-row-12
+  scroll-row-13
+  scroll-row-14
+  scroll-row-15
+  scroll-row-16
+  scroll-row-17
+  scroll-row-18
+  scroll-row-19
+  scroll-row-20
+  scroll-row-21
+  scroll-row-22
+  scroll-row-23
+  scroll-row-24
+  scroll-row-25
+  scroll-row-26
+  scroll-row-27
+  scroll-row-28
+  scroll-row-29
+  scroll-row-30
+  scroll-row-31
+  scroll-row-32
+  scroll-row-33
+  scroll-row-34
+  scroll-row-35
+  scroll-row-36
+  scroll-row-37
+  scroll-row-38
+  scroll-row-39
+  scroll-row-40
+  scroll-row-41
+  scroll-row-42
+  scroll-row-43
+  scroll-row-44
+  scroll-row-45
+  scroll-row-46
+  scroll-row-47
+  scroll-row-48
+  scroll-row-49
+  scroll-row-50
+  scroll-row-51
+  scroll-row-52
+  scroll-row-53
+  scroll-row-54
+  scroll-row-55
+  scroll-row-56
+  scroll-row-57
+  scroll-row-58
+  scroll-row-59
+  scroll-row-60
 lazy-list:
 first
 drop-zone:
-first text · empty
+first text
+empty
 row-drop-zone:
-0 · empty · 0 · 0 · plain · 0 · 0 · [e41 item = "0"] [e42 button] [e43 button] [e44 button] [e45 button]
-[e46 item = "0"] [e47 button] [e48 button] [e49 button Close] [e50 button Full Screen] [e51 button Minimize]
--- 53 lines, 2.9k chars, all shown
+0
+empty
+0
+0
+plain
+0
+0
+[e41 item = "0"] [e42 button] [e43 button] [e44 button] [e45 button] [e46 item = "0"] [e47 button]
+[e48 button] [e49 button Close] [e50 button Full Screen] [e51 button Minimize]
+-- 125 lines, 2.9k chars, all shown
