@@ -1,4 +1,6 @@
-use crate::{ActionReply, EngineAction, Readback, Reply, ReplyRefs, ScrollTo, Target, VerbError};
+use crate::{
+    ActionReply, AppId, EngineAction, Readback, Reply, ReplyRefs, ScrollTo, Target, VerbError,
+};
 
 use super::{
     act, context::VerbContext, model_target, scroll_direction::ScrollDirection, target, window,
@@ -14,22 +16,27 @@ pub fn execute(
         target::validate_ref(ctx, Some(spec))?;
     }
     let app = ctx.current_app()?;
-    let (id, to) = match direction {
-        ScrollDirection::Down => (
-            window::select_window(ctx, &app, None)?,
+    let (target, to) = match direction {
+        ScrollDirection::Down => (window_target(ctx, &app)?, ScrollTo::Down { amount: 1 }),
+        ScrollDirection::Up => (window_target(ctx, &app)?, ScrollTo::Up { amount: 1 }),
+        ScrollDirection::DownIn(label) => (
+            Target::Block {
+                label: label.clone(),
+            },
             ScrollTo::Down { amount: 1 },
         ),
-        ScrollDirection::Up => (
-            window::select_window(ctx, &app, None)?,
+        ScrollDirection::UpIn(label) => (
+            Target::Block {
+                label: label.clone(),
+            },
             ScrollTo::Up { amount: 1 },
         ),
         ScrollDirection::Into(spec) => {
             let target = target::resolve(ctx, &app, spec)?;
             let id = model_target::node_id(ctx, &app, target)?;
-            (id, ScrollTo::Into { id })
+            (Target::Id { id }, ScrollTo::Into { id })
         }
     };
-    let target = Target::Id { id };
     let action = EngineAction::Scroll { to };
     let steps = if until.is_some() {
         20
@@ -62,4 +69,10 @@ pub fn execute(
         }
     }
     Ok(Reply::Action(reply))
+}
+
+fn window_target(ctx: &mut VerbContext<'_>, app: &AppId) -> Result<Target, VerbError> {
+    Ok(Target::Id {
+        id: window::select_window(ctx, app, None)?,
+    })
 }

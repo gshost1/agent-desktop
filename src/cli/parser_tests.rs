@@ -204,6 +204,12 @@ fn parses_action_verbs_and_flags() {
     assert!(
         matches!(command(&["scroll", "e5"]), Verb::Scroll { direction: ScrollDirection::Into(target), .. } if target == spec(&["e5"]))
     );
+    assert!(
+        matches!(command(&["scroll", "down", "in", "Files"]), Verb::Scroll { direction: ScrollDirection::DownIn(label), .. } if label == "Files")
+    );
+    assert!(
+        matches!(command(&["scroll", "up", "in", "Recent files", "--to-end"]), Verb::Scroll { direction: ScrollDirection::UpIn(label), to_end: true, .. } if label == "Recent files")
+    );
 }
 
 #[test]

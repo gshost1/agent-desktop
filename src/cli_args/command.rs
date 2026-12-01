@@ -189,6 +189,12 @@ impl Command {
                 let direction = match target.as_slice() {
                     [word] if word == "up" => ScrollDirection::Up,
                     [word] if word == "down" => ScrollDirection::Down,
+                    [word, scope, label] if word == "down" && scope == "in" => {
+                        ScrollDirection::DownIn(target::owned(label.clone()))
+                    }
+                    [word, scope, label] if word == "up" && scope == "in" => {
+                        ScrollDirection::UpIn(target::owned(label.clone()))
+                    }
                     _ => ScrollDirection::Into(target::parse_model(&target)?),
                 };
                 Verb::Scroll {

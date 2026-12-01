@@ -203,6 +203,46 @@ fn scroll_run(until: Option<&str>, count: u64, readback: impl Fn(u64, u64) -> (b
 }
 
 #[test]
+fn scroll_in_a_label_targets_that_block_without_reading_windows() {
+    for (direction, to) in [
+        (
+            ScrollDirection::DownIn("Files".into()),
+            ScrollTo::Down { amount: 1 },
+        ),
+        (
+            ScrollDirection::UpIn("Files".into()),
+            ScrollTo::Up { amount: 1 },
+        ),
+    ] {
+        let app = app(1, "Editor");
+        let engine = replay(vec![action(
+            &app,
+            Target::Block {
+                label: "Files".into(),
+            },
+            EngineAction::Scroll { to },
+            1,
+            Some(Readback::Scroll {
+                moved: true,
+                at_end: false,
+            }),
+        )]);
+        let mut state = MemorySessionState::new();
+        state.set_current_app(&app);
+        let deadline = Deadline::standard().unwrap();
+        let reply = Verb::Scroll {
+            direction,
+            until: None,
+            to_end: false,
+        }
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap();
+        assert!(reply.data()["outcome"].is_object());
+        assert_eq!(engine.remaining(), 0);
+    }
+}
+
+#[test]
 fn wait_timeout_preserves_wait_details() {
     let app = app(1, "Editor");
     let engine = replay(vec![record(
