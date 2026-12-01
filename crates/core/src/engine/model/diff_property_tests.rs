@@ -2,7 +2,7 @@ use crate::engine::model::item_walk::item_id;
 use crate::engine::model::model_test_support::{
     SeededRng, app_model, block_item, control_item, text_item, window_model,
 };
-use crate::engine::model::{apply, check_net, diff, settle_window_order};
+use crate::engine::model::{apply, check_order, diff, settle_window_order};
 use crate::{AppModel, Block, BlockKind, Item, NodeId, RoleWord, WindowKind, WindowModel};
 
 const ROLES: [RoleWord; 6] = [
@@ -177,7 +177,6 @@ fn mutate_item(rng: &mut SeededRng, item: &mut Item) {
                 control.state.visible = rng.coin();
             }
             _ => {
-                control.rebound = rng.coin();
                 control.stable.ambiguous = rng.coin();
             }
         },
@@ -343,7 +342,8 @@ fn seeded_property_round_trip_determinism_and_net_rule() {
         let records = diff(&m1, &m2);
         let again = diff(&m1, &m2);
         assert_eq!(records, again, "case {case}: diff must be deterministic");
-        check_net(&records).unwrap_or_else(|err| panic!("case {case}: net rule failed: {err}"));
+        check_order(&records)
+            .unwrap_or_else(|err| panic!("case {case}: check_order failed: {err}"));
         let rebuilt = apply(&m1, &records, m2.version)
             .unwrap_or_else(|err| panic!("case {case}: apply failed: {err}\nrecords={records:#?}"));
         assert_eq!(rebuilt, m2, "case {case}: apply(m1, diff(m1, m2)) != m2");

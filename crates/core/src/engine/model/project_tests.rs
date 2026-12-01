@@ -9,6 +9,7 @@ fn single_window(root: &crate::AccessibilityNode, title: &str, ids: &mut SeqIds)
             version: 1,
             windows: vec![WindowSource {
                 root,
+                key: "win-1".to_string(),
                 kind: WindowKind::Window,
                 title: title.to_string(),
                 on_screen: true,
@@ -154,16 +155,24 @@ fn maps_block_kinds_and_keeps_non_elidable_containers() {
     custom.children.push(named_node("button", "Inside"));
     root.children.push(custom);
 
+    let mut landmark = node("navigation");
+    landmark.children.push(named_node("link", "Home"));
+    root.children.push(landmark);
+
     let mut ids = SeqIds::new();
     let projection = single_window(&root, "Kinds", &mut ids);
     let items = &projection.model.windows[0].body.items;
-    assert_eq!(items.len(), roles.len() + 1);
+    assert_eq!(items.len(), roles.len() + 2);
     for ((_, expected), item) in roles.iter().zip(items.iter()) {
         assert!(matches!(item, Item::Block(b) if &b.kind == expected));
     }
     assert!(matches!(
-        items.last(),
-        Some(Item::Block(b)) if b.kind == BlockKind::Other("scrollarea".to_string())
+        &items[roles.len()],
+        Item::Block(b) if b.kind == BlockKind::Other("scrollarea".to_string())
+    ));
+    assert!(matches!(
+        &items[roles.len() + 1],
+        Item::Block(b) if b.kind == BlockKind::Other("navigation".to_string()) && b.label.is_none()
     ));
 }
 
@@ -213,6 +222,7 @@ fn builds_stable_keys_and_marks_duplicates_ambiguous() {
             version: 2,
             windows: vec![WindowSource {
                 root: &root,
+                key: "dlg-1".to_string(),
                 kind: WindowKind::Dialog,
                 title: "Build".to_string(),
                 on_screen: true,
@@ -233,16 +243,10 @@ fn builds_stable_keys_and_marks_duplicates_ambiguous() {
             other => panic!("expected control, got {other:?}"),
         })
         .collect();
-    assert_eq!(
-        controls[0].stable.key,
-        "Builder|dialog:Build|Main|button:Run"
-    );
+    assert_eq!(controls[0].stable.key, "Builder|dialog|Main|button:Run");
     assert!(controls[0].stable.ambiguous);
     assert!(controls[1].stable.ambiguous);
-    assert_eq!(
-        controls[2].stable.key,
-        "Builder|dialog:Build|Main|button:Stop"
-    );
+    assert_eq!(controls[2].stable.key, "Builder|dialog|Main|button:Stop");
     assert!(!controls[2].stable.ambiguous);
 }
 
@@ -264,7 +268,7 @@ fn assigns_token_keys_when_retained_and_indexed_path_keys_otherwise() {
         ids.key_for(win.id),
         Some(&NodeKey::Path {
             pid: 10,
-            path: "window:Prompt#0".to_string(),
+            path: "window:win-1#0".to_string(),
         })
     );
     let ids_out: Vec<_> = win
@@ -287,14 +291,14 @@ fn assigns_token_keys_when_retained_and_indexed_path_keys_otherwise() {
         ids.key_for(ids_out[1]),
         Some(&NodeKey::Path {
             pid: 10,
-            path: "window:Prompt#0/button:OK#1".to_string(),
+            path: "window:win-1#0/button:OK#1".to_string(),
         })
     );
     assert_eq!(
         ids.key_for(ids_out[2]),
         Some(&NodeKey::Path {
             pid: 10,
-            path: "window:Prompt#0/button:OK#2".to_string(),
+            path: "window:win-1#0/button:OK#2".to_string(),
         })
     );
 }
@@ -316,6 +320,7 @@ fn projects_menubar_with_top_level_items_only() {
             version: 1,
             windows: vec![WindowSource {
                 root: &root,
+                key: "doc-1".to_string(),
                 kind: WindowKind::Window,
                 title: "Doc".to_string(),
                 on_screen: true,

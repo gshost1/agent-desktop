@@ -50,3 +50,19 @@ fn a_file_above_the_bound_is_refused() {
     crate::StateFile::at(path.clone()).write(&big).unwrap();
     assert!(load(&path).is_err());
 }
+
+#[test]
+fn save_refuses_a_table_above_the_load_bound() {
+    let home = HomeGuard::new();
+    let path = table_path(&home);
+    let mut table = NodeTable::with_salt(11);
+    let payload = "x".repeat(1024 * 1024);
+    for idx in 0..9 {
+        table.assign(&NodeKey::Path {
+            pid: idx,
+            path: payload.clone(),
+        });
+    }
+    assert!(save(&table, &path).is_err());
+    assert!(!path.exists());
+}

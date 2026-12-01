@@ -94,3 +94,47 @@ fn a_record_with_a_zero_salt_is_rejected() {
     let text = r#"{"salt":0,"next":1,"entries":[]}"#;
     assert!(serde_json::from_str::<NodeTable>(text).is_err());
 }
+
+#[test]
+fn with_salt_masks_before_enforcing_minimum() {
+    assert_eq!(NodeTable::with_salt(0x0100_0000).salt(), 1);
+    assert_eq!(NodeTable::with_salt(0x0100_0005).salt(), 5);
+}
+
+#[test]
+fn retain_live_evicts_after_max_stale_reads_and_resets_when_seen() {
+    let mut table = NodeTable::with_salt(5);
+    let kept = table.assign(&path("kept"));
+    let gone = table.assign(&path("gone"));
+    let returning = table.assign(&path("returning"));
+
+    let only_kept: HashSet<NodeId> = [kept].into_iter().collect();
+    assert_eq!(table.retain_live(&only_kept, 2), 0);
+    assert!(table.knows(gone));
+    assert!(table.knows(returning));
+
+    let kept_and_returning: HashSet<NodeId> = [kept, returning].into_iter().collect();
+    assert_eq!(table.retain_live(&kept_and_returning, 2), 1);
+    assert!(!table.knows(gone));
+    assert!(table.lookup(&path("gone")).is_none());
+    assert!(table.knows(returning));
+
+    assert_eq!(table.retain_live(&only_kept, 2), 0);
+    assert!(table.knows(returning));
+    assert_eq!(table.retain_live(&only_kept, 2), 1);
+    assert!(!table.knows(returning));
+}
+
+#[test]
+fn try_assign_errors_when_counter_is_exhausted() {
+    let text = serde_json::json!({
+        "salt": 5,
+        "next": COUNTER_MASK,
+        "entries": []
+    })
+    .to_string();
+    let mut table: NodeTable = serde_json::from_str(&text).unwrap();
+    let last = table.try_assign(&path("last")).unwrap();
+    assert_eq!(last.0 & COUNTER_MASK, COUNTER_MASK);
+    assert!(table.try_assign(&path("overflow")).is_err());
+}

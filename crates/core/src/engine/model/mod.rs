@@ -7,6 +7,7 @@ pub(crate) mod apply;
 pub(crate) mod apply_error;
 pub(crate) mod apply_tree;
 pub(crate) mod block_kind_for;
+pub(crate) mod check_order;
 pub(crate) mod diff;
 pub(crate) mod element_diff;
 pub(crate) mod item_slot;
@@ -27,6 +28,7 @@ pub(crate) mod window_source;
 
 pub(crate) use apply::{apply, check_net};
 pub(crate) use apply_error::ApplyError;
+pub(crate) use check_order::check_order;
 pub(crate) use diff::diff;
 pub(crate) use model_history::ModelHistory;
 pub(crate) use project::project;

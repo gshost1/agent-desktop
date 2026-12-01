@@ -1,7 +1,7 @@
 use super::item_walk::for_each_control_mut;
 use super::project_request::ProjectRequest;
 use super::projection::Projection;
-use super::projector::Projector;
+use super::projector::{Projector, escape_segment};
 use super::window_source::WindowSource;
 use crate::{AppModel, Block, BlockKind, IdAssigner, Item, WindowKind, WindowModel};
 use std::collections::HashMap;
@@ -21,14 +21,14 @@ fn project_window(
     projector: &mut Projector<'_>,
     source: &WindowSource<'_>,
     path: &str,
-) -> Option<WindowModel> {
+) -> WindowModel {
     let claims = projector.claims_focus(source.root);
-    let id = projector.claim_id(source.root, path)?;
+    let id = projector.claim_id(source.root, path);
     if claims {
         projector.set_focused(Some(id));
     }
     let items = projector.visit_children(source.root, path, &mut Vec::new());
-    Some(WindowModel {
+    WindowModel {
         id,
         kind: source.kind,
         title: source.title.clone(),
@@ -39,7 +39,7 @@ fn project_window(
             label: None,
             items,
         },
-    })
+    }
 }
 
 fn controls_of(model: &mut AppModel) -> Vec<&mut Vec<Item>> {
@@ -81,19 +81,20 @@ pub(crate) fn project(request: ProjectRequest<'_>, ids: &mut dyn IdAssigner) -> 
     let mut windows = Vec::new();
     for source in &request.windows {
         let slot = counts
-            .entry((source.root.role.clone(), source.title.clone()))
+            .entry((source.root.role.clone(), source.key.clone()))
             .or_insert(0);
-        let path = format!("{}:{}#{}", source.root.role, source.title, slot);
+        let path = format!(
+            "{}:{}#{}",
+            escape_segment(&source.root.role),
+            escape_segment(&source.key),
+            slot
+        );
         *slot += 1;
-        projector.set_scope(format!(
-            "{app_scope}|{}:{}",
-            window_kind_word(source.kind),
-            source.title
-        ));
-        windows.extend(project_window(&mut projector, source, &path));
+        projector.set_scope(format!("{app_scope}|{}", window_kind_word(source.kind)));
+        windows.push(project_window(&mut projector, source, &path));
     }
-    projector.set_scope(format!("{app_scope}|menubar:"));
-    let menubar = request.menubar.and_then(|node| projector.menubar(node));
+    projector.set_scope(format!("{app_scope}|menubar"));
+    let menubar = request.menubar.map(|node| projector.menubar(node));
     let (refs, focused) = projector.finish();
     let mut model = AppModel {
         app: request.app,

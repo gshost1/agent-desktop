@@ -255,3 +255,40 @@ fn focus_change_is_emitted_last() {
     );
     assert_eq!(apply(&old, &records, 2).expect("apply"), new);
 }
+
+#[test]
+fn rebound_flag_flip_does_not_emit_replaced_churn() {
+    let mut old_btn = control_item(10, RoleWord::Button, "Save");
+    if let Item::Control(ref mut c) = old_btn {
+        c.rebound = true;
+    }
+    let new_btn = control_item(10, RoleWord::Button, "Save");
+    let old = app_model(1, vec![window_model(1, "Main", vec![old_btn])]);
+    let new = app_model(2, vec![window_model(1, "Main", vec![new_btn])]);
+    assert!(diff(&old, &new).is_empty());
+}
+
+#[test]
+fn menubar_id_change_emits_menu_opened_and_menu_closed_and_applies() {
+    let mut old = app_model(1, vec![window_model(1, "Main", vec![])]);
+    old.menubar = Some(crate::Block {
+        id: NodeId(50),
+        kind: BlockKind::Menu,
+        label: None,
+        items: vec![control_item(51, RoleWord::Menuitem, "File")],
+    });
+
+    let mut new = app_model(2, vec![window_model(1, "Main", vec![])]);
+    new.menubar = Some(crate::Block {
+        id: NodeId(60),
+        kind: BlockKind::Menu,
+        label: None,
+        items: vec![control_item(61, RoleWord::Menuitem, "File")],
+    });
+
+    let records = diff(&old, &new);
+    assert_eq!(records.len(), 2);
+    assert!(matches!(&records[0], Change::MenuOpened { menu } if menu.id == NodeId(60)));
+    assert!(matches!(&records[1], Change::MenuClosed { id } if *id == NodeId(50)));
+    assert_eq!(apply(&old, &records, 2).expect("apply"), new);
+}

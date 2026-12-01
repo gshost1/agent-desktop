@@ -7,6 +7,7 @@ pub(crate) struct Applier {
     pub model: AppModel,
     opened: usize,
     removals: Vec<(NodeId, Discriminant<Item>)>,
+    replaced_menubar: Option<NodeId>,
 }
 
 impl Applier {
@@ -22,6 +23,7 @@ impl Applier {
             model,
             opened: 0,
             removals,
+            replaced_menubar: None,
         }
     }
 
@@ -105,11 +107,20 @@ impl Applier {
     }
 
     fn open_menubar(&mut self, menu: &Block) -> Result<(), String> {
+        if let Some(previous) = &self.model.menubar
+            && previous.id != menu.id
+        {
+            self.replaced_menubar = Some(previous.id);
+        }
         self.model.menubar = Some(menu.clone());
         Ok(())
     }
 
     fn close_menubar(&mut self, id: NodeId) -> Result<(), String> {
+        if self.replaced_menubar == Some(id) {
+            self.replaced_menubar = None;
+            return Ok(());
+        }
         match &self.model.menubar {
             Some(menubar) if menubar.id == id => {
                 self.model.menubar = None;
