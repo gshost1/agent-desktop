@@ -1,6 +1,10 @@
 """Turn a capture-mac.sh `deep` snapshot (agent-desktop 1.6 JSON) into a deskref 2.0 replay recording.
 
-Usage: python3 to_recording.py CAPTURE_DIR OUT_DIR [CONTRACT_VERSION]
+Usage: python3 to_recording.py CAPTURE_DIR OUT_DIR [--contract N] [--scrub FROM=TO ...]
+
+Every string in the output passes through the scrub list, longest FROM first: pass the capture machine's user name,
+full name and computer name (privacy-check.txt in the capture lists them) so a committed recording names no person or
+machine. `/Users/<name>` paths become `/Users/user` as well.
 
 Each `<fixture>.deep.json` becomes `<fixture>.recording.json`: one `observe` call whose result is the
 contract's `Observation`, built the way the engine builds its model (contract §3): controls are the nodes
@@ -12,6 +16,7 @@ token measurements, not a statement of what the engine does.
 
 import json
 import pathlib
+import re
 import sys
 
 ROLE_WORDS = {
@@ -117,9 +122,33 @@ def recording(deep, contract_version):
             "calls": [{"call": call, "result": "ok", "value": {"model": model}}]}
 
 
+def scrubbed(value, pairs):
+    if isinstance(value, str):
+        value = re.sub(r"/Users/[^/\s\"]+", "/Users/user", value)
+        for old, new in pairs:
+            value = value.replace(old, new)
+        return value
+    if isinstance(value, list):
+        return [scrubbed(item, pairs) for item in value]
+    if isinstance(value, dict):
+        return {key: scrubbed(item, pairs) for key, item in value.items()}
+    return value
+
+
 def main():
-    capture, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
-    contract_version = int(sys.argv[3]) if len(sys.argv) > 3 else 17
+    args = sys.argv[1:]
+    capture, out = pathlib.Path(args[0]), pathlib.Path(args[1])
+    contract_version, pairs = 17, []
+    rest = args[2:]
+    while rest:
+        flag, value = rest[0], rest[1]
+        if flag == "--contract":
+            contract_version = int(value)
+        elif flag == "--scrub":
+            old, new = value.split("=", 1)
+            pairs.append((old, new))
+        rest = rest[2:]
+    pairs.sort(key=lambda pair: -len(pair[0]))
     out.mkdir(parents=True, exist_ok=True)
     for path in sorted((capture / "raw").glob("*.deep.json")):
         deep = json.loads(path.read_text())
@@ -128,7 +157,8 @@ def main():
             continue
         name = path.name.removesuffix(".deep.json")
         target = out / f"{name}.recording.json"
-        target.write_text(json.dumps(recording(deep, contract_version), ensure_ascii=False, indent=1) + "\n")
+        data = scrubbed(recording(deep, contract_version), pairs)
+        target.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
         print(f"wrote {target.name}")
 
 

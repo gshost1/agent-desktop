@@ -34,3 +34,22 @@ fn every_r1_mac_recording_parses_and_replays_its_observation() {
     }
     assert_eq!(seen, 10);
 }
+
+#[test]
+fn no_r1_recording_names_the_capture_machine_or_its_user() {
+    let forbidden = ["xnu", "xnulinux", "VirtualMac"];
+    for entry in std::fs::read_dir(r1_dir()).expect("tests/golden-2.0/r1") {
+        let path = entry.expect("entry").path();
+        let text = std::fs::read_to_string(&path).expect("read");
+        for word in forbidden {
+            assert!(!text.contains(word), "{} names {word:?}", path.display());
+        }
+        for (index, _) in text.match_indices("/Users/") {
+            assert!(
+                text[index..].starts_with("/Users/user"),
+                "{} has a home path other than /Users/user",
+                path.display()
+            );
+        }
+    }
+}
