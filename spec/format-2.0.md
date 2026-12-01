@@ -213,8 +213,9 @@ app and the fixture app.
    `deadline_before_send`, `ref_malformed`, `stale_ref`) and keeps its own only for desktop cases: §D7's rows plus
    `platform_not_supported`, `action_failed`, `timeout`, `invalid_args`, `policy_denied`, `internal`.
    `ref_other_app` is a surface code, never sent by the engine.
-2. Option and editability refusals (Part C point 5): deskref needs tool-neutral `option_unavailable`,
-   `option_ambiguous` and `not_editable` in core.
+2. Settled: the core adds tool-neutral `option_unavailable`, `option_ambiguous` and `not_editable` (contract v12);
+   deskref prints them with the core's lines. `ref_other_tab` stays in the core for tabref; deskref prints
+   `ref_other_app` (§D7).
 3. `(verified: …)` in receipts (Part C point 3): left out, `--json` only, unless agent-data-gen asks for it.
 4. Scrolling a block: blocks carry no ref (§A2 refs go to controls), so `scroll down in "<label>"` needs the
    `in "<text>"` qualifier of §A14 to accept a block label as a scroll scope. Both tools have scrollable regions;
