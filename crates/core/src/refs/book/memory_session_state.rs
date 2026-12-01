@@ -1,0 +1,103 @@
+use std::collections::{BTreeMap, VecDeque};
+
+use super::ref_number::RefNumber;
+use super::ref_owner::RefOwner;
+use super::session_error::SessionError;
+use super::session_state::SessionState;
+use super::{MAX_NOTE_CHARS, MAX_NOTES};
+use crate::contract::app_id::AppId;
+use crate::contract::node_id::NodeId;
+
+/// Session state for one process: tests, replays, and the in-process path before a persistent store exists. Changes
+/// apply at once and `commit` only reports an exhausted counter; there is no rollback.
+#[derive(Debug, Default)]
+pub struct MemorySessionState {
+    last_number: u64,
+    numbers: BTreeMap<(i32, NodeId), RefNumber>,
+    owners: BTreeMap<RefNumber, RefOwner>,
+    cursors: BTreeMap<i32, u64>,
+    current_app: Option<AppId>,
+    notes: VecDeque<String>,
+    exhausted: bool,
+}
+
+impl MemorySessionState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl SessionState for MemorySessionState {
+    fn number(&mut self, owner: &RefOwner) -> RefNumber {
+        if let Some(number) = self.existing(owner) {
+            return number;
+        }
+        let Some(next) = self.last_number.checked_add(1) else {
+            self.exhausted = true;
+            return RefNumber(0);
+        };
+        self.last_number = next;
+        let number = RefNumber(next);
+        self.numbers.insert((owner.app.pid, owner.id), number);
+        self.owners.insert(number, owner.clone());
+        number
+    }
+
+    fn existing(&self, owner: &RefOwner) -> Option<RefNumber> {
+        self.numbers.get(&(owner.app.pid, owner.id)).copied()
+    }
+
+    fn owner(&self, number: RefNumber) -> Option<RefOwner> {
+        self.owners.get(&number).cloned()
+    }
+
+    fn cursor(&self, app: &AppId) -> Option<u64> {
+        self.cursors.get(&app.pid).copied()
+    }
+
+    fn set_cursor(&mut self, app: &AppId, version: u64) {
+        self.cursors.insert(app.pid, version);
+    }
+
+    fn current_app(&self) -> Option<AppId> {
+        self.current_app.clone()
+    }
+
+    fn set_current_app(&mut self, app: &AppId) {
+        self.current_app = Some(app.clone());
+    }
+
+    fn notes(&self) -> Vec<String> {
+        self.notes.iter().cloned().collect()
+    }
+
+    fn add_note(&mut self, text: &str) -> Result<usize, SessionError> {
+        if text.chars().count() > MAX_NOTE_CHARS {
+            return Err(SessionError::NoteTooLong {
+                max: MAX_NOTE_CHARS,
+            });
+        }
+        while self.notes.len() >= MAX_NOTES {
+            self.notes.pop_front();
+        }
+        self.notes.push_back(text.to_string());
+        Ok(self.notes.len())
+    }
+
+    fn clear_notes(&mut self) {
+        self.notes.clear();
+    }
+
+    fn commit(&mut self) -> Result<(), SessionError> {
+        if self.exhausted {
+            return Err(SessionError::Storage {
+                message: "ref counter exhausted".into(),
+            });
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "memory_session_state_tests.rs"]
+mod tests;

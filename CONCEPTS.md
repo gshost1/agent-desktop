@@ -39,6 +39,23 @@ A non-semantic container element, produced by web-rendered content, that consume
 
 Web stacks (Chromium/Electron, WebView) wrap content in chains of anonymous containers: UIA `Group`/`Custom`/`Pane`, AX groups, AT-SPI panel/section/filler. A transparent wrapper has no name, value or developer identifier and advertises no action beyond the ubiquitous scroll-into-view (macOS and Linux also ignore context-menu and focus). A bare `ScrollTo` therefore does not defeat the skip, because it carries no information an agent could act on. Skipping these nodes' logical depth lets a dense web app fit a default depth budget; without the skip, the same app understates its reachable content by an order of magnitude. On Windows the skip is gated on detected Chromium provenance (root window class `Chrome_WidgetWin_1`) rather than applied everywhere: the identical emptiness test would otherwise skip the anonymous containers native stacks are full of. macOS and Linux apply the emptiness test to every app. A named or actionable wrapper still consumes depth, because it is then a real element rather than a transparent scaffold.
 
+## Engine And View
+
+### Contract
+The typed seam between the engine and the view: the app model, change records, actions, outcomes and refusals that cross between them, all serializable so a recorded run replays without an app. `spec/engine-contract-2.0.md` defines it.
+
+### Engine
+The part that reads and drives apps through the accessibility API, keeps the app model, assigns node IDs and records changes. It never prints and never numbers refs.
+
+### Node ID
+The engine's identity for one element of one process, salted per engine instance so an ID from an earlier instance never names a later element.
+
+### Change Set
+The net, ordered changes between two versions of an app model. It never replaces the view: the first look shows the full view, and a reply shows a receipt and the changes, with the full view one command away.
+
+### View
+The text an agent reads: the app model rendered with short refs, a fixed role vocabulary and print budgets, plus receipts and change lines after an action.
+
 ## Vocabulary
 
 The four platform-neutral vocabularies every adapter produces and core consumes, and the evidence model all four rest on. They are shared contracts: an adapter that emits a token outside one of them is emitting something no consumer can act on.
