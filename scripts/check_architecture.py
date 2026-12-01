@@ -27,7 +27,7 @@ CORE_PACKAGE = "agent-desktop-core"
 CORE_DEPENDENCIES = {"serde", "serde_json", "thiserror", "tracing", "rustc-hash", "base64", "libc", "smallvec"}
 PLATFORM_LAYERS = {"tree", "actions", "input", "system", "notifications"}
 PLATFORM_FILES = {"lib.rs", "adapter.rs"}
-PLATFORM_OPTIONAL = {"adapter_tests.rs", "bin"}
+PLATFORM_OPTIONAL = {"adapter_tests.rs", "bin", "resident"}
 CORE_TOP_FILES = {"lib.rs"}
 CORE_DOMAINS = {"actionability", "actions", "adapter", "commands", "context", "contract", "cursor_overlay", "engine", "input",
                 "locator", "notifications", "ref_action", "refs", "response", "session", "snapshot",
