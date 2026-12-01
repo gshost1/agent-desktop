@@ -1,6 +1,9 @@
 use super::block::Block;
+use super::block_kind::BlockKind;
 use super::item::Item;
 use super::node_id::NodeId;
+use super::truncation::Truncation;
+use super::window_kind::WindowKind;
 use super::window_model::WindowModel;
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +17,24 @@ pub enum Change {
     },
     Removed {
         id: NodeId,
+        item: Item,
+    },
+    Replaced {
+        id: NodeId,
+        item: Item,
+    },
+    BlockMeta {
+        id: NodeId,
+        kind: BlockKind,
+        label: Option<String>,
+    },
+    WindowMeta {
+        id: NodeId,
+        kind: WindowKind,
+        on_screen: bool,
+    },
+    Truncated {
+        truncated: Option<Truncation>,
     },
     Text {
         id: NodeId,

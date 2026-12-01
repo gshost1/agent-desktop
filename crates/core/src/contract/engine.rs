@@ -4,27 +4,30 @@ use super::app_model::AppModel;
 use super::changes_since::ChangesSince;
 use super::delivery::Delivery;
 use super::engine_action::EngineAction;
+use super::engine_error::EngineError;
 use super::node_id::NodeId;
 use super::search_hit::SearchHit;
 use super::target::Target;
 use super::wait_condition::WaitCondition;
 use super::wait_outcome::WaitOutcome;
 use super::window_summary::WindowSummary;
-use crate::{AdapterError, Deadline};
+use crate::Deadline;
 
 /// The seam between the engine, which reads and drives apps, and the surface, which prints and numbers refs.
-/// Every method defaults to `PLATFORM_NOT_SUPPORTED`, so the non-macOS stub implements nothing.
-pub trait Engine {
-    fn apps(&self, _deadline: &Deadline) -> Result<Vec<AppId>, AdapterError> {
-        Err(AdapterError::not_supported("apps"))
+/// Every method defaults to `platform_not_supported`, so the non-macOS stub implements nothing.
+/// A refusal before delivery is `Err`; an action whose effect was already present is `Ok` with `NotDelivered`;
+/// an error after input was sent is `Ok` with `Uncertain`. A `wait` that runs out of time is `Ok` with `met: false`.
+pub trait Engine: Send + Sync {
+    fn apps(&self, _deadline: &Deadline) -> Result<Vec<AppId>, EngineError> {
+        Err(EngineError::not_supported("apps"))
     }
 
     fn windows(
         &self,
         _app: &AppId,
         _deadline: &Deadline,
-    ) -> Result<Vec<WindowSummary>, AdapterError> {
-        Err(AdapterError::not_supported("windows"))
+    ) -> Result<Vec<WindowSummary>, EngineError> {
+        Err(EngineError::not_supported("windows"))
     }
 
     /// A model no older than the freshness rule allows: the target window is re-read before it is returned.
@@ -33,8 +36,8 @@ pub trait Engine {
         _app: &AppId,
         _window: Option<NodeId>,
         _deadline: &Deadline,
-    ) -> Result<AppModel, AdapterError> {
-        Err(AdapterError::not_supported("model"))
+    ) -> Result<AppModel, EngineError> {
+        Err(EngineError::not_supported("model"))
     }
 
     fn changes_since(
@@ -42,8 +45,8 @@ pub trait Engine {
         _app: &AppId,
         _version: u64,
         _deadline: &Deadline,
-    ) -> Result<ChangesSince, AdapterError> {
-        Err(AdapterError::not_supported("changes_since"))
+    ) -> Result<ChangesSince, EngineError> {
+        Err(EngineError::not_supported("changes_since"))
     }
 
     fn act(
@@ -52,8 +55,8 @@ pub trait Engine {
         _target: &Target,
         _action: &EngineAction,
         _deadline: &Deadline,
-    ) -> Result<ActionOutcome, AdapterError> {
-        Err(AdapterError::not_supported("act"))
+    ) -> Result<ActionOutcome, EngineError> {
+        Err(EngineError::not_supported("act"))
     }
 
     fn search(
@@ -62,8 +65,8 @@ pub trait Engine {
         _text: &str,
         _role: Option<&str>,
         _deadline: &Deadline,
-    ) -> Result<Vec<SearchHit>, AdapterError> {
-        Err(AdapterError::not_supported("search"))
+    ) -> Result<Vec<SearchHit>, EngineError> {
+        Err(EngineError::not_supported("search"))
     }
 
     fn read(
@@ -71,8 +74,8 @@ pub trait Engine {
         _app: &AppId,
         _scope: Option<NodeId>,
         _deadline: &Deadline,
-    ) -> Result<String, AdapterError> {
-        Err(AdapterError::not_supported("read"))
+    ) -> Result<String, EngineError> {
+        Err(EngineError::not_supported("read"))
     }
 
     /// PNG bytes of the app's focused window, or of one element.
@@ -81,16 +84,16 @@ pub trait Engine {
         _app: &AppId,
         _node: Option<NodeId>,
         _deadline: &Deadline,
-    ) -> Result<Vec<u8>, AdapterError> {
-        Err(AdapterError::not_supported("screenshot"))
+    ) -> Result<Vec<u8>, EngineError> {
+        Err(EngineError::not_supported("screenshot"))
     }
 
-    fn launch(&self, _name: &str, _deadline: &Deadline) -> Result<AppId, AdapterError> {
-        Err(AdapterError::not_supported("launch"))
+    fn launch(&self, _name: &str, _deadline: &Deadline) -> Result<AppId, EngineError> {
+        Err(EngineError::not_supported("launch"))
     }
 
-    fn quit(&self, _app: &AppId, _deadline: &Deadline) -> Result<Delivery, AdapterError> {
-        Err(AdapterError::not_supported("quit"))
+    fn quit(&self, _app: &AppId, _deadline: &Deadline) -> Result<Delivery, EngineError> {
+        Err(EngineError::not_supported("quit"))
     }
 
     fn focus(
@@ -98,8 +101,8 @@ pub trait Engine {
         _app: &AppId,
         _window: NodeId,
         _deadline: &Deadline,
-    ) -> Result<Delivery, AdapterError> {
-        Err(AdapterError::not_supported("focus"))
+    ) -> Result<Delivery, EngineError> {
+        Err(EngineError::not_supported("focus"))
     }
 
     fn wait(
@@ -107,7 +110,7 @@ pub trait Engine {
         _app: &AppId,
         _condition: &WaitCondition,
         _deadline: &Deadline,
-    ) -> Result<WaitOutcome, AdapterError> {
-        Err(AdapterError::not_supported("wait"))
+    ) -> Result<WaitOutcome, EngineError> {
+        Err(EngineError::not_supported("wait"))
     }
 }
