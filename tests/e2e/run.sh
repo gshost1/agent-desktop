@@ -69,31 +69,64 @@ probe_engine() (
     probe scroll_in scroll down in X --app "$fixture"
 )
 
+build_offline() {
+    local toolchain
+    local -a cargo_command=(cargo)
+    if command -v rustup >/dev/null 2>&1; then
+        toolchain="${RUSTUP_TOOLCHAIN:-$(sed -nE 's/^channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$repo/rust-toolchain.toml")}"
+        [ -n "$toolchain" ] || { echo 'Could not read the pinned Rust toolchain'; return 1; }
+        cargo_command=(rustup run "$toolchain" cargo)
+    fi
+    "${cargo_command[@]}" build --locked --offline --release -p agent-desktop &&
+        "${cargo_command[@]}" build --locked --offline --release -p agent-desktop-macos --bin agent-desktop-macos-helper
+}
+
 run_suite() {
     cd "$repo" || return 2
     export DESKREF_E2E_BIN="${DESKREF_E2E_BIN:-$repo/target/release/agent-desktop}"
+    case "$DESKREF_E2E_BIN" in /*) ;; *) DESKREF_E2E_BIN="$repo/$DESKREF_E2E_BIN" ;; esac
     export AGENT_DESKTOP_E2E_PYTHON="$e2e_python"
-    local helper=agent-desktop-macos-helper
-    local fixture_dir="$out/build"
-    if [ "${DESKREF_E2E_SKIP_BUILD:-0}" = 1 ]; then
-        fixture_dir="${DESKREF_E2E_FIXTURE_DIR:-$repo/tests/fixture-app/build}"
-    else
-        cargo build --locked --release -p agent-desktop &&
-            cargo build --locked --release -p agent-desktop-macos --bin "$helper" &&
-            bash "$repo/tests/fixture-app/build.sh" "$fixture_dir" || return 2
-    fi
-    fixture_bundle="$fixture_dir/AgentDeskFixture.app"
-    fixture_bin="$fixture_bundle/Contents/MacOS/AgentDeskFixture"
-    ax_bin="$out/ax-oracle"
-    [ -x "$DESKREF_E2E_BIN" ] || { echo "not executable: $DESKREF_E2E_BIN"; return 2; }
-    [ -x "$fixture_bin" ] || { echo "not executable: $fixture_bin"; return 2; }
-    swiftc -O -framework AppKit -framework ApplicationServices "$here/oracle/ax_oracle.swift" -o "$ax_bin" || return 2
-    "$ax_bin" trusted || return 2
-
     local all="usage open snap act keys scroll_find_read menus_sheets wait do errors refs secure background textedit_calc_finder resident"
     local -a selected engines
     read -r -a selected <<< "${SCENARIOS:-$all}"
     read -r -a engines <<< "${ENGINES:-legacy}"
+    local engine_names
+    engine_names="$(printf '%s' "${engines[*]:-<none>}")"
+    local fixture_dir="$out/build"
+    local build_status=0 version=unavailable version_status=1
+    if [ "${DESKREF_E2E_SKIP_BUILD:-0}" = 1 ]; then
+        fixture_dir="${DESKREF_E2E_FIXTURE_DIR:-$repo/tests/fixture-app/build}"
+    else
+        build_offline > "$out/cargo-build.log" 2>&1 || build_status=$?
+    fi
+    if [ "$build_status" -eq 0 ] && [ -x "$DESKREF_E2E_BIN" ]; then
+        if version="$(bash "$here/guard-command.sh" --version 2> "$out/version.err")" && [ -n "$version" ]; then
+            version_status=0
+        else
+            version=unavailable
+        fi
+    fi
+    printf 'deskref E2E: binary=%s | version=%s | engines=%s | probes=reported per engine below\n' \
+        "${DESKREF_E2E_BIN//$'\n'/ }" "${version//$'\n'/ }" "$engine_names"
+    if [ -f "$out/cargo-build.log" ]; then
+        cat "$out/cargo-build.log"
+    fi
+    if [ "$build_status" -ne 0 ]; then
+        echo 'Offline Cargo build failed. Install the pinned Rust toolchain and cache or vendor the locked dependencies before running, or supply prebuilt artifacts with DESKREF_E2E_SKIP_BUILD=1.'
+        return 2
+    fi
+    [ -x "$DESKREF_E2E_BIN" ] || { echo "not executable: $DESKREF_E2E_BIN"; return 2; }
+    [ "$version_status" -eq 0 ] || { echo "could not read binary version: see $out/version.err"; return 2; }
+    if [ "${DESKREF_E2E_SKIP_BUILD:-0}" != 1 ]; then
+        bash "$repo/tests/fixture-app/build.sh" "$fixture_dir" || return 2
+    fi
+    fixture_bundle="$fixture_dir/AgentDeskFixture.app"
+    fixture_bin="$fixture_bundle/Contents/MacOS/AgentDeskFixture"
+    ax_bin="$out/ax-oracle"
+    [ -x "$fixture_bin" ] || { echo "not executable: $fixture_bin"; return 2; }
+    swiftc -O -framework AppKit -framework ApplicationServices "$here/oracle/ax_oracle.swift" -o "$ax_bin" || return 2
+    "$ax_bin" trusted || return 2
+
     if [ "${#selected[@]}" -eq 0 ] || [ "${#engines[@]}" -eq 0 ]; then
         echo 'empty ENGINES or SCENARIOS selection'
         return 2
@@ -115,12 +148,15 @@ run_suite() {
                 bash "$here/guard-command.sh" open > "$base/probe.out" 2> "$base/probe.err"
             local probe_status=$?
             if [ "$probe_status" -eq 2 ] && grep -Eq '^error usage: .*resident.*not built' "$base/probe.err" "$base/probe.out"; then
+                printf 'PROBES %s: not run (engine unavailable)\n' "$engine"
                 echo "SKIP resident: not built yet"
                 printf 'resident: %s\n' "$(summary "$engine")"
                 continue
             fi
         fi
-        if ! probe_engine; then
+        if ! probe_engine > "$base/probes.log" 2>&1; then
+            printf 'PROBES %s: not run (probe setup failed)\n' "$engine"
+            cat "$base/probes.log"
             printf '%s\tprobes\t-\tprobe setup\tok\tfailed\t2\tFAIL\tsee run.log\n' "$engine" >> "$results"
             printf '%s: %s\n' "$engine" "$(summary "$engine")"
             continue
@@ -128,6 +164,8 @@ run_suite() {
         text_view="$(cat "$base/probes/text_view")"
         text_replies="$(cat "$base/probes/text_replies")"
         scroll_in="$(cat "$base/probes/scroll_in")"
+        printf 'PROBES %s: text_view=%s text_replies=%s scroll_in=%s\n' "$engine" "$text_view" "$text_replies" "$scroll_in"
+        cat "$base/probes.log"
         for scenario in "${selected[@]}"; do
             local scenario_path="$scenario"
             [ "${#engines[@]}" -eq 1 ] || scenario_path="$engine/$scenario"

@@ -8,6 +8,8 @@ DESKREF_E2E_EXCLUSIVE=1 bash tests/e2e/run.sh
 
 The suite drives AgentDeskFixture and Calculator and opens a temporary TextEdit document and Finder folder. Do not interact with the desktop while it runs. It does not save the TextEdit document. Cleanup closes the named bench windows and terminates only recorded processes started by the suite.
 
+The runner builds offline. Install the pinned Rust toolchain and cache or vendor the locked Cargo dependencies before running, or use prebuilt artifacts with `DESKREF_E2E_SKIP_BUILD=1`. Both modes need a local macOS SDK and Swift compiler to build the Accessibility oracle.
+
 | Variable | Default and purpose |
 | --- | --- |
 | `SCENARIOS` | All scenarios. Set a space-separated subset, such as `usage snap`. |
@@ -18,4 +20,4 @@ The suite drives AgentDeskFixture and Calculator and opens a temporary TextEdit 
 | `DESKREF_E2E_FIXTURE_DIR` | With skip-build, defaults to `tests/fixture-app/build`; must contain `AgentDeskFixture.app`. |
 | `DESKREF_E2E_OUT` | Fresh directory under `${TMPDIR:-/tmp}`; contains `results.tsv`, `run.log`, and separate stdout and stderr files for each step. A sibling `.tar.gz` archives it. |
 
-Each engine probes for text views, text receipts and errors, and labelled scrolling. A check that requires a missing feature reports `PENDING <feature>`. Read the diagnostic in its stderr file or TSV row. The final summary counts passes, failures, and pending checks separately.
+The first line reports the binary path, version, and selected engines. Each engine then reports its probes for text views, text receipts and errors, and labelled scrolling. A check that requires a missing feature reports `PENDING <feature>`. Read the diagnostic in its stderr file or TSV row. The final summary counts passes, failures, and pending checks separately.

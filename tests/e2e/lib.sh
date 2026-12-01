@@ -91,7 +91,6 @@ probe() {
     else
         printf '%s\t%s\t%s\t%s\tconclusive\t%s\t%s\tPROBE\t%s\n' \
             "$engine" "$scenario" "$step_number" "$*" "$availability" "$status" "$feature" >> "$results"
-        printf 'PROBE %s %s: %s\n' "$engine" "$feature" "$availability"
     fi
 }
 
