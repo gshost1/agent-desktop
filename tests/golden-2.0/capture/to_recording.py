@@ -34,6 +34,7 @@ BLOCK_KINDS = {
     "tree": "outline", "toolbar": "toolbar", "tablist": "tab_group", "tabgroup": "tab_group",
     "menu": "menu", "menubar": "menu", "webarea": "web_area", "row": "row",
 }
+SECURE_MASK = "••••••••"
 WINDOW_KINDS = {"sheet": "sheet", "dialog": "dialog", "alert": "alert", "popover": "popover", "menu": "menu"}
 
 
@@ -88,8 +89,9 @@ class Builder:
             "state": {"visible": "offscreen" not in (node.get("states") or [])},
         }
         value = node.get("value")
+        secure = "secure" in (node.get("states") or [])
         if value is not None and role not in ("button", "link", "menuitem"):
-            control["value"] = "••••" if "secure" in node.get("role", "") else value
+            control["value"] = SECURE_MASK if secure and value else value
         if states:
             control["state"]["states"] = states
         actions = node.get("available_actions") or []
