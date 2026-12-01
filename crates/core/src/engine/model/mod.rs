@@ -23,6 +23,7 @@ pub(crate) mod project_request;
 pub(crate) mod projection;
 pub(crate) mod projector;
 pub(crate) mod role_word;
+pub(crate) mod secret_text;
 pub(crate) mod window_order;
 pub(crate) mod window_source;
 

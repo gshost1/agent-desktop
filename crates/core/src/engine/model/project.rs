@@ -2,6 +2,7 @@ use super::item_walk::for_each_control_mut;
 use super::project_request::ProjectRequest;
 use super::projection::Projection;
 use super::projector::{Projector, escape_segment};
+use super::secret_text::without_secrets;
 use super::window_source::WindowSource;
 use crate::{AdapterError, AppModel, Block, BlockKind, IdAssigner, Item, WindowKind, WindowModel};
 use std::collections::HashMap;
@@ -99,7 +100,15 @@ pub(crate) fn project(
             window_kind_word(source.kind),
             source.key
         ));
-        windows.push(project_window(&mut projector, source, &path)?);
+        let safe_root = without_secrets(source.root);
+        let safe_source = WindowSource {
+            root: safe_root.as_ref(),
+            key: source.key.clone(),
+            kind: source.kind,
+            title: source.title.clone(),
+            on_screen: source.on_screen,
+        };
+        windows.push(project_window(&mut projector, &safe_source, &path)?);
     }
     projector.set_scope(format!("{app_scope}|menubar"));
     let menubar = request
