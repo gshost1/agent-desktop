@@ -36,6 +36,7 @@ fn a_lock_released_by_another_holder_is_acquired_even_on_a_frozen_clock() {
 
 #[test]
 fn a_lock_that_is_never_released_still_times_out_in_real_time() {
+    let _clock = VirtualClock::freeze();
     let (root, directory) = private_root("held");
     let _held = try_app_lock(&directory).unwrap().expect("holder");
     let started = std::time::Instant::now();

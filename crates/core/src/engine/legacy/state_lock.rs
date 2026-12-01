@@ -1,8 +1,8 @@
 //! A directory lock prevents a concurrent open from acquiring a state lock after its folder is removed.
 //! State operations hold the directory lock only while opening and trying the app lock.
 //! A held lock is released by another process or thread as real time passes, so the wait for it runs on the
-//! real clock: it is bounded both by the caller's deadline and by that deadline's remaining time measured in real
-//! time, and never ends early because an injected clock jumped ahead.
+//! real clock: it ends when the caller's deadline expires or when that deadline's remaining time has passed in real
+//! time, whichever comes first, so a frozen test clock neither ends it early nor lets it wait forever.
 
 use crate::storage::{private_file::open_private_lock, state_io_error::state_io_error};
 use crate::{AdapterError, Deadline};
