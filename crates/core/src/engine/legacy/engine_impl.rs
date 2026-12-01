@@ -1,7 +1,7 @@
 use super::{
     legacy_engine::LegacyEngine,
     live_app::{LiveApp, started_ms},
-    locate, query, read_window, window_inventory,
+    locate, locate_read, query, read_window, window_inventory,
     window_read::WindowRead,
 };
 use crate::{
@@ -98,8 +98,7 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<Vec<NodeId>, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
-            let model =
-                read_window::refresh_locator(&self.adapter, live, state, locator, *deadline)?;
+            let model = locate_read::refresh(&self.adapter, live, state, locator, *deadline)?;
             state.save(file)?;
             locate::candidates(&model, &state.descriptions, locator)
         })

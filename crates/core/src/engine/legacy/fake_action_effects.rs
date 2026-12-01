@@ -1,7 +1,7 @@
 use super::fake_adapter::FakeAdapter;
 use super::fake_read_effects::FakeReadEffects;
 use super::fake_renderer::FakeRenderer;
-use crate::{KeyCombo, WindowInfo};
+use super::fake_system::FakeSystemEffects;
 
 #[derive(Default)]
 pub(super) struct FakeActionEffects {
@@ -10,6 +10,6 @@ pub(super) struct FakeActionEffects {
     pub(super) fail_reads: bool,
     pub(super) reads: FakeReadEffects,
     pub(super) renderer: FakeRenderer,
-    pub(super) keys: Vec<(WindowInfo, KeyCombo)>,
+    pub(super) system: FakeSystemEffects,
     pub(super) last_token: Option<String>,
 }

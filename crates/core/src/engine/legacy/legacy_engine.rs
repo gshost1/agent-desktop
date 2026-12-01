@@ -21,6 +21,7 @@ pub struct LegacyEngine<A> {
     state: AppLocks,
     state_root: Option<PathBuf>,
     state_pruned: AtomicBool,
+    pub(super) pointer_input: bool,
     pub(super) quiet: Duration,
 }
 
@@ -31,6 +32,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             state: AppLocks::default(),
             state_root: None,
             state_pruned: AtomicBool::new(false),
+            pointer_input: false,
             quiet: DEFAULT_QUIET,
         }
     }
@@ -38,6 +40,12 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     /// Stores LegacyEngine state under an explicit deskref root.
     pub fn with_state_root(mut self, root: PathBuf) -> Self {
         self.state_root = Some(root);
+        self
+    }
+
+    /// Enables actions that require the cursor or a physical click fallback.
+    pub fn with_pointer_input(mut self, allowed: bool) -> Self {
+        self.pointer_input = allowed;
         self
     }
 
@@ -132,3 +140,11 @@ pub(super) fn refusal(code: RefusalCode, message: impl Into<String>) -> EngineEr
 #[cfg(test)]
 #[path = "legacy_engine_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "smoke_tests.rs"]
+mod smoke_tests;
+
+#[cfg(test)]
+#[path = "pointer_input_tests.rs"]
+mod pointer_input_tests;

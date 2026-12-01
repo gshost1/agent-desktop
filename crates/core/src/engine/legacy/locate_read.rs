@@ -1,0 +1,40 @@
+use super::{app_state::LegacyAppState, live_app::LiveApp, locate, read_window};
+use crate::{AppModel, Deadline, EngineError, EngineLocator, PlatformAdapter, RefusalCode};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const STARTUP_MS: u128 = 2_000;
+
+pub(super) fn refresh(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    locator: &EngineLocator,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    let model = read_window::refresh_locator(adapter, app, state, locator, deadline)?;
+    if !deadline.is_expired()
+        && may_be_incomplete(&model)
+        && locate::candidates(&model, &state.descriptions, locator)
+            .is_err_and(|error| error.code == RefusalCode::LocateNotFound)
+    {
+        return read_window::refresh_locator(adapter, app, state, locator, deadline);
+    }
+    Ok(model)
+}
+
+fn may_be_incomplete(model: &AppModel) -> bool {
+    let recently_started = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|now| {
+            now.as_millis()
+                .checked_sub(u128::from(model.app.started_ms))
+        })
+        .is_some_and(|age| age <= STARTUP_MS);
+    recently_started
+        || model.truncated.is_some()
+        || model
+            .windows
+            .iter()
+            .all(|window| window.body.items.is_empty())
+}

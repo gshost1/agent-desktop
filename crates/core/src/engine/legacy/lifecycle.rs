@@ -1,44 +1,123 @@
 use super::{
     delivery_for,
     legacy_engine::{LegacyEngine, refusal},
-    live_app::{LiveApp, started_ms},
-    window_inventory,
+    live_app::{LiveApp, not_running, started_ms},
+    read_window, window_inventory,
 };
-use crate::system::{app_lookup::revalidate_app_for_mutation, launch_options::LaunchOptions};
+use crate::system::{
+    app_lookup::{resolve_app, revalidate_app_for_mutation},
+    launch_options::LaunchOptions,
+};
+use crate::wait::deadline::sleep;
 use crate::{
-    ActionResult, AppId, AppInfo, Deadline, Delivery, EngineError, NodeId, PlatformAdapter,
-    RefusalCode,
+    ActionResult, AppId, AppInfo, Deadline, Delivery, DeliverySemantics, EngineError, ErrorCode,
+    NodeId, PlatformAdapter, RefusalCode,
 };
+use std::time::Duration;
+
+const LAUNCH_MINIMUM_MS: u64 = 10_000;
+const FIRST_WINDOW_ATTEMPT: Duration = Duration::from_secs(1);
+const FIRST_WINDOW_POLL: Duration = Duration::from_millis(100);
+const LAUNCH_IDENTITY_RECOVERY_MS: u64 = 1_000;
 
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     pub(super) fn launch_app(&self, name: &str, deadline: Deadline) -> Result<AppId, EngineError> {
         deadline.ensure_remaining()?;
+        let deadline = if deadline.remaining_ms() < LAUNCH_MINIMUM_MS {
+            Deadline::detached_after(LAUNCH_MINIMUM_MS)?
+        } else {
+            deadline
+        };
         let lease = self.adapter.acquire_interaction_lease(deadline)?;
+        let deadline = lease.deadline();
         deadline.ensure_remaining()?;
         let options = LaunchOptions {
             timeout_ms: deadline.remaining_ms(),
             ..LaunchOptions::default()
         };
-        let launched = self.adapter.launch_app(name, &options, &lease)?;
+        let launched = self.adapter.launch_app(name, &options, &lease);
+        drop(lease);
+        let identity_deadline = if deadline.is_expired() {
+            Deadline::detached_after(LAUNCH_IDENTITY_RECOVERY_MS)?
+        } else {
+            deadline
+        };
+        let app = match launched {
+            Ok(launched) => self.launched_app(
+                launched.app,
+                launched.pid,
+                launched.process_instance,
+                identity_deadline,
+            )?,
+            Err(error)
+                if matches!(
+                    error.disposition,
+                    DeliverySemantics::DeliveredUnverified | DeliverySemantics::DeliveredVerified
+                ) && matches!(error.code, ErrorCode::Timeout | ErrorCode::AppUnresponsive) =>
+            {
+                resolve_app(Some(name), &self.adapter, identity_deadline)
+                    .ok()
+                    .and_then(|info| {
+                        let started = started_ms(&self.adapter, &info, identity_deadline).ok()?;
+                        LiveApp::new(info, started).ok().map(|live| live.id)
+                    })
+                    .ok_or(error)?
+            }
+            Err(error) => return Err(error.into()),
+        };
+        self.wait_for_first_window(&app, deadline);
+        Ok(app)
+    }
+
+    fn launched_app(
+        &self,
+        name: String,
+        pid: crate::ProcessId,
+        process_instance: Option<String>,
+        deadline: Deadline,
+    ) -> Result<AppId, EngineError> {
         let fallback = AppInfo {
-            name: launched.app,
-            pid: launched.pid,
+            name,
+            pid,
             bundle_id: None,
-            process_instance: launched.process_instance,
+            process_instance,
             presentation: None,
         };
-        let live = self.adapter.list_apps(deadline).ok().and_then(|apps| {
-            apps.into_iter().find(|live| {
-                live.pid == fallback.pid
-                    && fallback
-                        .process_instance
-                        .as_ref()
-                        .is_none_or(|instance| live.process_instance.as_ref() == Some(instance))
-            })
-        });
+        let live = self
+            .adapter
+            .list_apps(deadline)
+            .ok()
+            .and_then(|apps| apps.into_iter().find(|live| live.pid == fallback.pid));
+        if let (Some(expected), Some(actual)) = (
+            fallback.process_instance.as_deref(),
+            live.as_ref()
+                .and_then(|live| live.process_instance.as_deref()),
+        ) && expected != actual
+        {
+            return Err(not_running(&fallback.name));
+        }
         let info = live.unwrap_or(fallback);
         let started = started_ms(&self.adapter, &info, deadline)?;
         Ok(LiveApp::new(info, started)?.id)
+    }
+
+    fn wait_for_first_window(&self, app: &AppId, deadline: Deadline) {
+        while !deadline.is_expired() {
+            let attempt = deadline.capped(FIRST_WINDOW_ATTEMPT);
+            let ready = self.with_state(app, attempt, |live, state, file| {
+                let model = read_window::refresh(&self.adapter, live, state, None, attempt)?;
+                if model.windows.is_empty() {
+                    return Ok(false);
+                }
+                state.save(file)?;
+                Ok(true)
+            });
+            match ready {
+                Ok(true) => break,
+                Err(error) if error.code == RefusalCode::AppNotFound => break,
+                _ => sleep(deadline.remaining().min(FIRST_WINDOW_POLL)),
+            }
+        }
     }
 
     pub(super) fn quit_app(
@@ -64,6 +143,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             .map_err(|error| error.into_adapter_error())?;
         expected.verify(&self.adapter, lease.deadline())?;
         delivery_for::result(
+            &live.name,
             self.adapter
                 .close_app(&live, false, &lease)
                 .map(|report| report.result),
@@ -94,9 +174,12 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     signal: "window_already_focused".into(),
                 });
             }
-            delivery_for::result(self.adapter.focus_window(&info, &lease).map(|()| {
-                ActionResult::delivered_unverified("window_focused").with_verified_delivery()
-            }))
+            delivery_for::result(
+                &live.info.name,
+                self.adapter.focus_window(&info, &lease).map(|()| {
+                    ActionResult::delivered_unverified("window_focused").with_verified_delivery()
+                }),
+            )
         })
     }
 }

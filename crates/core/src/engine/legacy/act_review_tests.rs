@@ -313,11 +313,13 @@ fn window_key_accepts_the_window_id_and_a_non_ref_text_node() {
         .unwrap_err();
     assert_eq!(refused.code, RefusalCode::ActionNotSupported);
     let seams = engine.adapter.seams.lock().unwrap();
-    assert_eq!(seams.effects.keys.len(), 2);
+    assert_eq!(seams.effects.system.app_keys.len(), 1);
+    assert_eq!(seams.effects.system.window_keys.len(), 1);
     assert!(
         seams
             .effects
-            .keys
+            .system
+            .window_keys
             .iter()
             .all(|(window, combo)| window.id == "w-2" && combo.key == "tab")
     );

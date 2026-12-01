@@ -1,5 +1,5 @@
 use super::locator_description::LocatorDescription;
-use super::{legacy_engine::LegacyEngine, locate, model_walk, query, read_window};
+use super::{legacy_engine::LegacyEngine, locate, model_walk, read_window};
 use crate::wait::deadline::{now, sleep};
 use crate::{
     AppId, AppModel, Deadline, EngineError, PlatformAdapter, RefusalCode, Target, WaitCondition,
@@ -95,7 +95,25 @@ fn met(
     condition: &WaitCondition,
 ) -> Result<bool, EngineError> {
     Ok(match condition {
-        WaitCondition::Text { text } => !query::search(model, text, None).is_empty(),
+        WaitCondition::Text { text } => {
+            let folded = text.to_lowercase();
+            let mut found = false;
+            model_walk::visit(model, |_, _, node| {
+                found |= match node {
+                    model_walk::ModelNode::Text(item) => {
+                        locate::matches_text(&item.text, None, &folded)
+                    }
+                    model_walk::ModelNode::Control(control) => {
+                        locate::matches_text(&control.name, control.value.as_deref(), &folded)
+                            || descriptions.get(&control.id).is_some_and(|description| {
+                                locate::matches_text(&description.text, None, &folded)
+                            })
+                    }
+                    model_walk::ModelNode::Block(_) => false,
+                };
+            });
+            found
+        }
         WaitCondition::Gone { target } => resolve(model, descriptions, target)?.is_none(),
         WaitCondition::Window { title, kind } => model.windows.iter().any(|window| {
             title

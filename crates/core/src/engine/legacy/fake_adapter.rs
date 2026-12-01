@@ -1,7 +1,7 @@
 use super::fake_action_seams::FakeActionSeams;
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::adapter::{
-    ActionOps, InputOps, ObservationOps, SystemOps, minimal_accessibility_node, observed_tree,
+    ActionOps, InputOps, ObservationOps, minimal_accessibility_node, observed_tree,
 };
 use crate::locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree};
 use crate::{
@@ -84,7 +84,7 @@ impl ObservationOps for FakeAdapter {
         {
             return Err(error);
         }
-        Ok(self.windows.lock().unwrap().clone())
+        Ok(self.inventory())
     }
 
     fn list_surfaces(
@@ -299,50 +299,6 @@ impl ActionOps for FakeAdapter {
 }
 
 impl InputOps for FakeAdapter {}
-
-impl SystemOps for FakeAdapter {
-    crate::adapter::guarded_interaction_lease!();
-    crate::adapter::exact_window_focus!();
-
-    fn activate_renderer_accessibility(
-        &self,
-        process: ProcessIdentity,
-        _lease: &InteractionLease,
-    ) -> Result<(), AdapterError> {
-        self.seams
-            .lock()
-            .unwrap()
-            .effects
-            .renderer
-            .activations
-            .push(process);
-        Ok(())
-    }
-
-    fn supported_surfaces(&self) -> Vec<SnapshotSurface> {
-        let mut surfaces = vec![SnapshotSurface::Window];
-        if self.trees.lock().unwrap().contains_key("menubar") {
-            surfaces.push(SnapshotSurface::Menubar);
-        }
-        surfaces
-    }
-
-    fn press_key_for_window(
-        &self,
-        window: &WindowInfo,
-        combo: &crate::KeyCombo,
-        _policy: crate::InteractionPolicy,
-        _lease: &InteractionLease,
-    ) -> Result<ActionResult, AdapterError> {
-        self.seams
-            .lock()
-            .unwrap()
-            .effects
-            .keys
-            .push((window.clone(), combo.clone()));
-        Ok(ActionResult::delivered_unverified("key").with_verified_delivery())
-    }
-}
 
 pub(super) fn app() -> AppInfo {
     AppInfo {
