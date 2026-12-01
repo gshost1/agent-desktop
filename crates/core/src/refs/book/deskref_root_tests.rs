@@ -1,6 +1,5 @@
-use std::path::PathBuf;
-
 use std::ffi::OsString;
+use std::path::PathBuf;
 
 use super::{configured_root, resolve_root};
 
@@ -20,8 +19,10 @@ fn deskref_home_wins_then_the_home_folder_then_nothing() {
 }
 
 #[test]
-fn an_empty_deskref_home_counts_as_unset() {
+fn an_empty_or_relative_deskref_home_counts_as_unset() {
     assert_eq!(configured_root(Some(OsString::new())), None);
+    assert_eq!(configured_root(Some(OsString::from("state"))), None);
+    assert_eq!(configured_root(Some(OsString::from(" "))), None);
     assert_eq!(configured_root(None), None);
     assert_eq!(
         configured_root(Some(OsString::from("/tmp/deskref-root"))),

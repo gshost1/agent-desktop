@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-/// The deskref state root: `DESKREF_HOME` when set and not empty, else `~/.deskref`; `None` when neither is known.
+/// The deskref state root: `DESKREF_HOME` when it is an absolute path, else `~/.deskref`; `None` when neither is known.
 /// Sessions, the engine's own state and the resident process all live under it, so one variable moves all of them.
 pub(crate) fn deskref_root() -> Option<PathBuf> {
     resolve_root(
@@ -9,9 +9,9 @@ pub(crate) fn deskref_root() -> Option<PathBuf> {
     )
 }
 
-/// An empty `DESKREF_HOME` counts as unset, so it never becomes a root relative to the working directory.
+/// An empty or relative `DESKREF_HOME` counts as unset, so the root never depends on the working directory.
 pub(crate) fn configured_root(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    value.filter(|text| !text.is_empty()).map(PathBuf::from)
+    value.map(PathBuf::from).filter(|path| path.is_absolute())
 }
 
 pub(crate) fn resolve_root(

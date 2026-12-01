@@ -37,7 +37,7 @@ pub struct DiskSessionState {
 
 impl DiskSessionState {
     /// Uses the caller's session choice, then `DESKREF_SESSION`, then `default`.
-    /// The root is `DESKREF_HOME` when set, otherwise `~/.deskref`.
+    /// The root is `DESKREF_HOME` when it is an absolute path, otherwise `~/.deskref`.
     pub fn open_configured(
         session: Option<&str>,
         deadline: Deadline,
