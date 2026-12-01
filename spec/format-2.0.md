@@ -79,7 +79,7 @@ the whole command, waiting for the session lock included), `--session ID`.
 
 | Verb | Arguments | Reply (§A1) |
 |---|---|---|
-| `open` | `[APP] [--window N]` | no APP: the app list (§D6). APP: starts or brings it forward, then its view (as `snap`) |
+| `open` | `[APP] [--window N]` | no APP: the app list (§D6). APP: starts or brings it forward, then its view (as `snap`), or `window pending` (§D6) |
 | `snap` | `[--window N] [--from N] [--to N] [--rows A-B] [--root T] [--all]` | view; `--from`/`--to` print only those body lines, `--rows` picks list or table rows (§A4), `--root T` prints control T and the items of its `held` block (contract v18), or control T alone when it holds nothing |
 | `click` | `T [--double] [--right]` | action |
 | `fill` | `T TEXT` | action; replaces the value |
@@ -220,6 +220,10 @@ apps (frontmost first):
 ```
 
 An app whose windows could not be read prints `Mail: windows not read (app_unresponsive)`.
+
+`open APP` that started the app but could not read its window before the deadline prints that app's line,
+`TextEdit: window pending; next: deskref snap` (JSON: the app list with `"window_pending": true`), and makes it the
+current app; it never reports a timeout for an app that launched. Any other refusal of that first read is the error.
 
 ## D7. Action replies and errors: desktop rows
 

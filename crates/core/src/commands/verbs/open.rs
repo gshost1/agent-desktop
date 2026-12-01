@@ -1,4 +1,4 @@
-use crate::{AppWindows, Reply, VerbError};
+use crate::{AppWindows, RefusalCode, Reply, VerbError};
 
 use super::{context::VerbContext, snap_options::SnapOptions, view, window};
 
@@ -18,6 +18,7 @@ pub fn execute(
         return Ok(Reply::Apps(listed));
     }
 
+    let launched = name.is_some();
     let app = if let Some(name) = name {
         let result = ctx.engine.launch(name, ctx.deadline);
         ctx.result(result, None)?
@@ -33,7 +34,13 @@ pub fn execute(
         None
     };
     let result = ctx.engine.observe(&app, selected, None, ctx.deadline);
-    let observation = ctx.result(result, Some(&app))?;
+    let observation = match result {
+        Err(error) if launched && selected.is_none() && window_pending(error.code) => {
+            ctx.session.set_current_app(&app);
+            return Ok(Reply::Apps(vec![AppWindows::pending(app)]));
+        }
+        result => ctx.result(result, Some(&app))?,
+    };
     Ok(view::reply(
         ctx,
         &app,
@@ -42,3 +49,13 @@ pub fn execute(
         None,
     ))
 }
+
+/// After a launch, a window the deadline ran out on, or one not up yet, is still coming: `open` reports the app it
+/// started instead of failing a command whose launch succeeded.
+fn window_pending(code: RefusalCode) -> bool {
+    matches!(code, RefusalCode::Timeout | RefusalCode::WindowNotFound)
+}
+
+#[cfg(test)]
+#[path = "open_tests.rs"]
+mod tests;
