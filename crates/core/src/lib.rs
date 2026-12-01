@@ -128,6 +128,7 @@ pub use notifications::notification_seed::NotificationSeed;
 pub use notifications::notification_target::{NotificationTarget, notification_moved};
 pub use notifications::notification_token::notification_keys;
 pub use refs::RefMap;
+pub use refs::book::disk::DiskSessionState;
 pub use refs::book::memory_session_state::MemorySessionState;
 pub use refs::book::ref_number::RefNumber;
 pub use refs::book::ref_owner::RefOwner;

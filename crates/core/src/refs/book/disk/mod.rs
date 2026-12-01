@@ -1,0 +1,203 @@
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::fmt::Display;
+use std::path::{Path, PathBuf};
+
+use self::session_data::SessionData;
+use super::ref_number::RefNumber;
+use super::ref_owner::RefOwner;
+use super::session_error::SessionError;
+use super::session_state::SessionState;
+use super::{MAX_NOTE_CHARS, MAX_NOTES};
+use crate::Deadline;
+use crate::contract::app_id::AppId;
+use crate::contract::node_id::NodeId;
+use crate::storage::file_lock::FileLock;
+use crate::storage::private_file::{read_private_bounded, write_atomic};
+
+pub(crate) mod session_data;
+
+const MAX_OWNERS: usize = 50_000;
+
+/// A session whose lock is held from open until drop. Changes to its state file
+/// are made only by [`SessionState::commit`].
+pub struct DiskSessionState {
+    path: PathBuf,
+    _lock: FileLock,
+    data: SessionData,
+    numbers: BTreeMap<(i32, NodeId), RefNumber>,
+    allocation_exhausted: bool,
+}
+
+impl DiskSessionState {
+    /// Uses the caller's session choice, then `DESKREF_SESSION`, then `default`.
+    /// The root is `DESKREF_HOME` when set, otherwise `~/.deskref`.
+    pub fn open_configured(
+        session: Option<&str>,
+        deadline: Deadline,
+    ) -> Result<Self, SessionError> {
+        let root = resolve_root(
+            std::env::var_os("DESKREF_HOME").map(PathBuf::from),
+            crate::refs::home_dir,
+        )?;
+        let configured = std::env::var_os("DESKREF_SESSION");
+        Self::open(
+            &root,
+            select_session(session, configured.as_deref())?,
+            deadline,
+        )
+    }
+
+    /// Opens and locks one session under an explicit root.
+    pub fn open(root: &Path, session: &str, deadline: Deadline) -> Result<Self, SessionError> {
+        if session.is_empty()
+            || session.len() > 64
+            || !session
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        {
+            return Err(invalid_session_id());
+        }
+        let directory = root.join("sessions").join(session);
+        let lock_path = directory.join("lock");
+        let lock = FileLock::acquire(&lock_path, deadline, "deskref session lock")
+            .map_err(|error| storage_error("lock", &lock_path, error))?;
+        let path = directory.join("state.json");
+        let data = match read_private_bounded(&path, u64::MAX) {
+            Ok(bytes) => SessionData::parse(&bytes, &path)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => SessionData::default(),
+            Err(error) => return Err(storage_error("read", &path, error)),
+        };
+        let numbers = data.index_owners(&path)?;
+        Ok(Self {
+            path,
+            _lock: lock,
+            data,
+            numbers,
+            allocation_exhausted: false,
+        })
+    }
+}
+
+impl SessionState for DiskSessionState {
+    fn number(&mut self, owner: &RefOwner) -> RefNumber {
+        if let Some(number) = self.existing(owner) {
+            return number;
+        }
+        let Some(next) = self.data.last_number.checked_add(1) else {
+            self.allocation_exhausted = true;
+            return RefNumber(0);
+        };
+        self.data.last_number = next;
+        let number = RefNumber(next);
+        self.data.owners.push_back((number, owner.clone()));
+        self.numbers.insert((owner.app.pid, owner.id), number);
+        if self.data.owners.len() > MAX_OWNERS
+            && let Some((_, evicted)) = self.data.owners.pop_front()
+        {
+            self.numbers.remove(&(evicted.app.pid, evicted.id));
+        }
+        number
+    }
+
+    fn existing(&self, owner: &RefOwner) -> Option<RefNumber> {
+        self.numbers.get(&(owner.app.pid, owner.id)).copied()
+    }
+
+    fn owner(&self, number: RefNumber) -> Option<RefOwner> {
+        let owners = &self.data.owners;
+        let index = owners.binary_search_by_key(&number, |entry| entry.0).ok()?;
+        owners.get(index).map(|entry| entry.1.clone())
+    }
+
+    fn cursor(&self, app: &AppId) -> Option<u64> {
+        self.data.cursors.get(&app.pid).copied()
+    }
+
+    fn set_cursor(&mut self, app: &AppId, version: u64) {
+        self.data.cursors.insert(app.pid, version);
+    }
+
+    fn current_app(&self) -> Option<AppId> {
+        self.data.current_app.clone()
+    }
+
+    fn set_current_app(&mut self, app: &AppId) {
+        self.data.current_app = Some(app.clone());
+    }
+
+    fn notes(&self) -> Vec<String> {
+        self.data.notes.iter().cloned().collect()
+    }
+
+    fn add_note(&mut self, text: &str) -> Result<usize, SessionError> {
+        if text.chars().count() > MAX_NOTE_CHARS {
+            return Err(SessionError::NoteTooLong {
+                max: MAX_NOTE_CHARS,
+            });
+        }
+        if self.data.notes.len() == MAX_NOTES {
+            self.data.notes.pop_front();
+        }
+        self.data.notes.push_back(text.to_string());
+        Ok(self.data.notes.len())
+    }
+
+    fn clear_notes(&mut self) {
+        self.data.notes.clear();
+    }
+
+    fn commit(&mut self) -> Result<(), SessionError> {
+        if self.allocation_exhausted {
+            return Err(storage_error("write", &self.path, "ref counter exhausted"));
+        }
+        let bytes = serde_json::to_vec(&self.data)
+            .map_err(|error| storage_error("encode", &self.path, error))?;
+        write_atomic(&self.path, &bytes).map_err(|error| storage_error("write", &self.path, error))
+    }
+}
+
+fn resolve_root(
+    configured: Option<PathBuf>,
+    home: impl FnOnce() -> Option<PathBuf>,
+) -> Result<PathBuf, SessionError> {
+    if let Some(root) = configured {
+        return Ok(root);
+    }
+    home()
+        .map(|path| path.join(".deskref"))
+        .ok_or_else(|| SessionError::Storage {
+            message: "no home directory; set DESKREF_HOME to a session storage root".into(),
+        })
+}
+
+fn select_session<'a>(
+    explicit: Option<&'a str>,
+    configured: Option<&'a OsStr>,
+) -> Result<&'a str, SessionError> {
+    match (explicit, configured) {
+        (Some(session), _) => Ok(session),
+        (None, Some(session)) => session.to_str().ok_or_else(invalid_session_id),
+        (None, None) => Ok("default"),
+    }
+}
+
+fn invalid_session_id() -> SessionError {
+    SessionError::Storage {
+        message: "invalid session id: use 1-64 characters from [A-Za-z0-9_-]".into(),
+    }
+}
+
+fn storage_error(operation: &str, path: &Path, error: impl Display) -> SessionError {
+    SessionError::Storage {
+        message: format!("could not {operation} {}: {error}", path.display()),
+    }
+}
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "session_state_tests.rs"]
+mod shared_tests;
