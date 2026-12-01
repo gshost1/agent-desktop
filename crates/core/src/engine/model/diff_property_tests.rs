@@ -311,6 +311,30 @@ fn apply_random_mutation(rng: &mut SeededRng, model: &mut AppModel, next_id: &mu
     }
 }
 
+fn tie_held_items(items: &mut [Item]) {
+    for index in 0..items.len() {
+        let previous = index
+            .checked_sub(1)
+            .and_then(|before| match &items[before] {
+                Item::Control(control) => Some(control.id),
+                _ => None,
+            });
+        if let Item::Block(block) = &mut items[index] {
+            if matches!(block.kind, BlockKind::Held { .. }) {
+                block.kind = previous.map_or(BlockKind::Group, |owner| BlockKind::Held { owner });
+            }
+            tie_held_items(&mut block.items);
+        }
+    }
+}
+
+/// A held block follows the control that owns it, as the projector emits it.
+fn tie_held_owners(model: &mut AppModel) {
+    for window in &mut model.windows {
+        tie_held_items(&mut window.body.items);
+    }
+}
+
 #[test]
 fn seeded_property_round_trip_determinism_and_net_rule() {
     let mut rng = SeededRng::new(0x5eed_cafe_1234_5678);
@@ -323,6 +347,7 @@ fn seeded_property_round_trip_determinism_and_net_rule() {
             windows.push(random_window(&mut rng, &mut next_id));
         }
         let mut m1 = app_model(1, windows);
+        tie_held_owners(&mut m1);
         let ids1 = all_model_ids(&m1);
         if rng.coin() && !ids1.is_empty() {
             m1.focused = Some(ids1[rng.range(ids1.len())]);
@@ -334,6 +359,7 @@ fn seeded_property_round_trip_determinism_and_net_rule() {
         for _ in 0..mutations {
             apply_random_mutation(&mut rng, &mut m2, &mut next_id);
         }
+        tie_held_owners(&mut m2);
         settle_window_order(&m1, &mut m2);
         let ids2 = all_model_ids(&m2);
         m2.focused = if rng.coin() && !ids2.is_empty() {

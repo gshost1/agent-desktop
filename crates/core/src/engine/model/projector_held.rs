@@ -76,3 +76,7 @@ impl Projector<'_> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "projector_held_tests.rs"]
+mod tests;
