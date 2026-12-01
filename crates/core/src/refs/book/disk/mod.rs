@@ -57,13 +57,21 @@ impl DiskSessionState {
     /// Opens and locks one session under an explicit root.
     pub fn open(root: &Path, session: &str, deadline: Deadline) -> Result<Self, SessionError> {
         if !is_valid_session_id(session) {
-            return Err(invalid_session_id());
+            return Err(invalid_session_id(session));
         }
         let directory = root.join("sessions").join(session);
         let new_session = !directory.exists();
         let lock_path = directory.join("lock");
-        let lock = FileLock::acquire(&lock_path, deadline, "deskref session lock")
-            .map_err(|error| storage_error("lock", &lock_path, error))?;
+        let lock =
+            FileLock::acquire(&lock_path, deadline, "deskref session lock").map_err(|error| {
+                if deadline.is_expired() {
+                    SessionError::Busy {
+                        lock: lock_path.display().to_string(),
+                    }
+                } else {
+                    storage_error("lock", &lock_path, error)
+                }
+            })?;
         if new_session {
             sync_new_directories(root);
         }
@@ -194,7 +202,9 @@ fn select_session<'a>(
 ) -> Result<&'a str, SessionError> {
     match (explicit, configured) {
         (Some(session), _) => Ok(session),
-        (None, Some(session)) => session.to_str().ok_or_else(invalid_session_id),
+        (None, Some(session)) => session
+            .to_str()
+            .ok_or_else(|| invalid_session_id(&session.to_string_lossy())),
         (None, None) => Ok("default"),
     }
 }
@@ -209,11 +219,9 @@ fn is_valid_session_id(session: &str) -> bool {
         && !WINDOWS_RESERVED_NAMES.contains(&session)
 }
 
-fn invalid_session_id() -> SessionError {
-    SessionError::Storage {
-        message:
-            "invalid session id: use 1-64 characters from [a-z0-9_-], not a reserved device name"
-                .into(),
+fn invalid_session_id(session: &str) -> SessionError {
+    SessionError::InvalidId {
+        id: session.to_string(),
     }
 }
 

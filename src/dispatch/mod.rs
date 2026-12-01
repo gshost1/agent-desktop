@@ -15,7 +15,7 @@ pub(crate) fn execute(
     let deadline = Deadline::after(timeout.unwrap_or(DEFAULT_OPERATION_TIMEOUT_MS))
         .map_err(|error| VerbError::usage(error.message))?;
     let engine = engine::select()?;
-    let mut session = session::open(session_id);
+    let mut session = session::open(session_id, &deadline)?;
     let mut context = VerbContext {
         engine: engine.as_ref(),
         session: session.as_mut(),

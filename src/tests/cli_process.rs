@@ -1,15 +1,33 @@
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
 
-fn deskref() -> Command {
+fn fresh_home() -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "deskref-home-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    home
+}
+
+fn deskref_at(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_agent-desktop"));
     command
+        .env("DESKREF_HOME", home)
         .env_remove("DESKREF_ENGINE")
         .env_remove("DESKREF_SESSION");
     command
+}
+
+fn deskref() -> Command {
+    deskref_at(&fresh_home())
 }
 
 fn reply(output: &Output) -> Value {
@@ -231,4 +249,64 @@ fn do_shares_the_ref_book_and_reports_the_first_failed_step() {
     );
     assert_eq!(steps[1]["data"]["notes"], json!(["remember this"]));
     assert_eq!(steps[2]["error"]["code"], "stale_ref");
+}
+
+#[test]
+fn refs_from_one_command_resolve_in_the_next_through_the_disk_session() {
+    let home = fresh_home();
+    let first = deskref_at(&home)
+        .env("DESKREF_ENGINE", replay("open.json"))
+        .args(["open", "Editor", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(first.status.code(), Some(0));
+    let opened = reply(&first);
+    assert_eq!(
+        opened["data"]["observation"]["model"]["windows"][0]["body"]["items"][0]["ref"],
+        "e1"
+    );
+    let app = json!({"pid": 42, "name": "Editor", "started_ms": 1_700_000_000_000_u64});
+    let click = json!({
+        "contract_version": 17,
+        "calls": [{
+            "call": {"method": "act", "app": app, "target": {"type": "id", "id": 12},
+                     "action": {"type": "click", "count": 1, "button": "left"}},
+            "result": "ok",
+            "value": {"target": 12, "delivery": {"type": "delivered"}, "settle": {"type": "quiet", "ms": 1},
+                      "changes": {"from": 7, "to": 8, "records": []}}
+        }]
+    });
+    let recording = home.join("click.json");
+    std::fs::write(&recording, click.to_string()).unwrap();
+    let second = deskref_at(&home)
+        .env("DESKREF_ENGINE", format!("replay:{}", recording.display()))
+        .args(["click", "e1", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        second.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&second.stdout)
+    );
+    assert_eq!(reply(&second)["data"]["outcome"]["target"], 12);
+    let other_session = deskref_at(&home)
+        .env("DESKREF_ENGINE", format!("replay:{}", recording.display()))
+        .args(["click", "e1", "--session", "other", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(reply(&other_session)["error"]["code"], "stale_ref");
+}
+
+#[test]
+fn a_bad_session_id_is_a_usage_error_and_touches_nothing() {
+    let home = fresh_home();
+    let output = deskref_at(&home)
+        .env("DESKREF_ENGINE", replay("open.json"))
+        .args(["open", "Editor", "--session", "Work", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(reply(&output)["error"]["code"], "usage");
+    assert!(!home.join("sessions").exists());
 }
