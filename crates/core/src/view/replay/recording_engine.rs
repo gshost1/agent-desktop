@@ -6,7 +6,6 @@ use super::engine_call::EngineCall;
 use super::recorded_call::RecordedCall;
 use super::recorded_result::RecordedResult;
 use super::recording::Recording;
-use super::replay_failure;
 use crate::Deadline;
 use crate::contract::action_outcome::ActionOutcome;
 use crate::contract::app_id::AppId;
@@ -54,11 +53,8 @@ impl<E: Engine> RecordingEngine<E> {
         let recorded = match &result {
             Ok(value) => match serde_json::to_value(value) {
                 Ok(value) => RecordedResult::Ok { value },
-                Err(err) => RecordedResult::Err {
-                    error: replay_failure(format!(
-                        "result of {} did not serialize: {err}",
-                        call.method()
-                    )),
+                Err(err) => RecordedResult::Unrecordable {
+                    reason: err.to_string(),
                 },
             },
             Err(error) => RecordedResult::Err {
@@ -235,3 +231,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
 #[cfg(test)]
 #[path = "recording_engine_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "recording_engine_roundtrip_tests.rs"]
+mod roundtrip_tests;

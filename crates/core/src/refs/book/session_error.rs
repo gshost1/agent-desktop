@@ -17,3 +17,5 @@ impl fmt::Display for SessionError {
         }
     }
 }
+
+impl std::error::Error for SessionError {}

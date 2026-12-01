@@ -4,6 +4,8 @@ pub(crate) mod recorded_result;
 pub(crate) mod recording;
 pub(crate) mod recording_engine;
 pub(crate) mod replay_engine;
+#[cfg(test)]
+pub(crate) mod replay_test_support;
 
 use crate::contract::engine_error::EngineError;
 use crate::contract::refusal_code::RefusalCode;

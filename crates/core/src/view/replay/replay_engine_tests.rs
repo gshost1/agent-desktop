@@ -1,94 +1,14 @@
 use super::ReplayEngine;
-use crate::Deadline;
-use crate::contract::action_outcome::ActionOutcome;
-use crate::contract::app_id::AppId;
-use crate::contract::app_model::AppModel;
-use crate::contract::block::Block;
-use crate::contract::block_kind::BlockKind;
-use crate::contract::change_set::ChangeSet;
-use crate::contract::delivery::Delivery;
 use crate::contract::engine::Engine;
-use crate::contract::engine_action::EngineAction;
 use crate::contract::engine_error::EngineError;
 use crate::contract::node_id::NodeId;
-use crate::contract::pointer_button::PointerButton;
 use crate::contract::refusal_code::RefusalCode;
-use crate::contract::settle::Settle;
 use crate::contract::target::Target;
-use crate::contract::window_kind::WindowKind;
-use crate::contract::window_model::WindowModel;
 use crate::view::replay::engine_call::EngineCall;
 use crate::view::replay::recorded_call::RecordedCall;
 use crate::view::replay::recorded_result::RecordedResult;
 use crate::view::replay::recording::Recording;
-
-pub(crate) fn app() -> AppId {
-    AppId {
-        pid: 42,
-        bundle_id: Some("com.example".into()),
-        name: "Example".into(),
-    }
-}
-
-pub(crate) fn model(version: u64) -> AppModel {
-    AppModel {
-        app: app(),
-        version,
-        windows: vec![WindowModel {
-            id: NodeId(1),
-            kind: WindowKind::Window,
-            title: "Untitled".into(),
-            on_screen: true,
-            body: Block {
-                id: NodeId(2),
-                kind: BlockKind::Group,
-                label: None,
-                items: vec![],
-            },
-        }],
-        menubar: None,
-        focused: None,
-        truncated: None,
-    }
-}
-
-pub(crate) fn click() -> EngineAction {
-    EngineAction::Click {
-        count: 1,
-        button: PointerButton::Left,
-    }
-}
-
-pub(crate) fn outcome() -> ActionOutcome {
-    ActionOutcome {
-        target: NodeId(7),
-        delivery: Delivery::Verified {
-            signal: "window_closed".into(),
-        },
-        settle: Settle::Quiet { ms: 250 },
-        changes: ChangeSet {
-            from: 3,
-            to: 4,
-            records: vec![],
-            churn: vec![],
-            overflow: false,
-        },
-        readback: None,
-    }
-}
-
-fn ok_call<T: serde::Serialize>(call: EngineCall, value: &T) -> RecordedCall {
-    RecordedCall {
-        call,
-        result: RecordedResult::Ok {
-            value: serde_json::to_value(value).expect("test value serializes"),
-        },
-    }
-}
-
-fn deadline() -> Deadline {
-    Deadline::after(5_000).expect("deadline")
-}
+use crate::view::replay::replay_test_support::{app, click, deadline, model, ok_call, outcome};
 
 fn model_call() -> EngineCall {
     EngineCall::Model {
@@ -196,16 +116,44 @@ fn a_result_of_the_wrong_shape_names_the_call() {
 }
 
 #[test]
-fn a_recording_from_another_contract_version_is_refused() {
-    let mut recording = Recording::new(vec![]);
-    recording.contract_version += 1;
-    let text = recording.to_json().expect("json");
+fn a_recording_from_another_contract_version_is_refused_before_its_calls_are_read() {
+    let text = serde_json::json!({
+        "contract_version": crate::contract::CONTRACT_VERSION + 1,
+        "calls": [{"call": {"method": "a_method_from_the_future"}, "result": "ok", "value": 1}]
+    })
+    .to_string();
     let err = Recording::from_json(&text).expect_err("version");
     assert!(
         err.message.contains("this build speaks contract"),
         "{}",
         err.message
     );
+    let unversioned = Recording::from_json(r#"{"calls": []}"#).expect_err("no version");
+    assert!(
+        unversioned.message.contains("made under no contract"),
+        "{}",
+        unversioned.message
+    );
+}
+
+#[test]
+fn an_unrecordable_result_fails_on_replay_and_names_the_call() {
+    let engine = ReplayEngine::new(Recording::new(vec![RecordedCall {
+        call: EngineCall::Apps,
+        result: RecordedResult::Unrecordable {
+            reason: "value too large".into(),
+        },
+    }]));
+    let err = engine.apps(&deadline()).expect_err("unrecordable");
+    assert_eq!(err.code, RefusalCode::Internal);
+    assert!(
+        err.message.contains(
+            "call 1 (apps) returned a result that could not be recorded: value too large"
+        ),
+        "{}",
+        err.message
+    );
+    assert_eq!(engine.remaining(), 0);
 }
 
 #[test]

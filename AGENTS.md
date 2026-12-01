@@ -160,8 +160,9 @@ process, and per-command flags make `mcp` refuse to start with exit code 2.
    The skills compile into the binary and are what agents read.
 
 **Crate layout.** Core's root holds only `lib.rs` and domain folders named after `CONCEPTS.md` words: `actionability`,
-`actions`, `adapter`, `commands`, `context`, `cursor_overlay`, `input`, `locator`, `notifications`, `ref_action`,
-`refs`, `response`, `session`, `snapshot`, `storage`, `system`, `trace`, `tree` and `wait`.
+`actions`, `adapter`, `commands`, `context`, `contract`, `cursor_overlay`, `engine`, `input`, `locator`,
+`notifications`, `ref_action`, `refs`, `response`, `session`, `snapshot`, `storage`, `system`, `trace`, `tree`, `view`
+and `wait`. On `feat/deskref-2`, `contract`, `engine` and `view` follow `spec/engine-contract-2.0.md`.
 - A platform crate's root holds `lib.rs`, `adapter.rs` (the trait impl) and five layer folders, plus `bin/` where a
   helper binary exists. `tree/` reads, traverses and resolves the UI; `actions/` acts on elements; `input/`
   synthesizes raw keyboard, mouse and clipboard input; `system/` handles app lifecycle, windows, permissions and

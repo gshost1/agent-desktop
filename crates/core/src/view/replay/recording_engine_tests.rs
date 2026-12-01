@@ -11,7 +11,7 @@ use crate::contract::refusal_code::RefusalCode;
 use crate::contract::target::Target;
 use crate::view::replay::recording::Recording;
 use crate::view::replay::replay_engine::ReplayEngine;
-use crate::view::replay::replay_engine::tests::{app, click, model, outcome};
+use crate::view::replay::replay_test_support::{app, click, model, outcome};
 
 struct ScriptedEngine;
 
