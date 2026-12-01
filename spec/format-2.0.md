@@ -1,6 +1,6 @@
 # deskref output format 2.0: desktop appendix
 
-Status: 2.0 draft 4 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
+Status: 2.0 draft 5 (2026-12-01), core pinned. Owner: the deskref 2.0 surface lead. Changes go through the 2.0
 orchestrator.
 
 deskref prints the shared core of tabref's format spec, Part A of `spec/format-0.3.md` in gshost1/tabref, and this
@@ -8,7 +8,7 @@ appendix. The appendix plays the role tabref's Part B plays for the web: it fill
 what the desktop adds and lists the desktop's own codes. Where this file and Part A disagree, Part A wins and this
 file is the defect.
 
-Core pin: `gshost1/tabref spec/format-0.3.md @ 78c91358` (feat/mirror-0.3, PR #136 merged, DRAFT 11). Later core
+Core pin: `gshost1/tabref spec/format-0.3.md @ 7dd0af43` (feat/mirror-0.3, PR #167 merged, DRAFT 12). Later core
 changes arrive as separate tabref PRs and are re-pinned here. References below as §A<n> are to that file; `[C§n]`
 points to `spec/engine-contract-2.0.md`.
 
@@ -80,7 +80,7 @@ the whole command, waiting for the session lock included), `--session ID`.
 | Verb | Arguments | Reply (§A1) |
 |---|---|---|
 | `open` | `[APP] [--window N]` | no APP: the app list (§D6). APP: starts or brings it forward, then its view (as `snap`) |
-| `snap` | `[--window N] [--from N] [--to N] [--rows A-B] [--root T] [--all]` | view; `--from`/`--to` print only those body lines, `--rows` picks list or table rows (§A4), `--root T` prints only control T and what it holds |
+| `snap` | `[--window N] [--from N] [--to N] [--rows A-B] [--root T] [--all]` | view; `--from`/`--to` print only those body lines, `--rows` picks list or table rows (§A4), `--root T` prints control T and the items of its `held` block (contract v18), or control T alone when it holds nothing |
 | `click` | `T [--double] [--right]` | action |
 | `fill` | `T TEXT` | action; replaces the value |
 | `type` | `[T] TEXT` | action; inserts at the caret, or in the current app's focused field without T (nothing is brought forward) |
@@ -151,6 +151,7 @@ menu "Format":
   | `tab_group` | `tabs "<label>":` / `tabs:` |
   | `web_area` | `web "<label>":` / `web:` |
   | `menu` | a modal block, above |
+  | `held` (contract v18, `owner`) | no line of its own; its items print directly under the owning control's line, indented two more spaces |
   | `other(<word>)` | `<word> "<label>":` / `<word>:` |
 
 - **Unloaded rows** (`Block.rows_below` [C§3]) print §A5's marker: by label, by the last addressable control printed
@@ -160,7 +161,7 @@ menu "Format":
 - **Desktop structural prefixes** (§A4): besides the core's, a line whose first characters come from the app and
   start like `app `, `menubar:`, `window `, `sheet `, `menu `, `popover `, `apps `, `opened ` or `closed ` prints
   with a `\` in front.
-- **Secure fields:** a control in the `secure` state [C§3] prints `"••••"` or `""` (§A3); `secure` itself never
+- **Secure fields:** a control in the `secure` state [C§3] prints `"••••••••"` or `""` (§A3); `secure` itself never
   prints, in text or as a state.
 - **Line windows:** `snap --from A --to B` prints body lines A to B; the footer counts the lines printed and adds
   `cut: N lines; more: deskref snap --from <B+1>` when lines follow (`--from A` alone runs to the budget).
