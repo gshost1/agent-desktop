@@ -235,3 +235,22 @@ fn focus_follows_the_rebound_id() {
     assert_eq!(rebind(&previous, &mut current, &mut table).len(), 1);
     assert_eq!(current.focused, Some(old_id));
 }
+
+#[test]
+fn a_rebound_control_takes_its_held_block_along() {
+    let (previous, mut current, mut table, old_id) = pair(RoleWord::Button, "Save", "Save");
+    let new_id = first_control(&current).id;
+    let held_id = table.assign(&key("held")).unwrap();
+    current.windows[0].body.items.push(Item::Block(Block {
+        id: held_id,
+        kind: BlockKind::Held { owner: new_id },
+        label: None,
+        items: Vec::new(),
+        rows_below: None,
+    }));
+    assert_eq!(rebind(&previous, &mut current, &mut table).len(), 1);
+    let Item::Block(held) = &current.windows[0].body.items[1] else {
+        panic!("the held block follows its owner");
+    };
+    assert_eq!(held.kind, BlockKind::Held { owner: old_id });
+}

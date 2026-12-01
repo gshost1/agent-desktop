@@ -19,7 +19,7 @@ impl Projector<'_> {
         let mut items = vec![Item::Control(control)];
         if !held.is_empty() {
             items.push(Item::Block(Block {
-                id: self.claim_held_id(path)?,
+                id: self.claim_held_id(node, path)?,
                 kind: BlockKind::Held { owner: id },
                 label: None,
                 items: held,
@@ -47,14 +47,32 @@ impl Projector<'_> {
         Ok(())
     }
 
-    /// The held block has no accessibility element of its own, so its id comes from the owner's path.
-    fn claim_held_id(&mut self, owner_path: &str) -> Result<NodeId, AdapterError> {
-        let key = NodeKey::Path {
-            pid: self.pid,
-            path: format!("{owner_path}/held"),
+    /// The held block has no accessibility element of its own, so its id is derived from the owner's own key
+    /// (token or path): it stays as stable as the owner's id, and a duplicate in one pass gets a fresh id.
+    fn claim_held_id(
+        &mut self,
+        owner: &AccessibilityNode,
+        path: &str,
+    ) -> Result<NodeId, AdapterError> {
+        let base = match self.key(owner, path) {
+            NodeKey::Token { token, .. } => format!("held-of-token:{token}"),
+            NodeKey::Path { path, .. } => format!("held-of-path:{path}"),
         };
-        let id = self.ids.assign(&key)?;
-        self.seen_ids.insert(id);
-        Ok(id)
+        let mut attempt = 0usize;
+        loop {
+            let key = NodeKey::Path {
+                pid: self.pid,
+                path: if attempt == 0 {
+                    base.clone()
+                } else {
+                    format!("{base}#dup{attempt}")
+                },
+            };
+            let id = self.ids.assign(&key)?;
+            if self.seen_ids.insert(id) {
+                return Ok(id);
+            }
+            attempt += 1;
+        }
     }
 }

@@ -59,6 +59,11 @@ fn rename_block(
     table: &NodeTable,
     aliases: &mut Vec<(crate::engine::node_key::NodeKey, NodeId)>,
 ) {
+    if let crate::BlockKind::Held { owner } = &mut block.kind
+        && let Some(old) = renames.get(owner)
+    {
+        *owner = *old;
+    }
     for item in &mut block.items {
         match item {
             Item::Control(control) => rename_control(control, renames, table, aliases),
