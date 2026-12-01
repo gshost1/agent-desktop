@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v6 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v7 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -50,7 +50,9 @@ Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokeni
 ## 2. Identity
 
 - `NodeId(u64)`: one per (pid, AX element), assigned by the engine. The key is the element's remote-token
-  bytes, with `CFHash` + `CFEqual` as the fallback; it is never reused while the resident process lives. A
+  bytes, with `CFHash` + `CFEqual` as the fallback. The high 24 bits are a random salt per engine instance, so
+  an id from an earlier instance never names an element of a later one; an unknown id is refused as
+  `stale_ref` before anything is delivered. A
   sheet or Open/Save panel served by another pid is keyed by that pid.
 - `LegacyEngine` persists its token-to-NodeId table under the state root, so refs keep their meaning across
   CLI calls and resident-process restarts.
@@ -61,9 +63,10 @@ Targets that gate the 2.0 release (measured on the Mac dev-set apps, Ouro tokeni
   marked `ambiguous`, never guessed. Shown only in `--json`.
 - Refs: the surface maps `NodeId` to `eN` with one counter per session across all apps, starting at `e1`.
   The first element seen gets the next number, and a ref keeps meaning the same element for the session.
+  The counter only grows, is kept on disk, and is never reused across apps or restarts.
   Every actionable control gets a ref; the engine names an unnamed control from its content or label, and a
   control that stays unnamed still gets a ref with its role. No snapshot id appears in a ref. A ref whose element is gone
-  fails `STALE_REF` with the current view attached.
+  fails `stale_ref` with the current view attached.
 - Application-agnostic rule from AGENTS.md stands: identity comes from roles, ownership and process, never
   from an app's name or layout.
 
@@ -95,8 +98,11 @@ ControlState { states: Vec<String>, options: Option<Vec<String>>, actions: Vec<S
 ## 4. Changes
 
 ```
-ChangeSet { from: u64, to: u64, records: Vec<Change>, overflow: bool }
-Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item } | Removed { id: NodeId }
+ChangeSet { from: u64, to: u64, records: Vec<Change>, churn: Vec<NodeId>, overflow: bool }
+Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item }
+          | Removed { id: NodeId, item: Item }   (the item as it was, so the view can name it)
+          | Replaced { id, item }                (a control's name, options, actions, visibility or identity flags)
+          | BlockMeta { id, kind, label } | WindowMeta { id, kind, on_screen } | Truncated { truncated }
           | Text { id, old, new } | Value { id, old, new } | States { id, added, removed }
           | Moved { id, parent, after } | Title { window: NodeId, old, new }
           | WindowOpened { window: WindowModel } | WindowClosed { id } | Focus { from, to }
@@ -108,6 +114,13 @@ Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item } | Remove
   elision flip appears as `Added` plus `Moved`. `Value` and `Text` records for one node coalesce before the cap.
 - Freshness: the engine re-reads the target window after every action and before every look; a `model` call
   never answers from a model older than that.
+- Net change over the range: at most one `Text`, `Value`, `States` or `Replaced` record per id, and an element
+  added then removed inside the range leaves no record. Order is fixed so recordings replay byte for byte:
+  window-level records first (`WindowOpened`, `WindowClosed`, `WindowMeta`, `Title`, `MenuOpened`,
+  `MenuClosed`, `Truncated`), then element records in document order and, for one element, in variant order,
+  with `Focus` last.
+- `churn`: ids that changed in at least 2 of the last 8 versions, so the surface prints the action's own changes
+  first and folds background churn into one line.
 - `changes_since(app, version)` returns the ChangeSet, or `Gone` when the engine no longer holds that
   version (process restarted, history past the cap of 2,000 records). On `Gone` or `overflow` the surface
   prints the full view.
@@ -132,6 +145,7 @@ Action  = Click { count: u8, button } | Fill { text } | Type { text } | Select {
 ActionOutcome { target: NodeId, delivery: Delivery, settle: Settle, changes: ChangeSet,
                 readback: Option<String> }
 Delivery = Verified { signal } | Delivered | NotDelivered { code } | Uncertain { code }
+EngineError { code: RefusalCode, message, details: Option<Json> }   (serde, crosses the socket)
 Settle   = Quiet { ms } | Capped { ms }
 ```
 
@@ -140,7 +154,13 @@ Settle   = Quiet { ms } | Capped { ms }
   segment before anything is pressed.
 - `Verified` needs a postcondition read (today's `delivered_verified` rule). Once input was sent, the
   outcome is never `NotDelivered`; an error after delivery is `Uncertain`.
-- Refusal codes are today's `ErrorCode` set. New codes only through the orchestrator.
+- A refusal before anything is delivered (stale or ambiguous target, disabled control, missing menu segment,
+  app gone) is `Err(EngineError)`. `NotDelivered` means the effect was already present, so nothing was sent
+  (today's `not_delivered` rule). An error after input was sent is `Ok` with `Uncertain`.
+- `wait` that runs out of time is `Ok(WaitOutcome { met: false })`; `Err` is only for refusals.
+- `RefusalCode` is a closed enum of today's `ErrorCode` set, spelled snake_case in the contract and in 2.0
+  output (`stale_ref`, `ambiguous_target`), like tabref's. New codes only through the orchestrator.
+- Contract enums are snake_case on the wire, pointer buttons included.
 
 ## 6. Queries
 
@@ -162,6 +182,8 @@ Settle   = Quiet { ms } | Capped { ms }
 
 ## 8. Resident process
 
+- `Engine` is `Send + Sync` and takes `&self`; engines keep their tables behind interior mutability.
+- `Deadline` is not serde: the socket carries the remaining milliseconds and the receiver rebuilds it.
 - One per user, on a unix socket under the state root, started by the first command, exits after 10
   minutes idle. Builds on daemon mode (#308/#314).
 - It checks its own grants. Without Accessibility it declines and the client runs the command in-process with
