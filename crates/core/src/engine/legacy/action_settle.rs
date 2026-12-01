@@ -3,9 +3,10 @@ use super::{
     degraded_inventory,
     legacy_engine::LegacyEngine,
     live_app::{LiveApp, before_verification},
-    read_retry, read_window,
+    read_retry, read_window, window_inventory,
     window_read::WindowRead,
 };
+use crate::adapter::accessibility_window::AccessibilityWindow;
 use crate::engine::model::{
     diff::diff, item_walk::item_id, model_history::ModelHistory, model_index::ModelIndex,
 };
@@ -51,16 +52,18 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         let mut latest = None;
         let mut loop_failed = false;
         let mut cg_stalled = false;
-        let selection = || WindowRead::AfterAction {
+        let selection = |final_read| WindowRead::AfterAction {
             target: request.window,
             before: request.before,
+            final_read,
         };
         let settle = loop {
             if let Some(settle) = machine.capped(now().saturating_duration_since(started)) {
                 break settle;
             }
-            match read_window::read(&self.adapter, live, state, selection(), deadline) {
+            match read_window::read(&self.adapter, live, state, selection(false), deadline) {
                 Ok((model, focused)) => {
+                    cg_stalled |= degraded_inventory::cg_truncated(&model);
                     let previous = latest.as_ref().unwrap_or(request.before);
                     let changed =
                         changed_ids(previous, &model, request.window, focused, request.before);
@@ -87,7 +90,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         if !clean || cg_stalled {
             let deadline = request.deadline.capped(reserve);
             let final_probe = deadline.capped(deadline.remaining() / 2);
-            match read_window::read(&self.adapter, live, state, selection(), final_probe) {
+            match read_window::read(&self.adapter, live, state, selection(true), final_probe) {
                 Ok((model, _)) => latest = Some(model),
                 Err(error) if !clean => {
                     final_read_failed = true;
@@ -107,7 +110,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             && state.save(file).is_ok()
         {
             let mut changes = changes(state, request.before, &model);
-            changes.overflow |= loop_failed || final_read_failed || state.observation_busy;
+            changes.overflow |=
+                loop_failed || final_read_failed || cg_stalled || state.observation_busy;
             return (settle, changes, Some(model));
         }
         let version = request.before.version;
@@ -129,11 +133,14 @@ fn final_accessibility_windows(
     adapter: &dyn PlatformAdapter,
     app: &LiveApp,
     deadline: Deadline,
-) -> Vec<crate::WindowInfo> {
+) -> Vec<AccessibilityWindow> {
     adapter
         .list_accessibility_windows(&app.info, before_verification(deadline))
         .ok()
-        .filter(|_| app.verify(adapter, deadline).is_ok())
+        .filter(|windows| {
+            window_inventory::valid_accessibility_windows(windows, &app.info)
+                && app.verify(adapter, deadline).is_ok()
+        })
         .unwrap_or_default()
 }
 

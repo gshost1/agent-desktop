@@ -2,7 +2,7 @@ use crate::adapter::{MacOSAdapter, ax_element};
 use agent_desktop_core::{
     AccessibilityNode, AdapterError, AppInfo, Deadline, ElementState, LiveElement, NativeHandle,
     ObservationOps, ObservationRequest, ObservationRoot, ObservedTree, Rect, RefEntry, SurfaceInfo,
-    TreeOptions, WindowFilter, WindowInfo,
+    TreeOptions, WindowFilter, WindowInfo, adapter::accessibility_window::AccessibilityWindow,
 };
 
 /// A macOS menu reads open by the time a ref opener returns, and 5 to 225 ms
@@ -141,7 +141,7 @@ impl ObservationOps for MacOSAdapter {
         &self,
         app: &AppInfo,
         deadline: Deadline,
-    ) -> Result<Vec<WindowInfo>, AdapterError> {
+    ) -> Result<Vec<AccessibilityWindow>, AdapterError> {
         crate::system::window::cg_window::ax::list(
             app,
             crate::tree::locator_deadline::from_operation(deadline)?,
@@ -202,6 +202,18 @@ impl ObservationOps for MacOSAdapter {
     ) -> Result<Vec<SurfaceInfo>, AdapterError> {
         let identity = crate::system::process::process_identity::require_core(&process)?;
         crate::tree::surface_inventory::list_surfaces_for_process(
+            identity,
+            crate::tree::locator_deadline::from_operation(deadline)?,
+        )
+    }
+
+    fn list_engine_window_surfaces(
+        &self,
+        process: agent_desktop_core::ProcessIdentity,
+        deadline: Deadline,
+    ) -> Result<Vec<SurfaceInfo>, AdapterError> {
+        let identity = crate::system::process::process_identity::require_core(&process)?;
+        crate::tree::surface_inventory::list_engine_window_surfaces(
             identity,
             crate::tree::locator_deadline::from_operation(deadline)?,
         )

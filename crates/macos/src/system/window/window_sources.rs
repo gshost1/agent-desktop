@@ -28,6 +28,16 @@ pub(crate) trait WindowSources {
         fallback_title: Option<&str>,
         deadline: Instant,
     ) -> Result<Option<AXElement>, AdapterError>;
+
+    fn numbered_ax_windows(
+        &self,
+        pid: i32,
+        deadline: Instant,
+    ) -> Result<Vec<(i64, AXElement)>, AdapterError>;
+
+    fn element_pid(&self, element: &AXElement, deadline: Instant) -> Option<i32>;
+
+    fn matches_instance(&self, pid: i32, instance: &str) -> Result<bool, AdapterError>;
 }
 
 pub(crate) struct LiveWindowSources;
@@ -62,5 +72,21 @@ impl WindowSources for LiveWindowSources {
             fallback_title,
             deadline,
         )
+    }
+
+    fn numbered_ax_windows(
+        &self,
+        pid: i32,
+        deadline: Instant,
+    ) -> Result<Vec<(i64, AXElement)>, AdapterError> {
+        super::cg_window::ax::numbered_windows(pid, deadline)
+    }
+
+    fn element_pid(&self, element: &AXElement, deadline: Instant) -> Option<i32> {
+        crate::tree::properties::ax_ipc::pid(element, deadline).ok()
+    }
+
+    fn matches_instance(&self, pid: i32, instance: &str) -> Result<bool, AdapterError> {
+        crate::system::process::process_identity::matches_instance(pid, instance)
     }
 }
