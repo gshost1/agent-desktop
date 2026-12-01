@@ -1,12 +1,13 @@
-use crate::{Block, BlockKind, Item, NodeId};
+use crate::{Block, BlockKind, Item};
 
 use super::{
     body::{Body, held_by, indent},
     cut::Cut,
-    items::{direct_outline, is_collection, prints, without_repeated_labels},
+    items::{direct_outline, is_collection, without_repeated_labels},
     line::Line,
     literal,
     part::Part,
+    row_items::{column, control_ids, flatten, is_row, row_span},
 };
 
 enum OutlineLine<'a> {
@@ -144,6 +145,7 @@ impl<'data> Body<'data, '_> {
                 } else {
                     parent
                 };
+                let anchor = owner.or(previous);
                 for item in row {
                     if let Some(nested) = direct_outline(item) {
                         self.outline_group(nested, depth + 2, owner, lines);
@@ -151,7 +153,7 @@ impl<'data> Body<'data, '_> {
                         && let Item::Block(block) = item
                         && is_collection(block)
                     {
-                        lines.push(OutlineLine::Collection(block, depth + 2, owner));
+                        lines.push(OutlineLine::Collection(block, depth + 2, anchor));
                     }
                 }
             }
@@ -189,6 +191,10 @@ impl<'data> Body<'data, '_> {
                 selected[*parent] = true;
             }
         }
+        let lines_kind: Vec<bool> = lines
+            .iter()
+            .map(|line| matches!(line, OutlineLine::Row(..)))
+            .collect();
         let mut offsets = Vec::with_capacity(lines.len());
         for (index, line) in lines.into_iter().enumerate() {
             offsets.push(self.lines.len());
@@ -197,7 +203,7 @@ impl<'data> Body<'data, '_> {
                     self.render_row(items, depth, "- ", true)
                 }
                 OutlineLine::Unloaded(block, depth, from, parent)
-                    if offsets[from] < self.lines.len() || parent.is_none_or(|p| selected[p]) =>
+                    if group_shown(&lines_kind, &selected, from..index, parent, &window) =>
                 {
                     let label = block.label.as_deref().map(literal::plain_label);
                     self.unloaded(
@@ -211,7 +217,9 @@ impl<'data> Body<'data, '_> {
                 OutlineLine::Collection(block, depth, parent)
                     if parent.map_or(window.start == 0, |p| selected[p]) =>
                 {
-                    self.block(block, depth)
+                    let outer = self.enter_nested();
+                    self.block(block, depth);
+                    self.leave_nested(outer);
                 }
                 _ => {}
             }
@@ -219,11 +227,26 @@ impl<'data> Body<'data, '_> {
     }
 
     fn nested_rows(&mut self, block: &'data Block, depth: usize) {
+        let outer = self.enter_nested();
         if block.kind == BlockKind::Outline {
             self.rows(block, depth, false);
         } else {
             self.block(block, depth);
         }
+        self.leave_nested(outer);
+    }
+
+    /// A collection nested in one row of another keeps its own row cap, but the outer `--rows` window chooses outer
+    /// rows and cannot reach its cut rows, so it is not applied inside.
+    fn enter_nested(&mut self) -> (Option<(u32, Option<u32>)>, bool) {
+        let outer = (self.options.rows.take(), self.nested);
+        self.nested = true;
+        outer
+    }
+
+    fn leave_nested(&mut self, (rows, nested): (Option<(u32, Option<u32>)>, bool)) {
+        self.options.rows = rows;
+        self.nested = nested;
     }
 
     pub(super) fn unloaded(
@@ -270,7 +293,11 @@ impl<'data> Body<'data, '_> {
             || format!("{omitted} {noun} before these"),
             |_| format!("{omitted} more {noun}"),
         );
-        let command = format!("deskref snap --rows {}-", after.unwrap_or(1));
+        let command = if self.nested {
+            "deskref snap --all".to_owned()
+        } else {
+            format!("deskref snap --rows {}-", after.unwrap_or(1))
+        };
         let mut line = Line::text(format!(
             "{}… {description} ({total} in all): {command}",
             indent(depth)
@@ -332,63 +359,17 @@ impl<'data> Body<'data, '_> {
     }
 }
 
-fn flatten<'a>(item: &'a Item, title: &'a str, cells: &mut Vec<&'a Item>) {
-    match item {
-        Item::Block(block) if !matches!(block.kind, BlockKind::Held { .. }) => {
-            for item in without_repeated_labels(&block.items, title) {
-                flatten(item, title, cells);
-            }
-        }
-        item => cells.push(item),
+/// A group's "more items below" line belongs after its last loaded row, so it prints only when that row prints; a group
+/// with no loaded rows shows it under its parent, or at the top of the first window when it has none.
+fn group_shown(
+    rows: &[bool],
+    selected: &[bool],
+    group: std::ops::Range<usize>,
+    parent: Option<usize>,
+    window: &std::ops::Range<usize>,
+) -> bool {
+    match group.clone().rev().find(|&index| rows[index]) {
+        Some(last) => selected[last],
+        None => parent.map_or(window.start == 0, |parent| selected[parent]),
     }
-}
-
-fn row_span(item: &Item, following: &[Item]) -> usize {
-    if let Item::Control(control) = item
-        && following
-            .first()
-            .and_then(|next| held_by(next, control.id))
-            .is_some()
-    {
-        2
-    } else {
-        1
-    }
-}
-
-fn is_row(item: &Item, title: &str) -> bool {
-    match item {
-        Item::Block(block) => {
-            !matches!(block.kind, BlockKind::Held { .. })
-                && !is_column(block)
-                && block.items.iter().any(|item| is_row(item, title))
-        }
-        item => prints(item, title),
-    }
-}
-
-fn is_column(block: &Block) -> bool {
-    matches!(&block.kind, BlockKind::Other(word) if word == "columnheader")
-}
-
-fn column(item: &Item, title: &str) -> Option<String> {
-    let Item::Block(block) = item else {
-        return None;
-    };
-    if !is_column(block) {
-        return None;
-    }
-    block.label.as_deref().map(literal::label).or_else(|| {
-        block.items.iter().find_map(|item| match item {
-            Item::Text(text) if prints(item, title) => Some(literal::label(&text.text)),
-            _ => None,
-        })
-    })
-}
-
-fn control_ids<'a>(line: &'a Line<'_>) -> impl Iterator<Item = NodeId> + 'a {
-    line.parts.iter().filter_map(|part| match part {
-        Part::Control(control) => Some(control.id),
-        _ => None,
-    })
 }

@@ -180,7 +180,7 @@ fn packed_items(line: &str) -> (Vec<(&str, &str)>, Vec<&str>) {
         if start == 0
             && let Some((label, body)) = prose.split_once(": ")
             && !label.contains(" · ")
-            && !body.starts_with("· ")
+            && body.trim().is_empty()
         {
             prose = body;
         }

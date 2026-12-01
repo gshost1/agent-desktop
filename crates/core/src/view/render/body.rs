@@ -16,6 +16,9 @@ pub(super) struct Body<'data, 'state> {
     pub(super) numbers: Numbers<'state>,
     pub(super) options: Options,
     pub(super) title: &'data str,
+    /// Set while printing a collection nested in one row of another: the outer `--rows` window does not reach it,
+    /// so its own cut markers point at `deskref snap --all`.
+    pub(super) nested: bool,
 }
 
 impl<'data> Body<'data, '_> {

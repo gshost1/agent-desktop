@@ -13,6 +13,7 @@ mod pack;
 mod part;
 pub(crate) mod picture;
 pub(crate) mod read;
+mod row_items;
 mod rows;
 mod token;
 

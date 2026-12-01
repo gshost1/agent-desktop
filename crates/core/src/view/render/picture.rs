@@ -21,6 +21,10 @@ mod tests;
 #[path = "picture_review_tests.rs"]
 mod review_tests;
 
+#[cfg(test)]
+#[path = "picture_outline_tests.rs"]
+mod outline_tests;
+
 pub(crate) fn validate_root(model: &AppModel, options: Options) -> Result<(), VerbError> {
     if let Some(root) = options.root
         && Index::view(
@@ -52,6 +56,7 @@ pub(crate) fn render(
         numbers: Numbers::new(session, &model.app),
         options,
         title: "",
+        nested: false,
     };
     if options.root.is_none() {
         for modal in model
