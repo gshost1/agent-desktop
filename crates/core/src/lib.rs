@@ -7,6 +7,7 @@ pub mod commands;
 pub mod context;
 pub(crate) mod contract;
 pub mod cursor_overlay;
+pub(crate) mod engine;
 mod input;
 pub(crate) mod locator;
 mod notifications;
@@ -92,6 +93,9 @@ pub use cursor_overlay::{
     MAX_CURSOR_IMAGE_BYTES, MAX_CURSOR_IMAGE_PATH_BYTES, MAX_CURSOR_IMAGE_PIXELS,
     MAX_CURSOR_LABEL_BYTES, MAX_CURSOR_LABEL_WORDS, place_label,
 };
+pub use engine::id_assigner::IdAssigner;
+pub use engine::node_key::NodeKey;
+pub use engine::stub_engine::StubEngine;
 pub use input::clipboard_content::ClipboardContent;
 pub use input::clipboard_format::ClipboardFormat;
 pub use input::direction::Direction;

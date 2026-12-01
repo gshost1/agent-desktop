@@ -1,6 +1,6 @@
 # Engine ⇄ surface contract, deskref 2.0
 
-Status: DRAFT v17 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
+Status: DRAFT v17.1 (2026-12-01). Owner: the 2.0 orchestrator. Changes go through the orchestrator only;
 each change bumps `CONTRACT_VERSION` and is announced to every lead.
 
 ## 0. What 2.0 is
@@ -134,6 +134,8 @@ Change    = Added { parent: NodeId, after: Option<NodeId>, item: Item }
   subtree before that block's `Removed`; a parent's `Added` before anything placed in it), independent records in document order
   (`Removed` by the old model, everything else by the new) and, for one element, in variant order; `Focus` last.
   Applying a `Removed` checks its `item` against the model at the moment of removal (as tabref's contract v3).
+  A `Removed` block takes its whole subtree, so a set never also removes a node inside it (rejected in either
+  order as a nested removal, tabref #154). At most one `Title` per window (tabref #152).
   A record placed `after` an anchor must precede a block's `Removed` only when that anchor is itself removed; an
   anchor that was moved out and survives creates no ordering tie (tabref #149).
 - `churn`: ids that changed in at least 2 of the last 8 versions, so the surface prints the action's own changes
