@@ -79,6 +79,7 @@ static int press_menu(pid_t pid, const char *title) {
       char t[128];
       d2_copy_str(item, kAXTitleAttribute, t, sizeof t);
       if (strcmp(t, title) == 0) {
+        AXUIElementSetMessagingTimeout(item, 0.5f);
         rc = AXUIElementPerformAction(item, kAXPressAction) == kAXErrorSuccess ? 0 : 5;
         break;
       }

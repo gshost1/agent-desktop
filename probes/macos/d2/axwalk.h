@@ -127,14 +127,39 @@ static void d2_walk(d2_read *r, AXUIElementRef e, int parent, int depth) {
   }
 }
 
+static int d2_prior_enhanced = -1;
+static int d2_prior_manual = -1;
+
+static int d2_read_flag(AXUIElementRef app, CFStringRef attr) {
+  CFTypeRef v = NULL;
+  int out = 0;
+  if (AXUIElementCopyAttributeValue(app, attr, &v) == kAXErrorSuccess && v) {
+    if (CFGetTypeID(v) == CFBooleanGetTypeID()) out = CFBooleanGetValue((CFBooleanRef)v) ? 1 : 0;
+    CFRelease(v);
+  }
+  return out;
+}
+
 static AXUIElementRef d2_app(pid_t pid, int activate) {
+  AXUIElementRef system = AXUIElementCreateSystemWide();
+  AXUIElementSetMessagingTimeout(system, 2.0f);
+  CFRelease(system);
   AXUIElementRef app = AXUIElementCreateApplication(pid);
   AXUIElementSetMessagingTimeout(app, 2.0f);
   if (activate) {
+    d2_prior_enhanced = d2_read_flag(app, CFSTR("AXEnhancedUserInterface"));
+    d2_prior_manual = d2_read_flag(app, CFSTR("AXManualAccessibility"));
     AXUIElementSetAttributeValue(app, CFSTR("AXEnhancedUserInterface"), kCFBooleanTrue);
     AXUIElementSetAttributeValue(app, CFSTR("AXManualAccessibility"), kCFBooleanTrue);
   }
   return app;
+}
+
+static void d2_restore(AXUIElementRef app) {
+  if (d2_prior_enhanced == 0)
+    AXUIElementSetAttributeValue(app, CFSTR("AXEnhancedUserInterface"), kCFBooleanFalse);
+  if (d2_prior_manual == 0)
+    AXUIElementSetAttributeValue(app, CFSTR("AXManualAccessibility"), kCFBooleanFalse);
 }
 
 static void d2_read_app(d2_read *r, AXUIElementRef app) {
