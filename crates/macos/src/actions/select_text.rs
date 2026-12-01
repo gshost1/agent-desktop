@@ -21,6 +21,11 @@ pub(crate) fn select_text(
     deadline: Deadline,
 ) -> Result<ActionResult, AdapterError> {
     let until = Instant::now() + deadline.remaining();
+    if is_secure(element, until) {
+        return Err(no_text_value(
+            "Text in a secure field cannot be selected by its content",
+        ));
+    }
     let value = match surface_read::string(element, "AXValue", until) {
         Ok(Some(value)) => value,
         Ok(None) => return Err(no_text_value("The element has no text value to select in")),
@@ -96,6 +101,17 @@ fn range_value(start: usize, length: usize) -> Result<CFType, AdapterError> {
         ));
     }
     Ok(unsafe { CFType::wrap_under_create_rule(raw as _) })
+}
+
+/// A secure field's text never leaves the adapter, so matching against it would turn select-text into an oracle.
+fn is_secure(element: &AXElement, until: Instant) -> bool {
+    ["AXRole", "AXSubrole"].iter().any(|attribute| {
+        surface_read::string(element, attribute, until)
+            .ok()
+            .flatten()
+            .as_deref()
+            == Some("AXSecureTextField")
+    })
 }
 
 fn no_text_value(message: &str) -> AdapterError {

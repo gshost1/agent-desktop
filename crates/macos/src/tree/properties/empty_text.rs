@@ -17,6 +17,29 @@ pub(crate) fn read(
     decode(error, owned.as_ref())
 }
 
+/// The view of a secure text field's value: a fixed mask when it holds characters, `None` when it is empty or its
+/// length is unknown. Only the character count is read, never the text.
+pub(crate) fn secure_mask(
+    element: &crate::tree::AXElement,
+    deadline: impl super::ax_ipc::AxDeadline,
+) -> Option<String> {
+    use core_foundation::{
+        base::{CFType, TCFType},
+        string::CFString,
+    };
+    let attribute = CFString::new("AXNumberOfCharacters");
+    let (error, value) =
+        super::ax_ipc::copy_attribute_value(element, attribute.as_concrete_TypeRef(), deadline);
+    let owned = (!value.is_null()).then(|| unsafe { CFType::wrap_under_create_rule(value) })?;
+    if error != accessibility_sys::kAXErrorSuccess {
+        return None;
+    }
+    let count = owned
+        .downcast::<core_foundation::number::CFNumber>()
+        .and_then(|number| number.to_f64())?;
+    (count > 0.0).then(|| agent_desktop_core::tree::state::SECURE_VALUE_MASK.to_string())
+}
+
 fn decode(
     error: i32,
     value: Option<&core_foundation::base::CFType>,
