@@ -10,10 +10,13 @@ import unittest
 from pathlib import Path
 
 HELDOUT = Path(__file__).resolve().parent.parent
+_OWN_TASKSET = "HELDOUT_TASKSET" not in os.environ
 os.environ.setdefault("HELDOUT_TASKSET", str(HELDOUT / "demo" / "demo_tasks.py"))
 sys.path.insert(0, str(HELDOUT))
 sys.path.insert(0, str(HELDOUT / "arms"))
 import run_local  # noqa: E402
+if _OWN_TASKSET:
+    del os.environ["HELDOUT_TASKSET"]
 
 STUB = HELDOUT / "local" / "step_stub.py"
 
