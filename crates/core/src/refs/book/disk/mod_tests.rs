@@ -83,7 +83,10 @@ fn contention_respects_the_deadline_and_names_the_lock_path() {
     let root = TempDir::new();
     let _held = open(&root, "caller");
     let deadline = Deadline::after(20).unwrap();
-    let message = storage_message(DiskSessionState::open(&root, "caller", deadline));
+    let message = match DiskSessionState::open(&root, "caller", deadline) {
+        Err(SessionError::Busy { lock }) => lock,
+        _ => panic!("expected a busy session"),
+    };
     assert!(deadline.is_expired());
     assert!(deadline.elapsed() < Duration::from_secs(2));
     assert!(
@@ -282,14 +285,12 @@ fn validates_id_before_creating_any_path() {
         "con",
         "lpt1",
     ] {
-        let message = storage_message(DiskSessionState::open(
-            &root,
-            invalid,
-            Deadline::standard().unwrap(),
-        ));
         assert!(
-            message.contains("invalid session id"),
-            "{invalid:?}: {message}"
+            matches!(
+                DiskSessionState::open(&root, invalid, Deadline::standard().unwrap()),
+                Err(SessionError::InvalidId { ref id }) if id == invalid
+            ),
+            "{invalid:?}"
         );
     }
     assert!(!root.join("sessions").exists());
