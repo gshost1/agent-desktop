@@ -1,0 +1,184 @@
+use super::*;
+use crate::engine::legacy::{
+    degraded_inventory::CG_STALL_REASON, engine_impl::cg_read_tests::stall_inventory,
+    fake_adapter::FakeAdapter, legacy_home::LegacyHome,
+};
+use crate::wait::deadline::VirtualClock;
+use crate::{AdapterError, ErrorCode, WINDOW_INVENTORY_TIMEOUT_KIND, WindowInfo, WindowKind};
+use std::time::Duration;
+
+fn assert_cg_timeout(error: EngineError) {
+    assert_eq!(error.code, RefusalCode::Timeout);
+    let details = error.details.unwrap();
+    assert_eq!(details["kind"], WINDOW_INVENTORY_TIMEOUT_KIND);
+    assert_eq!(details["retryable"], true);
+}
+
+#[test]
+fn a_busy_ax_snapshot_after_cg_stalls_retains_known_windows() {
+    let _home = LegacyHome::new();
+    let clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let before = engine.model(&app, None, &deadline).unwrap();
+    stall_inventory(&engine.adapter);
+    let busy = AdapterError::new(ErrorCode::AppUnresponsive, "AX window is busy")
+        .with_details(serde_json::json!({"retryable": true}));
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .snapshot_errors = vec![busy; 40].into();
+    let observed = engine
+        .observe(&app, None, Some(before.version), &deadline)
+        .unwrap();
+    assert_eq!(observed.model.windows, before.windows);
+    assert_eq!(observed.model.truncated.unwrap().reason, CG_STALL_REASON);
+    assert!(matches!(observed.changes, Some(ChangesSince::Changes(changes)) if changes.overflow));
+    assert!(clock.elapsed() < Duration::from_secs(4));
+}
+
+#[test]
+fn locate_without_a_match_in_stalled_inventory_returns_retryable_timeout() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let locator = EngineLocator::Match {
+        name: None,
+        text: Some("Other".into()),
+        role: None,
+        within: None,
+        nth: None,
+        after: None,
+    };
+    let absent = engine.locate(&app, &locator, &deadline).unwrap_err();
+    assert_eq!(absent.code, RefusalCode::LocateNotFound);
+    stall_inventory(&engine.adapter);
+    assert_cg_timeout(engine.locate(&app, &locator, &deadline).unwrap_err());
+}
+
+#[test]
+fn wait_polls_again_after_a_failed_ax_read_during_a_cg_stall() {
+    let _home = LegacyHome::new();
+    let clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    stall_inventory(&engine.adapter);
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .ax
+        .errors
+        .push_back(AdapterError::timeout("first AX poll timed out"));
+    let outcome = engine
+        .wait(
+            &app,
+            &WaitCondition::Text {
+                text: "Ready".into(),
+            },
+            &deadline,
+        )
+        .unwrap();
+    assert!(outcome.met);
+    assert_eq!(clock.elapsed(), Duration::from_millis(2_140));
+}
+
+#[test]
+fn ax_list_failure_preserves_app_not_found_after_process_exit() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    stall_inventory(&engine.adapter);
+    {
+        let mut seams = engine.adapter.seams.lock().unwrap();
+        let ax = &mut seams.effects.reads.ax;
+        ax.process_exits = true;
+        ax.errors
+            .push_back(AdapterError::timeout("AXWindows did not answer"));
+    }
+    let error = engine.read(&app, None, &deadline).unwrap_err();
+    assert_eq!(error.code, RefusalCode::AppNotFound);
+}
+
+#[test]
+fn ax_window_with_a_different_pid_is_refused() {
+    assert_invalid_ax_window(|window| window.pid = (window.pid.get() + 1).into());
+}
+
+#[test]
+fn ax_window_with_a_different_process_instance_is_refused() {
+    assert_invalid_ax_window(|window| window.process_instance = Some("another instance".into()));
+}
+
+#[test]
+fn ax_snapshot_roles_preserve_dialog_and_sheet_kinds() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    {
+        let mut trees = engine.adapter.trees.lock().unwrap();
+        trees.get_mut("w-1").unwrap().role = "dialog".into();
+        trees.get_mut("w-2").unwrap().role = "sheet".into();
+    }
+    stall_inventory(&engine.adapter);
+    let windows = engine.adapter.windows.lock().unwrap().clone();
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .ax
+        .windows = windows;
+    assert!(
+        !engine
+            .search(&app, "Ready", None, &deadline)
+            .unwrap()
+            .is_empty()
+    );
+    engine
+        .with_state(&app, deadline, |_, state, _| {
+            let model = state.history.latest().unwrap();
+            let kinds: Vec<_> = model.windows.iter().map(|window| window.kind).collect();
+            assert_eq!(kinds, [WindowKind::Dialog, WindowKind::Sheet]);
+            Ok(())
+        })
+        .unwrap();
+}
+
+fn assert_invalid_ax_window(change: impl FnOnce(&mut WindowInfo)) {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    stall_inventory(&engine.adapter);
+    change(
+        &mut engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .ax
+            .windows[0],
+    );
+    assert_cg_timeout(engine.read(&app, None, &deadline).unwrap_err());
+}

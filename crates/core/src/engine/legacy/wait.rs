@@ -1,7 +1,5 @@
 use super::locator_description::LocatorDescription;
-use super::{
-    degraded_inventory, legacy_engine::LegacyEngine, locate, model_walk, read_retry, read_window,
-};
+use super::{degraded_inventory, legacy_engine::LegacyEngine, locate, model_walk, read_window};
 use crate::wait::deadline::{now, sleep};
 use crate::{
     AppId, AppModel, Deadline, EngineError, PlatformAdapter, RefusalCode, Target, WaitCondition,
@@ -78,9 +76,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             match model {
                 Ok(true) => return Ok(outcome(true, version, started)),
                 Ok(false) => {}
-                Err(error)
-                    if error.code == RefusalCode::Timeout && !read_retry::cg_stalled(&error) =>
-                {
+                Err(error) if error.code == RefusalCode::Timeout => {
                     if deadline.is_expired() {
                         break;
                     }

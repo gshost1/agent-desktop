@@ -27,8 +27,7 @@ pub(super) fn read<'a>(
     deadline: Deadline,
     force_renderer_accessibility: bool,
 ) -> Result<WindowSnapshots<'a>, EngineError> {
-    let allow_fallback =
-        matches!(selection, WindowRead::Observation(_)) && !inventory.accessibility_only;
+    let allow_fallback = matches!(selection, WindowRead::Observation(_));
     let skip_inaccessible = matches!(selection, WindowRead::OnScreen);
     let initial_deadline = if allow_fallback {
         let remaining = deadline.remaining();

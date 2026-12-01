@@ -99,17 +99,21 @@ pub(super) fn bind(
         .into_iter()
         .flatten()
         .filter_map(|surface| {
-            let kind = match surface.kind.as_str() {
-                "window" => WindowKind::Window,
-                "sheet" => WindowKind::Sheet,
-                "dialog" => WindowKind::Dialog,
-                "alert" => WindowKind::Alert,
-                _ => return None,
-            };
+            let kind = kind_from_role(&surface.kind)?;
             Some((surface.id, (kind, surface.item_count)))
         })
         .collect();
     bind_windows(app, table, windows, surfaces, false)
+}
+
+pub(super) fn kind_from_role(role: &str) -> Option<WindowKind> {
+    Some(match role {
+        "window" => WindowKind::Window,
+        "sheet" => WindowKind::Sheet,
+        "dialog" => WindowKind::Dialog,
+        "alert" => WindowKind::Alert,
+        _ => return None,
+    })
 }
 
 pub(super) fn bind_accessibility(

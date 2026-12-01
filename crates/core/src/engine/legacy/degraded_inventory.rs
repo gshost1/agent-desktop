@@ -3,11 +3,22 @@ use super::{
     window_binding::WindowBinding, window_inventory,
 };
 use crate::{
-    AdapterError, AppModel, EngineError, NodeId, PlatformAdapter, Truncation, WindowInfo,
-    WindowKind, WindowSummary,
+    AdapterError, AppModel, EngineError, NodeId, PlatformAdapter, Truncation,
+    WINDOW_INVENTORY_TIMEOUT_KIND, WindowInfo, WindowKind, WindowSummary,
 };
 
 pub(super) const CG_STALL_REASON: &str = "core_graphics_window_inventory_stalled";
+
+pub(super) fn incomplete_query() -> EngineError {
+    AdapterError::timeout(
+        "CoreGraphics window inventory stalled before the query could rule out a match",
+    )
+    .with_details(serde_json::json!({
+        "kind": WINDOW_INVENTORY_TIMEOUT_KIND,
+        "retryable": true,
+    }))
+    .into()
+}
 
 pub(super) fn cg_truncated(model: &AppModel) -> bool {
     model

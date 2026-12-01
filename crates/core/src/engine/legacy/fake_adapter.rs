@@ -103,14 +103,17 @@ impl ObservationOps for FakeAdapter {
         _app: &AppInfo,
         deadline: Deadline,
     ) -> Result<Vec<WindowInfo>, AdapterError> {
-        let seams = self.seams.lock().unwrap();
-        let reads = &seams.effects.reads;
-        crate::wait::deadline::sleep(reads.accessibility_read_time.min(deadline.remaining()));
+        let mut seams = self.seams.lock().unwrap();
+        let ax = &mut seams.effects.reads.ax;
+        crate::wait::deadline::sleep(ax.delay.min(deadline.remaining()));
         deadline.ensure_remaining()?;
-        if let Some(error) = &reads.accessibility_error {
-            return Err(error.clone());
+        if ax.process_exits {
+            *self.started_ms.lock().unwrap() = None;
         }
-        Ok(reads.accessibility_windows.clone())
+        if let Some(error) = ax.errors.pop_front() {
+            return Err(error);
+        }
+        Ok(ax.windows.clone())
     }
 
     fn list_surfaces(
@@ -189,11 +192,12 @@ impl ObservationOps for FakeAdapter {
                 {
                     let mut seams = self.seams.lock().unwrap();
                     let reads = &mut seams.effects.reads;
-                    reads.menubar_reads += 1;
+                    reads.menubar.count += 1;
                     if let Some(error) = reads
-                        .menubar_errors
+                        .menubar
+                        .errors
                         .pop_front()
-                        .or_else(|| reads.menubar_error.clone())
+                        .or_else(|| reads.menubar.error.clone())
                     {
                         return Err(error);
                     }

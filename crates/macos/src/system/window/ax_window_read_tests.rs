@@ -1,0 +1,139 @@
+use super::*;
+use agent_desktop_core::ErrorCode;
+use std::cell::Cell;
+
+struct FakeAxWindows {
+    windows: Vec<(Option<i64>, i32, bool)>,
+    focused: Option<i64>,
+    instance_checks_left: Cell<u32>,
+    focus_deadline: Cell<Option<Instant>>,
+    main_deadline: Cell<Option<Instant>>,
+}
+
+impl Default for FakeAxWindows {
+    fn default() -> Self {
+        Self {
+            windows: vec![(Some(1), 7, false), (Some(2), 7, true)],
+            focused: None,
+            instance_checks_left: Cell::new(2),
+            focus_deadline: Cell::new(None),
+            main_deadline: Cell::new(None),
+        }
+    }
+}
+
+impl AxWindows for FakeAxWindows {
+    type Element = usize;
+
+    fn instance_is_current(&self, pid: i32, instance: &str) -> Result<bool, AdapterError> {
+        assert_eq!(pid, 7);
+        assert_eq!(instance, "current");
+        let calls = self.instance_checks_left.get();
+        self.instance_checks_left.set(calls.saturating_sub(1));
+        Ok(calls > 0)
+    }
+
+    fn windows(&self, pid: i32, _: Instant) -> Result<Vec<Self::Element>, AdapterError> {
+        assert_eq!(pid, 7);
+        Ok((0..self.windows.len()).collect())
+    }
+
+    fn number(&self, window: &Self::Element, _: Instant) -> Result<Option<i64>, AdapterError> {
+        self.windows[*window]
+            .0
+            .map(Some)
+            .ok_or_else(|| AdapterError::timeout("window ID read failed"))
+    }
+
+    fn pid(&self, window: &Self::Element, _: Instant) -> Option<i32> {
+        Some(self.windows[*window].1)
+    }
+
+    fn focused_number(&self, _: i32, deadline: Instant) -> Option<i64> {
+        self.focus_deadline.set(Some(deadline));
+        self.focused
+    }
+
+    fn is_main(&self, window: &Self::Element, deadline: Instant) -> bool {
+        self.main_deadline.set(Some(deadline));
+        self.windows[*window].2
+    }
+
+    fn title_and_minimized(&self, _: &Self::Element, _: Instant) -> (Option<String>, Option<bool>) {
+        (None, None)
+    }
+}
+
+fn app() -> AppInfo {
+    AppInfo {
+        name: "Fixture".into(),
+        pid: 7.into(),
+        bundle_id: None,
+        process_instance: Some("current".into()),
+        presentation: None,
+    }
+}
+
+#[test]
+fn list_prefers_the_main_window_when_focus_is_unknown() {
+    let source = FakeAxWindows::default();
+    let budget = Duration::from_millis(800);
+    let before = Instant::now();
+    let windows = list_with(&source, &app(), before + budget).unwrap();
+    assert_eq!(windows[0].id, "w-1");
+    assert!(!windows[0].state.is_focused);
+    assert_eq!(windows[1].id, "w-2");
+    assert!(windows[1].state.is_focused);
+    assert_eq!(windows[1].process_instance.as_deref(), Some("current"));
+    assert!(source.focus_deadline.get().unwrap() > before + Duration::from_millis(50));
+    assert!(source.main_deadline.get().unwrap() <= Instant::now() + budget / 4);
+}
+
+#[test]
+fn list_prefers_a_verified_focus_over_the_main_window() {
+    let source = FakeAxWindows {
+        focused: Some(1),
+        ..FakeAxWindows::default()
+    };
+    let windows = list_with(&source, &app(), Instant::now() + Duration::from_secs(5)).unwrap();
+    assert!(windows[0].state.is_focused);
+    assert!(!windows[1].state.is_focused);
+    assert!(source.main_deadline.get().is_none());
+}
+
+#[test]
+fn list_skips_a_window_whose_number_read_failed() {
+    let mut source = FakeAxWindows::default();
+    source.windows[0].0 = None;
+    let windows = list_with(&source, &app(), Instant::now() + Duration::from_secs(5)).unwrap();
+    assert_eq!(windows.len(), 1);
+    assert_eq!(windows[0].id, "w-2");
+    assert!(windows[0].state.is_focused);
+}
+
+#[test]
+fn list_refuses_duplicates_mismatched_pids_and_process_reuse() {
+    for source in [
+        FakeAxWindows {
+            windows: vec![(Some(1), 7, false), (Some(1), 7, true)],
+            ..FakeAxWindows::default()
+        },
+        FakeAxWindows {
+            windows: vec![(Some(1), 8, true)],
+            ..FakeAxWindows::default()
+        },
+        FakeAxWindows {
+            instance_checks_left: Cell::new(0),
+            ..FakeAxWindows::default()
+        },
+        FakeAxWindows {
+            instance_checks_left: Cell::new(1),
+            ..FakeAxWindows::default()
+        },
+    ] {
+        let error =
+            list_with(&source, &app(), Instant::now() + Duration::from_secs(5)).unwrap_err();
+        assert_eq!(error.code, ErrorCode::Timeout);
+        assert_eq!(error.details.unwrap()["retryable"], true);
+    }
+}

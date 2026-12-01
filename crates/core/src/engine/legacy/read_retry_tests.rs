@@ -207,7 +207,7 @@ fn model_retries_the_window_and_menubar_snapshots() {
             AdapterError::new(ErrorCode::AppUnresponsive, "busy window")
                 .with_details(json!({ "kind": "surface_array_incomplete" })),
         );
-        reads.menubar_errors.push_back(
+        reads.menubar.errors.push_back(
             AdapterError::new(ErrorCode::AppUnresponsive, "busy menu")
                 .with_details(json!({ "retryable": true })),
         );
@@ -226,7 +226,8 @@ fn model_retries_the_window_and_menubar_snapshots() {
             .unwrap()
             .effects
             .reads
-            .menubar_reads,
+            .menubar
+            .count,
         2
     );
     assert_eq!(deadline.remaining_ms(), 700);

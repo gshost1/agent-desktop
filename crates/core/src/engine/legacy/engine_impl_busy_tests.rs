@@ -222,15 +222,15 @@ fn a_failed_final_read_after_a_recovered_cg_stall_preserves_the_quiet_model() {
 
 #[test]
 fn a_cg_stall_after_menu_dispatch_binds_a_new_ax_window_within_the_deadline() {
-    assert_stalled_action(400, 300, 370);
+    assert_stalled_action(400, 300, 366);
 }
 
 #[test]
 fn a_stalled_settle_uses_only_the_final_read_reserve_even_with_a_long_deadline() {
-    assert_stalled_action(30_000, 5_000, 5_770);
+    assert_stalled_action(30_000, 5_000, 5_763);
 }
 
-fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_limit_ms: u128) {
+fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_ms: u128) {
     let _home = LegacyHome::new();
     let clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -241,11 +241,11 @@ fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_limit_ms: u128)
         let mut seams = fake.seams.lock().unwrap();
         let reads = &mut seams.effects.reads;
         reads.inventory_errors = vec![(cg_stall(), true); 10].into();
-        reads.accessibility_windows = vec![
+        reads.ax.windows = vec![
             window("w-1", "Already bound by CG", true),
             window("w-3", "New document", false),
         ];
-        reads.accessibility_read_time = std::time::Duration::from_millis(20);
+        reads.ax.delay = std::time::Duration::from_millis(20);
     });
     let outcome = engine
         .act(
@@ -294,7 +294,7 @@ fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_limit_ms: u128)
             .iter()
             .any(|change| matches!(change, crate::Change::WindowClosed { .. }))
     );
-    assert!((u128::from(settle_ms)..=elapsed_limit_ms).contains(&clock.elapsed().as_millis()));
+    assert_eq!(clock.elapsed().as_millis(), elapsed_ms);
     assert_eq!(engine.adapter.seams.lock().unwrap().menus.len(), 1);
     engine
         .with_state(&app, deadline, |_, state, _| {

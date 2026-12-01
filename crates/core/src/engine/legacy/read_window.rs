@@ -137,8 +137,14 @@ impl WindowReader<'_> {
         let Some(windows) = windows.filter(|windows| {
             !windows.is_empty() || !matches!(self.selection, WindowRead::AfterAction { .. })
         }) else {
+            if let Err(error) = self.app.verify(self.adapter, self.deadline) {
+                return if error.code == RefusalCode::AppNotFound {
+                    Err(error)
+                } else {
+                    Err(cg_error)
+                };
+            }
             if observation {
-                self.app.verify(self.adapter, self.deadline)?;
                 return degraded_inventory::retain_known(self.adapter, self.app, state);
             }
             return Err(cg_error);
@@ -150,6 +156,10 @@ impl WindowReader<'_> {
             window_inventory::bind_accessibility(&mut state.table, &self.app.info, windows)?;
         let result = self.capture(state, inventory);
         match result {
+            Err(_) if observation => {
+                self.app.verify(self.adapter, self.deadline)?;
+                degraded_inventory::retain_known(self.adapter, self.app, state)
+            }
             Err(error)
                 if matches!(
                     error.code,
@@ -199,6 +209,9 @@ impl WindowReader<'_> {
             .map(|summary| summary.id);
         if let Some(truncated) = snapshots.truncated {
             deadline.ensure_remaining()?;
+            if inventory.accessibility_only {
+                return degraded_inventory::retain_known(adapter, app, state);
+            }
             state.observation_busy = true;
             let model =
                 inventory_model::truncated(app, state.history.latest(), &inventory, truncated);

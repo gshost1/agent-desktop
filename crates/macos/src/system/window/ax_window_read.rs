@@ -1,4 +1,4 @@
-use agent_desktop_core::{AdapterError, AppInfo, ErrorCode, WindowInfo, WindowState};
+use agent_desktop_core::{AdapterError, AppInfo, WindowInfo, WindowState};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
@@ -6,39 +6,100 @@ use crate::system::process::process_identity::{matches_instance, to_pid_t};
 use crate::system::window::{window_ax_attributes, window_resolve};
 use crate::tree::{AXElement, element_for_pid, properties::ax_ipc, surface_read};
 
+trait AxWindows {
+    type Element;
+
+    fn instance_is_current(&self, pid: i32, instance: &str) -> Result<bool, AdapterError>;
+    fn windows(&self, pid: i32, deadline: Instant) -> Result<Vec<Self::Element>, AdapterError>;
+    fn number(
+        &self,
+        window: &Self::Element,
+        deadline: Instant,
+    ) -> Result<Option<i64>, AdapterError>;
+    fn pid(&self, window: &Self::Element, deadline: Instant) -> Option<i32>;
+    fn focused_number(&self, pid: i32, deadline: Instant) -> Option<i64>;
+    fn is_main(&self, window: &Self::Element, deadline: Instant) -> bool;
+    fn title_and_minimized(
+        &self,
+        window: &Self::Element,
+        deadline: Instant,
+    ) -> (Option<String>, Option<bool>);
+}
+
+struct LiveAxWindows;
+
+impl AxWindows for LiveAxWindows {
+    type Element = AXElement;
+
+    fn instance_is_current(&self, pid: i32, instance: &str) -> Result<bool, AdapterError> {
+        matches_instance(pid, instance)
+    }
+
+    fn windows(&self, pid: i32, deadline: Instant) -> Result<Vec<AXElement>, AdapterError> {
+        surface_read::elements(&element_for_pid(pid), "AXWindows", deadline)
+    }
+
+    fn number(&self, window: &AXElement, deadline: Instant) -> Result<Option<i64>, AdapterError> {
+        window_resolve::ax_window_id_with_deadline(window, deadline)
+    }
+
+    fn pid(&self, window: &AXElement, deadline: Instant) -> Option<i32> {
+        ax_ipc::pid(window, deadline).ok()
+    }
+
+    fn focused_number(&self, pid: i32, deadline: Instant) -> Option<i64> {
+        let window = surface_read::element(&element_for_pid(pid), "AXFocusedWindow", deadline)
+            .ok()
+            .flatten()?;
+        self.number(&window, deadline).ok().flatten()
+    }
+
+    fn is_main(&self, window: &AXElement, deadline: Instant) -> bool {
+        surface_read::boolean(window, "AXMain", deadline)
+            .ok()
+            .flatten()
+            == Some(true)
+    }
+
+    fn title_and_minimized(
+        &self,
+        window: &AXElement,
+        deadline: Instant,
+    ) -> (Option<String>, Option<bool>) {
+        window_ax_attributes::read_title_and_minimized(window, deadline).unwrap_or_default()
+    }
+}
+
 pub(crate) fn list(app: &AppInfo, deadline: Instant) -> Result<Vec<WindowInfo>, AdapterError> {
+    list_with(&LiveAxWindows, app, deadline)
+}
+
+fn list_with<S: AxWindows>(
+    source: &S,
+    app: &AppInfo,
+    deadline: Instant,
+) -> Result<Vec<WindowInfo>, AdapterError> {
     let pid = to_pid_t(app.pid)?;
     let instance = app
         .process_instance
         .as_deref()
         .ok_or_else(process_changed)?;
-    if !matches_instance(pid, instance)? {
+    if !source.instance_is_current(pid, instance)? {
         return Err(process_changed());
     }
     let mut seen = HashSet::new();
-    let windows = numbered_windows(pid, deadline)?;
+    let windows = read_numbers(source, pid, deadline)?;
     for (number, window) in &windows {
-        if !seen.insert(*number) || ax_ipc::pid(window, deadline).ok() != Some(pid) {
+        if !seen.insert(*number) || source.pid(window, deadline) != Some(pid) {
             return Err(unverified_window());
         }
     }
-    let application = element_for_pid(pid);
-    let focus_deadline = deadline.min(Instant::now() + Duration::from_millis(50));
-    let focused = surface_read::element(&application, "AXFocusedWindow", focus_deadline)
-        .ok()
-        .flatten()
-        .and_then(|window| {
-            window_resolve::ax_window_id_with_deadline(&window, focus_deadline)
-                .ok()
-                .flatten()
-        });
+    let focused = preferred_number(source, pid, &windows, deadline);
     let result = windows
         .into_iter()
         .map(|(number, window)| {
             let attempt = deadline.min(Instant::now() + Duration::from_millis(50));
-            let (title, minimized) =
-                window_ax_attributes::read_title_and_minimized(&window, attempt)
-                    .unwrap_or_default();
+            let (title, minimized) = source.title_and_minimized(&window, attempt);
             WindowInfo {
                 id: format!("w-{number}"),
                 title: title.unwrap_or_default(),
@@ -55,22 +116,58 @@ pub(crate) fn list(app: &AppInfo, deadline: Instant) -> Result<Vec<WindowInfo>, 
             }
         })
         .collect();
-    if !matches_instance(pid, instance)? {
+    if !source.instance_is_current(pid, instance)? {
         return Err(process_changed());
     }
     surface_read::ensure_before_deadline(deadline)?;
     Ok(result)
 }
 
+fn preferred_number<S: AxWindows>(
+    source: &S,
+    pid: i32,
+    windows: &[(i64, S::Element)],
+    deadline: Instant,
+) -> Option<i64> {
+    if windows.is_empty() {
+        return None;
+    }
+    let now = Instant::now();
+    let budget = Duration::from_millis(250).min(deadline.saturating_duration_since(now) / 4);
+    let focus_deadline = now + budget - budget / 4;
+    if let Some(focused) = source.focused_number(pid, focus_deadline)
+        && windows.iter().any(|(number, _)| *number == focused)
+    {
+        return Some(focused);
+    }
+    let main_deadline = now + budget;
+    for (index, (number, window)) in windows.iter().enumerate() {
+        let now = Instant::now();
+        let remaining = main_deadline.saturating_duration_since(now);
+        let share = u32::try_from(windows.len() - index).unwrap_or(u32::MAX);
+        if source.is_main(window, now + remaining / share) {
+            return Some(*number);
+        }
+    }
+    None
+}
+
 pub(in crate::system::window) fn numbered_windows(
     pid: i32,
     deadline: Instant,
 ) -> Result<Vec<(i64, AXElement)>, AdapterError> {
-    let application = element_for_pid(pid);
+    read_numbers(&LiveAxWindows, pid, deadline)
+}
+
+fn read_numbers<S: AxWindows>(
+    source: &S,
+    pid: i32,
+    deadline: Instant,
+) -> Result<Vec<(i64, S::Element)>, AdapterError> {
     let mut numbered = Vec::new();
-    for window in surface_read::elements(&application, "AXWindows", deadline)? {
+    for window in source.windows(pid, deadline)? {
         let attempt = deadline.min(Instant::now() + Duration::from_millis(100));
-        if let Some(number) = window_resolve::ax_window_id_with_deadline(&window, attempt)?
+        if let Ok(Some(number)) = source.number(&window, attempt)
             && number > 0
         {
             numbered.push((number, window));
@@ -86,9 +183,10 @@ fn unverified_window() -> AdapterError {
 }
 
 fn process_changed() -> AdapterError {
-    AdapterError::new(
-        ErrorCode::Timeout,
-        "Application identity could not be verified during the AX window read",
-    )
-    .with_details(serde_json::json!({ "retryable": true }))
+    AdapterError::timeout("Application identity could not be verified during the AX window read")
+        .with_details(serde_json::json!({ "retryable": true }))
 }
+
+#[cfg(test)]
+#[path = "ax_window_read_tests.rs"]
+mod tests;

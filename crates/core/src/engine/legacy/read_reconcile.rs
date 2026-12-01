@@ -1,7 +1,12 @@
 use super::{
-    app_state::LegacyAppState, degraded_inventory::CG_STALL_REASON, inventory_model::empty_window,
-    locator_description, model_walk, read_snapshots::WindowSnapshots, ref_binding::RefBinding,
-    window_ids::WindowIds, window_inventory::WindowInventory,
+    app_state::LegacyAppState,
+    degraded_inventory::CG_STALL_REASON,
+    inventory_model::empty_window,
+    locator_description, model_walk,
+    read_snapshots::WindowSnapshots,
+    ref_binding::RefBinding,
+    window_ids::WindowIds,
+    window_inventory::{WindowInventory, kind_from_role},
 };
 use crate::engine::{
     identity::rebind::rebind,
@@ -14,7 +19,9 @@ use crate::engine::{
     },
 };
 use crate::snapshot::SnapshotResult;
-use crate::{AccessibilityNode, AdapterError, AppId, AppModel, EngineError, NodeId, Truncation};
+use crate::{
+    AccessibilityNode, AdapterError, AppId, AppModel, EngineError, NodeId, Truncation, WindowKind,
+};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(super) fn reconcile(
@@ -39,7 +46,22 @@ pub(super) fn reconcile(
     let mut refreshed: HashSet<_> = snapshots.inaccessible.iter().copied().collect();
     let mut nodes_read = 0u32;
     let mut incomplete = false;
+    let previous = state.history.latest();
     for (summary, window_id, snapshot) in &snapshots.captured {
+        let kind = if inventory.accessibility_only {
+            kind_from_role(&snapshot.tree.role)
+                .filter(|kind| *kind != WindowKind::Window)
+                .or_else(|| {
+                    previous?
+                        .windows
+                        .iter()
+                        .find(|window| window.id == summary.id)
+                        .map(|window| window.kind)
+                })
+                .unwrap_or(summary.kind)
+        } else {
+            summary.kind
+        };
         let projection = project(
             ProjectRequest {
                 app: model.app.clone(),
@@ -47,7 +69,7 @@ pub(super) fn reconcile(
                 windows: vec![WindowSource {
                     root: &snapshot.tree,
                     key: (*window_id).to_owned(),
-                    kind: summary.kind,
+                    kind,
                     title: summary.title.clone(),
                     on_screen: summary.on_screen,
                 }],
@@ -116,19 +138,27 @@ pub(super) fn reconcile(
         }
         .into(),
     });
-    let previous = state.history.latest();
     for summary in &inventory.summaries {
         let mut window = if let Some(window) = observed.remove(&summary.id) {
             window
-        } else if snapshots.inaccessible.contains(&summary.id) {
-            empty_window(summary)
         } else {
-            previous
-                .and_then(|model| model.windows.iter().find(|window| window.id == summary.id))
-                .cloned()
-                .unwrap_or_else(|| empty_window(summary))
+            let known = previous
+                .and_then(|model| model.windows.iter().find(|window| window.id == summary.id));
+            if snapshots.inaccessible.contains(&summary.id) {
+                let mut window = empty_window(summary);
+                if inventory.accessibility_only
+                    && let Some(known) = known
+                {
+                    window.kind = known.kind;
+                }
+                window
+            } else {
+                known.cloned().unwrap_or_else(|| empty_window(summary))
+            }
         };
-        window.kind = summary.kind;
+        if !inventory.accessibility_only {
+            window.kind = summary.kind;
+        }
         window.title.clone_from(&summary.title);
         window.on_screen = summary.on_screen;
         model.windows.push(window);
