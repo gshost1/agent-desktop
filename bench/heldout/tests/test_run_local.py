@@ -132,6 +132,10 @@ class DriveTests(unittest.TestCase):
 
 
 class DemoTaskTests(unittest.TestCase):
+    def test_the_demo_macctl_takes_the_timeout_desktop_passes(self):
+        import inspect
+        self.assertIn("timeout", inspect.signature(run_local.th.macctl).parameters)
+
     def test_the_demo_verifier_needs_the_word(self):
         task = run_local.th.NATIVE_TASKS["hd1"]("t0", "/nonexistent")
         self.assertTrue(task.verify("the word is marigold")[0])

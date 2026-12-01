@@ -18,8 +18,8 @@ BENCH_ROOT = Path.home() / "agent-desktop-bench"
 MACCTL = Path(__file__).resolve().parents[2] / "out" / "macctl"
 
 
-def macctl(*args):
-    out = subprocess.run([str(MACCTL), *args], capture_output=True, text=True, timeout=30)
+def macctl(*args, timeout=30):
+    out = subprocess.run([str(MACCTL), *args], capture_output=True, text=True, timeout=timeout)
     return out.stdout
 
 
