@@ -86,7 +86,15 @@ fn contention_respects_the_deadline_and_names_the_lock_path() {
     let message = storage_message(DiskSessionState::open(&root, "caller", deadline));
     assert!(deadline.is_expired());
     assert!(deadline.elapsed() < Duration::from_secs(2));
-    assert!(message.contains(&*root.join("sessions/caller/lock").to_string_lossy()));
+    assert!(
+        message.contains(
+            &*root
+                .join("sessions")
+                .join("caller")
+                .join("lock")
+                .to_string_lossy()
+        )
+    );
 }
 
 #[test]
