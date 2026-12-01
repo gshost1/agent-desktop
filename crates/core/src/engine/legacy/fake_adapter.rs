@@ -107,6 +107,9 @@ impl ObservationOps for FakeAdapter {
         let reads = &seams.effects.reads;
         crate::wait::deadline::sleep(reads.accessibility_read_time.min(deadline.remaining()));
         deadline.ensure_remaining()?;
+        if let Some(error) = &reads.accessibility_error {
+            return Err(error.clone());
+        }
         Ok(reads.accessibility_windows.clone())
     }
 
@@ -164,7 +167,19 @@ impl ObservationOps for FakeAdapter {
                 if let Some(error) = error {
                     return Err(error);
                 }
-                observed_tree(&root, self.trees.lock().unwrap()[&window.id].clone())
+                let tree = self
+                    .trees
+                    .lock()
+                    .unwrap()
+                    .get(&window.id)
+                    .cloned()
+                    .ok_or_else(|| {
+                        AdapterError::new(
+                            crate::ErrorCode::WindowNotFound,
+                            "Missing fake window tree",
+                        )
+                    })?;
+                observed_tree(&root, tree)
             }
             ObservationRoot::Application {
                 app: owner,

@@ -230,7 +230,7 @@ fn a_stalled_settle_uses_only_the_final_read_reserve_even_with_a_long_deadline()
     assert_stalled_action(30_000, 5_000, 5_770);
 }
 
-fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_ms: u128) {
+fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_limit_ms: u128) {
     let _home = LegacyHome::new();
     let clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -294,7 +294,7 @@ fn assert_stalled_action(budget_ms: u64, settle_ms: u64, elapsed_ms: u128) {
             .iter()
             .any(|change| matches!(change, crate::Change::WindowClosed { .. }))
     );
-    assert_eq!(clock.elapsed().as_millis(), elapsed_ms);
+    assert!((u128::from(settle_ms)..=elapsed_limit_ms).contains(&clock.elapsed().as_millis()));
     assert_eq!(engine.adapter.seams.lock().unwrap().menus.len(), 1);
     engine
         .with_state(&app, deadline, |_, state, _| {

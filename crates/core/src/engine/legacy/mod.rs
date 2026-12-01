@@ -37,6 +37,7 @@ pub(crate) mod name_match;
 mod press;
 pub(crate) mod query;
 mod read_menubar;
+mod read_reconcile;
 mod read_retry;
 mod read_snapshots;
 pub(crate) mod read_window;

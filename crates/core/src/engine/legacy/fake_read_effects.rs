@@ -8,6 +8,7 @@ pub(super) struct FakeReadEffects {
     pub(super) cached_windows: Vec<WindowInfo>,
     pub(super) accessibility_windows: Vec<WindowInfo>,
     pub(super) accessibility_read_time: std::time::Duration,
+    pub(super) accessibility_error: Option<AdapterError>,
     pub(super) snapshot_errors: VecDeque<AdapterError>,
     pub(super) menubar_errors: VecDeque<AdapterError>,
     pub(super) menubar_error: Option<AdapterError>,

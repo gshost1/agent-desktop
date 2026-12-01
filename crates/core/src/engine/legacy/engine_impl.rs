@@ -186,6 +186,10 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
 }
 
 #[cfg(test)]
+#[path = "engine_impl_cg_read_tests.rs"]
+mod cg_read_tests;
+
+#[cfg(test)]
 #[path = "engine_impl_tests.rs"]
 mod tests;
 

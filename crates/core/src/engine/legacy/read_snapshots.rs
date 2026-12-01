@@ -27,9 +27,9 @@ pub(super) fn read<'a>(
     deadline: Deadline,
     force_renderer_accessibility: bool,
 ) -> Result<WindowSnapshots<'a>, EngineError> {
-    let allow_fallback = matches!(selection, WindowRead::Observation(_));
+    let allow_fallback =
+        matches!(selection, WindowRead::Observation(_)) && !inventory.accessibility_only;
     let skip_inaccessible = matches!(selection, WindowRead::OnScreen);
-    let bubbles_cg_stall = allow_fallback || matches!(selection, WindowRead::AfterAction { .. });
     let initial_deadline = if allow_fallback {
         let remaining = deadline.remaining();
         deadline.capped(remaining - RETURN_RESERVE.min(remaining / 4))
@@ -75,7 +75,7 @@ pub(super) fn read<'a>(
                 .map_err(|error| error.into_adapter_error())
             },
             |budget, error| {
-                if bubbles_cg_stall && read_retry::cg_stalled_adapter(error) {
+                if read_retry::cg_stalled_adapter(error) {
                     return budget.capped(Duration::ZERO);
                 }
                 if !allow_fallback || error.code == ErrorCode::AppNotFound {
@@ -106,7 +106,7 @@ pub(super) fn read<'a>(
                 first_inaccessible.get_or_insert(error);
             }
             Err(error) => {
-                if bubbles_cg_stall && read_retry::cg_stalled_adapter(&error) {
+                if read_retry::cg_stalled_adapter(&error) {
                     return Err(error.into());
                 }
                 if deadline.is_expired()

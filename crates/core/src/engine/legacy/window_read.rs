@@ -1,6 +1,7 @@
 use super::window_inventory;
 use crate::{AppModel, EngineError, NodeId, WindowSummary};
 
+#[derive(Clone, Copy)]
 pub(super) enum WindowRead<'a> {
     One(Option<NodeId>),
     Observation(Option<NodeId>),

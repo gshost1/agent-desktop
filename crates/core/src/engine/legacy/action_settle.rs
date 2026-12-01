@@ -3,7 +3,7 @@ use super::{
     degraded_inventory,
     legacy_engine::LegacyEngine,
     live_app::{LiveApp, before_verification},
-    read_retry, read_window,
+    read_retry, read_window, window_inventory,
     window_read::WindowRead,
 };
 use crate::engine::model::{
@@ -61,6 +61,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             }
             match read_window::read(&self.adapter, live, state, selection(), deadline) {
                 Ok((model, focused)) => {
+                    cg_stalled |= degraded_inventory::cg_truncated(&model);
                     let previous = latest.as_ref().unwrap_or(request.before);
                     let changed =
                         changed_ids(previous, &model, request.window, focused, request.before);
@@ -107,7 +108,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             && state.save(file).is_ok()
         {
             let mut changes = changes(state, request.before, &model);
-            changes.overflow |= loop_failed || final_read_failed || state.observation_busy;
+            changes.overflow |=
+                loop_failed || final_read_failed || cg_stalled || state.observation_busy;
             return (settle, changes, Some(model));
         }
         let version = request.before.version;
@@ -133,7 +135,10 @@ fn final_accessibility_windows(
     adapter
         .list_accessibility_windows(&app.info, before_verification(deadline))
         .ok()
-        .filter(|_| app.verify(adapter, deadline).is_ok())
+        .filter(|windows| {
+            window_inventory::valid_accessibility_windows(windows, &app.info)
+                && app.verify(adapter, deadline).is_ok()
+        })
         .unwrap_or_default()
 }
 

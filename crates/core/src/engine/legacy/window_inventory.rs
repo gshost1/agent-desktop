@@ -4,12 +4,13 @@ use crate::{
     AppInfo, Deadline, EngineError, EngineTiming, NodeId, PlatformAdapter, ProcessIdentity,
     RefusalCode, WindowFilter, WindowInfo, WindowKind, WindowSummary,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 const INVENTORY_ATTEMPT: Duration = Duration::from_secs(1);
 
 pub(super) struct WindowInventory {
+    pub(super) accessibility_only: bool,
     pub(super) infos: Vec<WindowInfo>,
     pub(super) summaries: Vec<WindowSummary>,
     pub(super) bindings: Vec<WindowBinding>,
@@ -70,6 +71,14 @@ pub(super) fn belongs_to(info: &WindowInfo, app: &AppInfo) -> bool {
             .is_none_or(|instance| info.process_instance.as_ref() == Some(instance))
 }
 
+pub(super) fn valid_accessibility_windows(windows: &[WindowInfo], app: &AppInfo) -> bool {
+    let mut ids = HashSet::new();
+    app.process_instance.is_some()
+        && windows.iter().all(|window| {
+            belongs_to(window, app) && !window.id.is_empty() && ids.insert(&window.id)
+        })
+}
+
 pub(super) fn bind(
     adapter: &dyn PlatformAdapter,
     table: &mut NodeTable,
@@ -100,6 +109,24 @@ pub(super) fn bind(
             Some((surface.id, (kind, surface.item_count)))
         })
         .collect();
+    bind_windows(app, table, windows, surfaces, false)
+}
+
+pub(super) fn bind_accessibility(
+    table: &mut NodeTable,
+    app: &AppInfo,
+    windows: Vec<WindowInfo>,
+) -> Result<WindowInventory, EngineError> {
+    bind_windows(app, table, windows, HashMap::new(), true)
+}
+
+fn bind_windows(
+    app: &AppInfo,
+    table: &mut NodeTable,
+    windows: Vec<WindowInfo>,
+    surfaces: HashMap<String, (WindowKind, Option<usize>)>,
+    accessibility_only: bool,
+) -> Result<WindowInventory, EngineError> {
     let pid = i32::try_from(app.pid).map_err(|_| {
         refusal(
             RefusalCode::Internal,
@@ -133,6 +160,7 @@ pub(super) fn bind(
         })
         .collect::<Result<_, _>>()?;
     Ok(WindowInventory {
+        accessibility_only,
         infos: windows,
         summaries,
         bindings,
