@@ -142,6 +142,8 @@ toolbar:
   characters) and `e32` print alone, so `e31` does too; the `menu "Format"` line wraps before `e43` at 110. Header lines are not items and never share a line; a
   block line (`toolbar:`, `sheet "Save":`) takes its items only when all of them fit on it (§A4). Above, `toolbar:`
   and its items would be 112 characters, so they go on the next line.
+- **Title echoes:** a text item in a window's or modal's own body whose text equals that window's or modal's title
+  (trimmed) does not print; its header line already carries the title. The same text under another header prints.
 - **Modal blocks** (§A4) print before the body. Kinds come from the window's `WindowKind` [C§3]: `sheet`, `alert`,
   `dialog`, `popover`, `menu`; an untitled one prints `<kind>:`. An alert's message prints as text items in its block (§A4).
   An open menu prints its items as `menuitem` controls in menu order, with no shortcut or submenu mark (the contract
