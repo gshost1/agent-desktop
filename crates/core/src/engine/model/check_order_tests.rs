@@ -189,3 +189,89 @@ fn records_inside_a_block_moved_out_before_the_removal_are_not_tied_to_it() {
     ];
     assert!(check_order(&old, &records).is_ok());
 }
+
+#[test]
+fn nested_removal_is_rejected_in_either_order() {
+    let old = old_model_with_block();
+    let outer = Change::Removed {
+        id: NodeId(3),
+        item: block_item(3, BlockKind::Group, None, vec![text_item(4, "child")]),
+    };
+    let inner = Change::Removed {
+        id: NodeId(4),
+        item: text_item(4, "child"),
+    };
+
+    let err_inner_first = check_order(&old, &[inner.clone(), outer.clone()])
+        .expect_err("nested removal with inner first must fail");
+    assert_eq!(err_inner_first.index, 1);
+
+    let err_inner_last =
+        check_order(&old, &[outer, inner]).expect_err("nested removal with inner last must fail");
+    assert_eq!(err_inner_last.index, 1);
+}
+
+#[test]
+fn sibling_block_removals_are_accepted() {
+    let old = app_model(
+        1,
+        vec![window_model(
+            1,
+            "Main",
+            vec![
+                block_item(3, BlockKind::Group, None, vec![text_item(4, "a")]),
+                block_item(5, BlockKind::Group, None, vec![text_item(6, "b")]),
+            ],
+        )],
+    );
+    let records = vec![
+        Change::Removed {
+            id: NodeId(3),
+            item: block_item(3, BlockKind::Group, None, vec![text_item(4, "a")]),
+        },
+        Change::Removed {
+            id: NodeId(5),
+            item: block_item(5, BlockKind::Group, None, vec![text_item(6, "b")]),
+        },
+    ];
+    assert!(check_order(&old, &records).is_ok());
+}
+
+#[test]
+fn duplicate_title_for_same_window_is_rejected_and_distinct_windows_accepted() {
+    let old = app_model(
+        1,
+        vec![
+            window_model(1, "First", vec![]),
+            window_model(2, "Second", vec![]),
+        ],
+    );
+    let duplicate = vec![
+        Change::Title {
+            window: NodeId(1),
+            old: "First".to_string(),
+            new: "Mid".to_string(),
+        },
+        Change::Title {
+            window: NodeId(1),
+            old: "Mid".to_string(),
+            new: "Final".to_string(),
+        },
+    ];
+    let err = check_order(&old, &duplicate).expect_err("duplicate Title for one window must fail");
+    assert_eq!(err.index, 1);
+
+    let distinct = vec![
+        Change::Title {
+            window: NodeId(1),
+            old: "First".to_string(),
+            new: "One".to_string(),
+        },
+        Change::Title {
+            window: NodeId(2),
+            old: "Second".to_string(),
+            new: "Two".to_string(),
+        },
+    ];
+    assert!(check_order(&old, &distinct).is_ok());
+}
