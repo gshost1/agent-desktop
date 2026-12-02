@@ -199,28 +199,46 @@ fn a_named_control_absent_from_the_model_is_not_sent_input() {
 }
 
 #[test]
-fn a_ref_absent_from_the_model_is_not_sent_input() {
+fn a_ref_absent_from_the_model_is_stale_and_not_sent_input() {
     let app = app(1, "Editor");
-    let engine = replay(vec![record(
-        EngineCall::Model {
-            app: app.clone(),
-            window: None,
-        },
-        observation(&app, vec![]).model,
-    )]);
+    let mut current = observation(&app, vec![]);
+    current.model.version = 9;
+    let engine = replay(vec![
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(&app, vec![]).model,
+        ),
+        record(
+            EngineCall::Observe {
+                app: app.clone(),
+                window: None,
+                since: None,
+            },
+            current,
+        ),
+    ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.number(&RefOwner {
-        app,
+    let number = state.number(&RefOwner {
+        app: app.clone(),
         id: NodeId(12),
     });
+    state.remember_ref_identity(number, "[e1 checkbox Edit]".into());
     let deadline = Deadline::standard().unwrap();
     let error = Verb::Check(TargetSpec::Ref("e1".into()))
         .execute(&mut context(&engine, &mut state, &deadline))
         .unwrap_err();
-    assert_eq!(error.code, "locate_not_found");
-    assert_eq!(error.message, "no control matches e1");
-    assert_eq!(error.hint.as_deref(), Some("deskref snap"));
+    assert_eq!(error.code, "stale_ref");
+    assert_eq!(error.message, "e1 is gone (was [e1 checkbox Edit])");
+    assert!(
+        error.text().contains("first look: full view"),
+        "{}",
+        error.text()
+    );
+    assert_eq!(state.cursor(&app), Some(9));
     assert_eq!(engine.remaining(), 0);
 }
 

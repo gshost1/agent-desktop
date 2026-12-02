@@ -18,7 +18,7 @@ pub(crate) fn validate_ref(
     Ok(())
 }
 
-fn stale(ctx: &mut VerbContext<'_>, number: RefNumber) -> VerbError {
+pub(crate) fn stale(ctx: &mut VerbContext<'_>, number: RefNumber) -> VerbError {
     let mut message = format!("{number} is gone");
     if let Some(identity) = ctx.session.ref_identity(number) {
         message.push_str(&format!(" (was {identity})"));

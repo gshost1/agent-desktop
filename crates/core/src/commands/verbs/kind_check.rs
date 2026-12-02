@@ -74,7 +74,7 @@ pub(crate) fn resolve_control(
     let result = ctx.engine.model(&app, None, ctx.deadline);
     let model = ctx.result(result, Some(&app))?;
     let Some(control) = model_target::control_at(&model, id) else {
-        return Err(missing_control(spec));
+        return Err(missing_control(ctx, spec));
     };
     let role = control.role;
     if !kind.accepts(role) || (role == RoleWord::Menuitem && !checkable_menuitem(control)) {
@@ -83,7 +83,12 @@ pub(crate) fn resolve_control(
     Ok((app, Target::Id { id }, role))
 }
 
-fn missing_control(spec: &TargetSpec) -> VerbError {
+fn missing_control(ctx: &mut VerbContext<'_>, spec: &TargetSpec) -> VerbError {
+    if let TargetSpec::Ref(text) = spec
+        && let Some(number) = crate::RefNumber::parse(text)
+    {
+        return target::stale(ctx, number);
+    }
     let target = match spec {
         TargetSpec::Ref(text) => text.clone(),
         TargetSpec::Name { name, role, .. } => {
