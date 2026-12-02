@@ -71,7 +71,22 @@ pub fn execute(
             break;
         }
     }
+    aggregate_readbacks(&mut outcomes);
     Ok(act::reply(ctx, &app, &action, outcomes, (before, false)))
+}
+
+fn aggregate_readbacks(outcomes: &mut [ActionOutcome]) {
+    let moved = outcomes
+        .iter()
+        .any(|outcome| matches!(outcome.readback, Some(Readback::Scroll { moved: true, .. })));
+    if let Some(Readback::Scroll {
+        moved: final_moved, ..
+    }) = outcomes
+        .last_mut()
+        .and_then(|outcome| outcome.readback.as_mut())
+    {
+        *final_moved |= moved;
+    }
 }
 
 fn window_target(ctx: &mut VerbContext<'_>, app: &AppId) -> Result<Target, VerbError> {
