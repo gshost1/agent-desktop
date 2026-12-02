@@ -6,3 +6,4 @@
 ### Bug Fixes
 
 * `find` and `read` print a `not read:` note and carry `truncated` in JSON when the engine returns a partial answer, and the post-action hard cap stays at 5 s when the caller's deadline is longer
+* `scroll --until` retries a search whose partial read cannot rule out a match instead of scrolling on, and ends in the retryable incomplete-read timeout when the search never becomes conclusive

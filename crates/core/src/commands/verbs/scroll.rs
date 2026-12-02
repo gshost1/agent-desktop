@@ -1,11 +1,15 @@
 use crate::{
-    ActionOutcome, ActionReply, AppId, EngineAction, Readback, RefusalCode, Reply, ReplyRefs,
-    ScrollTo, Target, VerbError,
+    ActionOutcome, ActionReply, AdapterError, AppId, EngineAction, EngineError, Readback,
+    RefusalCode, Reply, ReplyRefs, ScrollTo, Target, VerbError, WINDOW_INVENTORY_TIMEOUT_KIND,
 };
+
+use std::time::Duration;
 
 use super::{
     act, context::VerbContext, model_target, scroll_direction::ScrollDirection, target, window,
 };
+
+const TRUNCATED_SEARCH_RETRY: Duration = Duration::from_millis(50);
 
 pub fn execute(
     ctx: &mut VerbContext<'_>,
@@ -59,9 +63,7 @@ pub fn execute(
         let moved = matches!(outcome.readback, Some(Readback::Scroll { moved: true, .. }));
         act::record(ctx, &app, &mut reply, outcome);
         let stop = if let Some(text) = until {
-            let result = ctx.engine.search(&app, text, None, ctx.deadline);
-            let hits = ctx.result(result, Some(&app))?;
-            hits.hits.iter().any(|hit| hit.visible) || !moved
+            search_until_conclusive(ctx, &app, text)? || !moved
         } else {
             to_end && end
         };
@@ -76,6 +78,37 @@ fn window_target(ctx: &mut VerbContext<'_>, app: &AppId) -> Result<Target, VerbE
     Ok(Target::Id {
         id: window::select_window(ctx, app, None)?,
     })
+}
+
+fn search_until_conclusive(
+    ctx: &mut VerbContext<'_>,
+    app: &AppId,
+    text: &str,
+) -> Result<bool, VerbError> {
+    loop {
+        if ctx.deadline.is_expired() {
+            return Err(incomplete_query(ctx, app));
+        }
+        let result = ctx.engine.search(app, text, None, ctx.deadline);
+        let hits = ctx.result(result, Some(app))?;
+        let visible = hits.hits.iter().any(|hit| hit.visible);
+        if visible || hits.truncated.is_none() {
+            return Ok(visible);
+        }
+        crate::wait::deadline::sleep(ctx.deadline.remaining().min(TRUNCATED_SEARCH_RETRY));
+    }
+}
+
+fn incomplete_query(ctx: &mut VerbContext<'_>, app: &AppId) -> VerbError {
+    let error: EngineError = AdapterError::timeout(
+        "CoreGraphics window inventory stalled before the query could rule out a match",
+    )
+    .with_details(serde_json::json!({
+        "kind": WINDOW_INVENTORY_TIMEOUT_KIND,
+        "retryable": true,
+    }))
+    .into();
+    VerbError::engine(error, ctx.session, Some(app))
 }
 
 /// A block takes no ref (§A2), so a refusal naming several blocks with the label lists none: numbering them would
@@ -100,3 +133,7 @@ fn perform(
         refusal
     })
 }
+
+#[cfg(test)]
+#[path = "scroll_tests.rs"]
+mod tests;
