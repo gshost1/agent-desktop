@@ -44,9 +44,6 @@ pub struct ObservationMode {
     pub leave_rows_unread: bool,
     /// Read text content for a search, rather than only control values.
     pub text_content: bool,
-    /// The read proves saved-ref identity over the whole window, so row-skipping
-    /// settle observations must not rewrite it into a partial row read.
-    pub identity_proof: bool,
 }
 
 impl ObservationRequest {
@@ -96,7 +93,6 @@ impl ObservationRequest {
                 identity_only: false,
                 leave_rows_unread: false,
                 text_content: false,
-                identity_proof: false,
             },
         }
     }

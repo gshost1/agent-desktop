@@ -4,7 +4,6 @@ pub(crate) mod act;
 mod act_target;
 pub(crate) mod action_for;
 mod action_settle;
-mod action_settle_probe;
 mod app_locks;
 pub(crate) mod app_state;
 pub(crate) mod closest;
@@ -25,8 +24,6 @@ mod fake_menubar_read;
 mod fake_read_effects;
 #[cfg(test)]
 mod fake_renderer;
-#[cfg(test)]
-mod fake_rows;
 #[cfg(test)]
 mod fake_strict;
 #[cfg(test)]
@@ -63,5 +60,4 @@ pub(crate) mod wait;
 pub(crate) mod window_binding;
 pub(crate) mod window_ids;
 pub(crate) mod window_inventory;
-mod window_poll;
 mod window_read;

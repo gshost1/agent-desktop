@@ -144,9 +144,6 @@ impl ObservationOps for FakeAdapter {
             renderer
                 .observation_flags
                 .push(request.observation_mode.force_renderer_accessibility);
-            renderer
-                .rows_unread
-                .push(request.observation_mode.leave_rows_unread);
         }
         match root {
             ObservationRoot::Window(window) => {
@@ -184,7 +181,7 @@ impl ObservationOps for FakeAdapter {
                             "Missing fake window tree",
                         )
                     })?;
-                super::fake_rows::observed_tree(&root, tree, request)
+                observed_tree(&root, tree)
             }
             ObservationRoot::Application {
                 app: owner,

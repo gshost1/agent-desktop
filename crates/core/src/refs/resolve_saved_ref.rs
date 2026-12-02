@@ -254,9 +254,7 @@ pub(crate) fn whole_window_request(
         ..TreeOptions::default()
     }
     .with_ref_identity_bounds();
-    let mut request = ObservationRequest::snapshot(&options, deadline).validate()?;
-    request.observation_mode.identity_proof = true;
-    Ok(request)
+    ObservationRequest::snapshot(&options, deadline).validate()
 }
 
 pub(crate) fn observe_window(

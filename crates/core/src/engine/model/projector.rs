@@ -87,8 +87,11 @@ fn projects_as_container(node: &AccessibilityNode) -> bool {
             && (has_interactive_descendant(node) || has_unread_rows(node)))
 }
 
-fn rows_below_for(node: &AccessibilityNode) -> Option<u32> {
-    if !crate::tree::roles::is_row_container_role(&node.role) {
+fn rows_below_for(kind: &BlockKind, node: &AccessibilityNode) -> Option<u32> {
+    if !matches!(
+        kind,
+        BlockKind::List | BlockKind::Table | BlockKind::Outline
+    ) {
         return None;
     }
     let total = node.children_count?;
@@ -253,7 +256,7 @@ impl<'a> Projector<'a> {
             labels.pop();
         }
         let kind = block_kind_for(&node.role);
-        let rows_below = rows_below_for(node);
+        let rows_below = rows_below_for(&kind, node);
         if items.is_empty() && rows_below.is_none() && is_control(node) {
             return self.visit_control(node, path, labels);
         }

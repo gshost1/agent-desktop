@@ -26,12 +26,6 @@ fn table_window(row_name: &str) -> crate::AccessibilityNode {
     root
 }
 
-fn table_in(
-    fake: &FakeAdapter,
-) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, crate::AccessibilityNode>> {
-    fake.trees.lock().unwrap()
-}
-
 fn table_mut(
     trees: &mut std::collections::HashMap<String, crate::AccessibilityNode>,
 ) -> &mut crate::AccessibilityNode {
@@ -42,25 +36,15 @@ fn table_mut(
         .unwrap()
 }
 
-fn cut_rows_on_final_read(fake: &FakeAdapter) {
-    let is_final = fake
-        .seams
-        .lock()
-        .unwrap()
-        .effects
-        .renderer
-        .rows_unread
-        .last()
-        .is_some_and(|unread| !*unread);
-    if is_final {
-        let mut trees = table_in(fake);
-        let table = table_mut(&mut trees);
-        table.children.clear();
-        table.children_count = Some(1);
-    }
+fn truncate_table(fake: &FakeAdapter) {
+    let mut trees = fake.trees.lock().unwrap();
+    let table = table_mut(&mut trees);
+    table.children.clear();
+    table.children_count = Some(1);
+    table.subtree_truncated = true;
 }
 
-fn change_row_button_until_the_final_read(fake: &FakeAdapter) {
+fn change_row_button_until_reads_fail(fake: &FakeAdapter) {
     let action_reads = fake
         .seams
         .lock()
@@ -78,7 +62,7 @@ fn change_row_button_until_the_final_read(fake: &FakeAdapter) {
         fake.seams.lock().unwrap().effects.fail_reads = true;
         return;
     }
-    let mut trees = table_in(fake);
+    let mut trees = fake.trees.lock().unwrap();
     table_mut(&mut trees).children[0].children[0].identity.value = Some(read_index.to_string());
 }
 
@@ -95,7 +79,7 @@ fn fixture() -> (LegacyEngine<FakeAdapter>, crate::AppId, Deadline) {
     (engine, app, deadline)
 }
 
-fn act_on(
+fn click_run(
     engine: &LegacyEngine<FakeAdapter>,
     app: &crate::AppId,
     deadline: Deadline,
@@ -131,36 +115,21 @@ fn verify_click(engine: &LegacyEngine<FakeAdapter>) {
 }
 
 #[test]
-fn rows_cut_from_a_full_final_read_stay_unknown_instead_of_becoming_removals() {
+fn a_poll_truncated_inside_a_table_marks_the_changes_as_overflow() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, deadline) = fixture();
     let before = engine.model(&app, None, &deadline).unwrap();
     verify_click(&engine);
-    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
-        fake.seams
-            .lock()
-            .unwrap()
-            .effects
-            .renderer
-            .rows_unread
-            .clear();
-        fake.seams.lock().unwrap().effects.on_read = Some(cut_rows_on_final_read);
-    });
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(truncate_table);
 
-    let outcome = act_on(&engine, &app, deadline, None);
+    let outcome = click_run(&engine, &app, deadline, Some("button"));
 
-    assert!(outcome.changes.overflow);
     assert_eq!(outcome.changes.from, before.version);
-    assert_eq!(outcome.changes.to, before.version);
-    assert!(
-        outcome.changes.records.is_empty(),
-        "records: {:?}",
-        outcome.changes.records
-    );
+    assert!(outcome.changes.overflow);
     engine
         .with_state(&app, deadline, |_, state, _| {
-            assert_eq!(state.history.latest(), Some(&before));
+            assert!(state.history.latest().unwrap().truncated.is_some());
             Ok(())
         })
         .unwrap();
@@ -180,27 +149,18 @@ fn a_failed_final_read_keeps_the_last_committed_poll_model() {
     let before = engine.model(&app, None, &deadline).unwrap();
     verify_click(&engine);
     engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
-        fake.seams.lock().unwrap().effects.on_read = Some(change_row_button_until_the_final_read);
+        fake.seams.lock().unwrap().effects.on_read = Some(change_row_button_until_reads_fail);
     });
 
-    let outcome = act_on(&engine, &app, deadline, Some("button"));
+    let outcome = click_run(&engine, &app, deadline, Some("button"));
 
     assert!(outcome.changes.overflow);
     assert_eq!(outcome.changes.from, before.version);
-    assert!(
-        outcome.changes.to > before.version,
-        "changes: {:?}",
-        outcome.changes
-    );
-    assert!(
-        !outcome.changes.records.is_empty(),
-        "changes: {:?}",
-        outcome.changes
-    );
+    assert!(outcome.changes.to > before.version);
+    assert!(!outcome.changes.records.is_empty());
     engine
         .with_state(&app, deadline, |_, state, _| {
-            let latest = state.history.latest().unwrap();
-            assert_eq!(latest.version, outcome.changes.to);
+            assert_eq!(state.history.latest().unwrap().version, outcome.changes.to);
             Ok(())
         })
         .unwrap();

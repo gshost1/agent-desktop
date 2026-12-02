@@ -8,7 +8,6 @@ pub(super) struct FakeRenderer {
     pub(super) activations: Vec<ProcessIdentity>,
     pub(super) activation_error: Option<AdapterError>,
     pub(super) observation_flags: Vec<bool>,
-    pub(super) rows_unread: Vec<bool>,
 }
 
 impl FakeRenderer {

@@ -227,15 +227,31 @@ fn a_menubar_read_is_capped_so_state_can_still_be_saved() {
 }
 
 #[test]
-fn poll_reads_group_their_ephemeral_probe_state() {
-    let source = include_str!("read_window.rs");
-    let start = source.find("pub(super) fn read_poll").unwrap();
-    let end = source[start..]
-        .find('{')
-        .map(|index| start + index)
-        .unwrap();
-    let signature = &source[start..end];
-    assert!(signature.contains("poll: WindowPoll"));
-    assert!(!signature.contains("probe_table"));
-    assert!(!source.contains("fn read_inner("));
+fn an_ordinary_read_cut_inside_a_table_returns_a_truncated_partial_model() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut root = tree("Ready", "axtok1:run");
+    let mut table = node("table", "Files");
+    table.children_count = Some(1);
+    table.subtree_truncated = true;
+    root.children[0].children.push(table);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), root);
+
+    let model = engine.model(&app, None, &deadline).unwrap();
+
+    assert!(model.truncated.is_some());
+    assert!(
+        model.windows[0]
+            .body
+            .items
+            .iter()
+            .any(|item| format!("{item:?}").contains("Run"))
+    );
 }
