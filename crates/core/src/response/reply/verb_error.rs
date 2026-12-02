@@ -4,7 +4,10 @@ use crate::{
     AppId, AppModel, EngineError, Item, NodeId, RefOwner, RefusalCode, SessionError, SessionState,
     Target,
     response::reply::menu_path_error,
-    view::render::{error::candidate_token, literal, token},
+    view::render::{
+        error::{candidate_exists, candidate_token},
+        literal, token,
+    },
 };
 
 const POINTER_HINT: &str = "add --pointer to let this command move it";
@@ -304,10 +307,18 @@ impl VerbError {
         }
         let mut printed = Vec::new();
         let mut refs = Vec::new();
+        let mut renderable = 0;
         for id in ids {
             let Some(model) = model else {
                 continue;
             };
+            if !candidate_exists(model, id) {
+                continue;
+            }
+            renderable += 1;
+            if renderable > 3 {
+                continue;
+            }
             let Some((candidate, number)) = candidate_token(model, state, app, id) else {
                 continue;
             };
@@ -319,10 +330,9 @@ impl VerbError {
         if printed.is_empty() {
             return;
         }
-        let shown: Vec<_> = printed.iter().take(3).cloned().collect();
-        let mut list = shown.join(", ");
-        if printed.len() > 3 {
-            list.push_str(&format!(", … {} more", printed.len() - 3));
+        let mut list = printed.join(", ");
+        if renderable > 3 {
+            list.push_str(&format!(", … {} more", renderable - 3));
         }
         if self.code == "locate_not_found" {
             self.message.push_str(&format!("; closest: {list}"));

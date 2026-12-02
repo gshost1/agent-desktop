@@ -261,3 +261,52 @@ fn unavailable_options_use_control_token_separators() {
         "[e1 select Size] has no option \"XL\"; options: S | M | L"
     );
 }
+
+#[test]
+fn only_printed_candidates_take_ref_numbers() {
+    let app = crate::AppId {
+        pid: 1,
+        name: "Editor".into(),
+        bundle_id: None,
+        started_ms: 1,
+    };
+    let controls: Vec<_> = (21..=25)
+        .map(|id| {
+            json!({"type": "control", "id": id, "stable": {"key": format!("k{id}"), "ambiguous": false},
+                   "name": format!("Edit {id}"), "role": "button", "value": null, "rebound": false,
+                   "state": {"states": [], "options": null, "actions": [], "visible": true}})
+        })
+        .collect();
+    let model: AppModel = serde_json::from_value(json!({
+        "app": app,
+        "version": 7,
+        "windows": [{
+            "id": 10,
+            "kind": "window",
+            "title": "Window",
+            "on_screen": true,
+            "body": {"id": 11, "kind": "group", "label": null, "rows_below": null, "items": controls}
+        }],
+        "menubar": null,
+        "focused": null,
+        "truncated": null
+    }))
+    .unwrap();
+    let error = EngineError {
+        code: RefusalCode::LocateAmbiguous,
+        message: "5 controls match \"Edit\"".into(),
+        candidates: (21..=25).map(NodeId).collect(),
+        details: None,
+    };
+    let mut state = MemorySessionState::new();
+    let error = VerbError::engine_with_model(error, &mut state, Some(&app), Some(&model));
+    assert_eq!(
+        error.message,
+        "5 controls match \"Edit\": [e1 button Edit 21], [e2 button Edit 22], [e3 button Edit 23], … 2 more"
+    );
+    assert_eq!(
+        error.details.unwrap()["candidates"],
+        json!(["e1", "e2", "e3"])
+    );
+    assert_eq!(state.next_number().to_string(), "e4");
+}

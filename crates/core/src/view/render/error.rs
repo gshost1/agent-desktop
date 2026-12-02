@@ -5,6 +5,10 @@ use super::{
     literal, token,
 };
 
+pub(crate) fn candidate_exists(model: &AppModel, id: NodeId) -> bool {
+    DeltaModel(Some(model)).find(id).is_some()
+}
+
 pub(crate) fn candidate_token(
     model: &AppModel,
     session: &mut dyn SessionState,
