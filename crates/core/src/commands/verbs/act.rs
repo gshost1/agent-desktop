@@ -92,9 +92,7 @@ pub(crate) fn reply(
         } else if matches!(observation.changes, Some(ChangesSince::Gone)) {
             full = Some("page changed: full view");
         } else {
-            if let Some(ChangesSince::Changes(since)) = &observation.changes
-                && (cursor != Some(changes.from) || since.to != changes.to)
-            {
+            if let Some(ChangesSince::Changes(since)) = &observation.changes {
                 changes = since.clone();
             }
             if closed_current(before.as_ref(), &observation.model, &changes) {
