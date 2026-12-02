@@ -27,7 +27,10 @@ pub(super) fn action(
         },
         EngineAction::Fill { text } => Action::SetValue(text.clone()),
         EngineAction::Type { text } => Action::TypeText(text.clone()),
-        EngineAction::Select { option } => Action::Select(option.clone()),
+        EngineAction::Select { option } => {
+            validate_option(model, id, option, request)?;
+            Action::Select(option.clone())
+        }
         EngineAction::SetChecked { checked: true } => Action::Check,
         EngineAction::SetChecked { checked: false } => Action::Uncheck,
         EngineAction::Expand { expanded: true } => Action::Expand,
@@ -77,6 +80,45 @@ pub(super) fn action(
         }
     };
     Ok((id, mapped))
+}
+
+fn validate_option(
+    model: &AppModel,
+    id: NodeId,
+    option: &str,
+    request: &EngineAction,
+) -> Result<(), EngineError> {
+    let Some(control) = model_walk::control(model, id) else {
+        return Ok(());
+    };
+    let Some(options) = control.state.options.as_ref() else {
+        return Ok(());
+    };
+    let matches: Vec<_> = options
+        .iter()
+        .filter(|candidate| candidate.as_str() == option)
+        .cloned()
+        .collect();
+    if matches.len() == 1 {
+        return Ok(());
+    }
+    let (code, details) = if matches.is_empty() {
+        (
+            RefusalCode::OptionUnavailable,
+            serde_json::json!({ "option": option, "options": options }),
+        )
+    } else {
+        (
+            RefusalCode::OptionAmbiguous,
+            serde_json::json!({ "option": option, "matches": matches }),
+        )
+    };
+    let mut error = refusal(
+        code,
+        "the requested option is not a single available choice",
+    );
+    error.details = Some(details);
+    Err(targeted(error, id, request))
 }
 
 pub(super) fn entry(state: &LegacyAppState, id: NodeId) -> Result<&RefEntry, EngineError> {
