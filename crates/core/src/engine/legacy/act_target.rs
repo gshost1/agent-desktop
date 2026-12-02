@@ -81,12 +81,7 @@ fn can_skip_target_refresh(
         return false;
     }
     match action {
-        EngineAction::Drag { to } => match to {
-            Target::Id { id: end } => {
-                tokened_entry(state, *end) && model_walk::contains(model, *end)
-            }
-            _ => false,
-        },
+        EngineAction::Drag { .. } => false,
         EngineAction::Scroll {
             to: ScrollTo::Into { id: into },
         } => tokened_entry(state, *into) && model_walk::contains(model, *into),

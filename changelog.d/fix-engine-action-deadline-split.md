@@ -5,3 +5,4 @@
 * Action deadlines are split across target lookup, delivery, settle polling, and the final read so slow windows cannot consume the whole operation before input is sent.
 * Multi-step snap and type commands reserve part of the caller's deadline for their later locate, screenshot, or action call.
 * Renderer accessibility activation no longer depends on whether an action needs the menubar.
+* Drag actions refresh their endpoints before delivery so moved controls cannot use stale screen coordinates.

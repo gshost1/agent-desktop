@@ -342,6 +342,10 @@ fn readback(model: &AppModel, id: NodeId, action: &EngineAction) -> Option<Readb
 mod deadline_tests;
 
 #[cfg(test)]
+#[path = "act_drag_tests.rs"]
+mod drag_tests;
+
+#[cfg(test)]
 #[path = "act_tests.rs"]
 mod tests;
 
