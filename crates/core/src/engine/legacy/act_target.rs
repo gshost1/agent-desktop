@@ -1,12 +1,13 @@
 use super::{
-    action_for, app_state::LegacyAppState, live_app::LiveApp, locate, locate_read, model_walk,
-    read_window_refresh,
+    action_for, app_state::LegacyAppState, live_app::LiveApp, locate, locate_read,
+    locator_description::LocatorDescription, model_walk, read_window_refresh,
 };
 use crate::refs::ref_identity::element_token;
 use crate::{
     AppModel, Deadline, EngineAction, EngineError, NodeId, PlatformAdapter, RefusalCode, ScrollTo,
     Target,
 };
+use std::collections::BTreeMap;
 
 pub(super) struct TargetRefresh<'a> {
     pub(super) target: &'a Target,
@@ -39,22 +40,43 @@ pub(super) fn refresh_target(
                 })
         }
         Target::Locate { locator } => {
-            locate_read::refresh_action(adapter, live, state, locator, refresh.deadline)
+            let model =
+                locate_read::refresh_action(adapter, live, state, locator, refresh.deadline)?;
+            ensure_action_evidence(&model, &state.descriptions, refresh.target)?;
+            Ok(model)
         }
         Target::Block { .. } => {
             let window = state
                 .history
                 .latest()
                 .and_then(|model| locate::window_hint(model, &state.descriptions, refresh.target));
-            read_window_refresh::refresh_action_or_default(
+            let model = read_window_refresh::refresh_action_or_default(
                 adapter,
                 live,
                 state,
                 window,
                 refresh.deadline,
-            )
+            )?;
+            ensure_action_evidence(&model, &state.descriptions, refresh.target)?;
+            Ok(model)
         }
     }
+}
+
+fn ensure_action_evidence(
+    model: &AppModel,
+    descriptions: &BTreeMap<NodeId, LocatorDescription>,
+    target: &Target,
+) -> Result<(), EngineError> {
+    if model.truncated.is_none() {
+        return Ok(());
+    }
+    if let Err(error) = locate::resolve(model, descriptions, target)
+        && error.code == RefusalCode::LocateAmbiguous
+    {
+        return Err(error);
+    }
+    Err(locate_read::incomplete_evidence(model))
 }
 
 fn can_skip_target_refresh(

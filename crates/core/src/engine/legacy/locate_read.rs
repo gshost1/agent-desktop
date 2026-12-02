@@ -1,8 +1,10 @@
 use super::{
-    app_state::LegacyAppState, live_app::LiveApp, locate, read_window, read_window_refresh,
-    window_read::WindowRead,
+    app_state::LegacyAppState, degraded_inventory, live_app::LiveApp, locate, read_window,
+    read_window_refresh, window_read::WindowRead,
 };
-use crate::{AppModel, Deadline, EngineError, EngineLocator, PlatformAdapter, RefusalCode};
+use crate::{
+    AdapterError, AppModel, Deadline, EngineError, EngineLocator, PlatformAdapter, RefusalCode,
+};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const STARTUP_MS: u128 = 2_000;
@@ -15,14 +17,36 @@ pub(super) fn refresh(
     deadline: Deadline,
 ) -> Result<AppModel, EngineError> {
     let model = read_window_refresh::refresh_locator(adapter, app, state, locator, deadline)?;
-    if deadline.remaining() >= std::time::Duration::from_millis(250)
+    let model = if deadline.remaining() >= std::time::Duration::from_millis(250)
         && may_be_incomplete(&model)
         && locate::candidates(&model, &state.descriptions, locator)
             .is_err_and(|error| error.code == RefusalCode::LocateNotFound)
     {
-        return read_window_refresh::refresh_locator(adapter, app, state, locator, deadline);
-    }
+        read_window_refresh::refresh_locator(adapter, app, state, locator, deadline)?
+    } else {
+        model
+    };
+    ensure_exhaustive(&model)?;
     Ok(model)
+}
+
+pub(super) fn ensure_exhaustive(model: &AppModel) -> Result<(), EngineError> {
+    if model.truncated.is_none() {
+        return Ok(());
+    }
+    Err(incomplete_evidence(model))
+}
+
+pub(super) fn incomplete_evidence(model: &AppModel) -> EngineError {
+    if degraded_inventory::cg_truncated(model) {
+        return degraded_inventory::incomplete_query();
+    }
+    AdapterError::timeout("The window read ended before locator evidence was complete")
+        .with_details(serde_json::json!({
+            "kind": "locator_incomplete",
+            "retryable": true,
+        }))
+        .into()
 }
 
 pub(super) fn refresh_action(

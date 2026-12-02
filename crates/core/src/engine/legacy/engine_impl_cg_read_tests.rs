@@ -153,7 +153,7 @@ fn failed_ax_inventory_returns_retryable_timeout_within_the_deadline() {
 }
 
 #[test]
-fn locate_and_text_wait_use_the_live_ax_snapshot() {
+fn locate_times_out_and_text_wait_uses_the_live_ax_snapshot() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -168,7 +168,12 @@ fn locate_and_text_wait_use_the_live_ax_snapshot() {
         nth: None,
         after: None,
     };
-    assert_eq!(engine.locate(&app, &locator, &deadline).unwrap().len(), 1);
+    let error = engine.locate(&app, &locator, &deadline).unwrap_err();
+    assert_eq!(error.code, RefusalCode::Timeout);
+    assert_eq!(
+        error.details.unwrap()["kind"],
+        WINDOW_INVENTORY_TIMEOUT_KIND
+    );
     assert!(
         engine
             .wait(

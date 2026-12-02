@@ -52,7 +52,7 @@ fn an_empty_window_retries_a_missing_locator_once() {
 }
 
 #[test]
-fn a_deadline_truncated_read_does_not_retry_a_missing_locator() {
+fn a_deadline_truncated_read_fails_a_missing_locator_before_send() {
     let _home = LegacyHome::new();
     let engine = LegacyEngine::new(FakeAdapter::new());
     let deadline = Deadline::after(5_000).unwrap();
@@ -67,8 +67,42 @@ fn a_deadline_truncated_read_does_not_retry_a_missing_locator() {
 
     let error = missing_click(&engine, deadline);
 
-    assert_eq!(error.code, RefusalCode::LocateNotFound);
+    assert_eq!(error.code, RefusalCode::DeadlineBeforeSend);
     assert_eq!(engine.adapter.reads.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_truncated_public_locate_read_times_out_instead_of_returning_a_partial_match() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut truncated = tree("Ready", "axtok1:run");
+    truncated.children[0].subtree_truncated = true;
+    truncated.children[0].children_count = Some(4);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), truncated);
+
+    let error = engine
+        .locate(
+            &app,
+            &EngineLocator::Match {
+                name: Some("Run".into()),
+                role: None,
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
+            &deadline,
+        )
+        .unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::Timeout);
 }
 
 #[test]
