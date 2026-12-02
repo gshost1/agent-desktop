@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 const MAX_STALE_READS: u32 = 3;
-const FINAL_AX_READ_RESERVE: Duration = Duration::from_millis(400);
+const FINAL_AX_READ_RESERVE: Duration = Duration::from_millis(150);
 
 pub(super) fn refresh_locator(
     adapter: &dyn PlatformAdapter,
