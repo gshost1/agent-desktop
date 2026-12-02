@@ -1,5 +1,6 @@
 use super::menu_level::{MenuLevel, is_enabled, submenu_of};
 use super::menu_path_errors as errors;
+use super::menu_segment_walk::{SegmentLevel, walk_segments};
 use crate::actions::ax_helpers::try_ax_action_or_err;
 use crate::tree::{AXElement, properties::element::element_for_pid, surface_read};
 use agent_desktop_core::actions::{menu_pick::MenuPick, menu_title_match::pick_menu_item};
@@ -7,7 +8,7 @@ use agent_desktop_core::{AdapterError, Deadline, DeliverySemantics};
 use std::time::{Duration, Instant};
 
 const OPEN_POLL: Duration = Duration::from_millis(25);
-const OPEN_WAIT: Duration = Duration::from_millis(500);
+const OPEN_WAIT: Duration = Duration::from_millis(1_500);
 const CLOSE_BUDGET_MS: u64 = 250;
 
 /// The item a menu path ends at, and the menu-bar item the walk had to open to read lazily built items.
@@ -56,30 +57,53 @@ fn walk(
         return Err(errors::segment_missing(0, first, &[]));
     };
     let bar = MenuLevel::read(&menubar, "AXMenuBarItem", until(deadline))?;
-    let mut item = pick(&bar, 0, first, deadline)?;
-    let top = item.clone();
-    for (index, segment) in segments.iter().enumerate().skip(1) {
-        let previous = &segments[index - 1];
-        let level = match submenu_of(&item, until(deadline))? {
-            Some(menu) => MenuLevel::read(&menu, "AXMenuItem", until(deadline))?,
-            None if opened.is_some() => return Err(errors::not_a_submenu(index - 1, previous)),
-            None => MenuLevel {
-                items: Vec::new(),
-                titles: Vec::new(),
-            },
-        };
-        let level = if needs_open(&level, segment) && opened.is_none() {
-            open(&top, deadline, opened)?;
-            reread_after_open(&item, segment, deadline)?
-        } else {
-            level
-        };
-        if level.is_empty() {
-            return Err(errors::not_a_submenu(index - 1, previous));
-        }
-        item = pick(&level, index, segment, deadline)?;
+    let top = pick(&bar, 0, first, deadline)?;
+    let root = top.clone();
+    walk_segments(
+        top,
+        segments,
+        |item| read_level(item, deadline),
+        |item| open_level(&root, item, deadline, opened),
+        |item, segment| reread_after_open(item, segment, deadline),
+    )
+}
+
+fn read_level(
+    item: &AXElement,
+    deadline: Deadline,
+) -> Result<SegmentLevel<AXElement>, AdapterError> {
+    let level = match submenu_of(item, until(deadline))? {
+        Some(menu) => MenuLevel::read(&menu, "AXMenuItem", until(deadline))?,
+        None => MenuLevel {
+            items: Vec::new(),
+            titles: Vec::new(),
+        },
+    };
+    Ok(SegmentLevel {
+        items: level.items,
+        titles: level.titles,
+    })
+}
+
+fn open_level(
+    root: &AXElement,
+    item: &AXElement,
+    deadline: Deadline,
+    opened: &mut Option<AXElement>,
+) -> Result<bool, AdapterError> {
+    if submenu_of(item, until(deadline))?.is_none() {
+        return Ok(false);
     }
-    Ok(item)
+    if opened.is_none() {
+        if !try_ax_action_or_err(root, "AXPress", deadline)? {
+            return Ok(false);
+        }
+        *opened = Some(root.clone());
+    }
+    if crate::tree::same_element(root, item) {
+        return Ok(true);
+    }
+    try_ax_action_or_err(item, "AXPress", deadline)
 }
 
 fn pick(
@@ -105,36 +129,18 @@ fn pick(
     }
 }
 
-fn needs_open(level: &MenuLevel, segment: &str) -> bool {
-    level.is_empty() || pick_menu_item(&level.title_refs(), segment) == MenuPick::Missing
-}
-
-fn open(
-    top: &AXElement,
-    deadline: Deadline,
-    opened: &mut Option<AXElement>,
-) -> Result<(), AdapterError> {
-    *opened = Some(top.clone());
-    try_ax_action_or_err(top, "AXPress", deadline)?;
-    Ok(())
-}
-
 fn reread_after_open(
     item: &AXElement,
     segment: &str,
     deadline: Deadline,
-) -> Result<MenuLevel, AdapterError> {
+) -> Result<SegmentLevel<AXElement>, AdapterError> {
     let started = Instant::now();
     loop {
-        let level = match submenu_of(item, until(deadline))? {
-            Some(menu) => MenuLevel::read(&menu, "AXMenuItem", until(deadline))?,
-            None => MenuLevel {
-                items: Vec::new(),
-                titles: Vec::new(),
-            },
-        };
+        let level = read_level(item, deadline)?;
         let waited = started.elapsed();
-        if !needs_open(&level, segment) || waited >= OPEN_WAIT || deadline.remaining() <= OPEN_POLL
+        if !super::menu_segment_walk::needs_hydration(&level.titles, segment)
+            || waited >= OPEN_WAIT
+            || deadline.remaining() <= OPEN_POLL
         {
             return Ok(level);
         }

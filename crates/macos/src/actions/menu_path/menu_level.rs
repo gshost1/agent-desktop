@@ -29,10 +29,6 @@ impl MenuLevel {
     pub(crate) fn title_refs(&self) -> Vec<&str> {
         self.titles.iter().map(String::as_str).collect()
     }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.items.is_empty()
-    }
 }
 
 /// The menu an item opens: its first child with the menu role.

@@ -6,3 +6,4 @@ pub(crate) mod menu_level;
 pub(crate) mod menu_path_errors;
 pub(crate) mod menu_path_press;
 pub(crate) mod menu_path_walk;
+pub(crate) mod menu_segment_walk;

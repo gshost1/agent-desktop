@@ -40,7 +40,7 @@ pub(crate) fn scroll_and_report(
             at_end: None,
         });
     }
-    let area = super::find_scroll_area(element, deadline)?;
+    let area = super::scroll_target::scroll_area_for(element, direction, deadline)?;
     let target = area.as_ref().unwrap_or(element);
     let read_within = |budget: Deadline| {
         super::scroll_page::capture_position(target, direction, budget.capped(POSITION_READ_BUDGET))

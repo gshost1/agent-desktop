@@ -3,6 +3,7 @@ use agent_desktop_core::{AdapterError, Deadline, DeliverySemantics, ErrorCode, W
 use std::time::{Duration, Instant};
 
 const VERIFY_LIMIT: Duration = Duration::from_millis(500);
+const RETRY_ACTIVATION_AFTER: Duration = Duration::from_millis(100);
 
 pub(crate) fn focused_app(
     deadline: Deadline,
@@ -105,14 +106,28 @@ fn focus_identity(
 fn focus_until(
     deadline: Deadline,
     mut is_frontmost: impl FnMut() -> Result<bool, AdapterError>,
-    activate: impl FnOnce() -> Result<bool, AdapterError>,
+    mut activate: impl FnMut() -> Result<bool, AdapterError>,
 ) -> Result<bool, AdapterError> {
     if is_frontmost().map_err(before_activation)? {
         return Ok(false);
     }
-    let delivered = activate()?;
+    let mut delivered = false;
+    let mut next_activation = Instant::now();
     let local_deadline = Instant::now() + VERIFY_LIMIT;
     loop {
+        if Instant::now() >= next_activation {
+            match activate() {
+                Ok(activated) => delivered |= activated,
+                Err(error) => {
+                    return Err(if delivered {
+                        after_delivery(error)
+                    } else {
+                        error
+                    });
+                }
+            }
+            next_activation += RETRY_ACTIVATION_AFTER;
+        }
         match is_frontmost() {
             Ok(true) => return Ok(delivered),
             Ok(false) => {}

@@ -16,6 +16,7 @@ pub(crate) mod scroll_search;
 mod scroll_search_step;
 mod scroll_search_value;
 mod scroll_signals;
+mod scroll_target;
 
 const MAX_SCROLL_AMOUNT: u32 = 1_000;
 
@@ -27,7 +28,7 @@ pub(crate) fn ax_scroll(
     deadline: Deadline,
 ) -> Result<(StepMechanism, bool), AdapterError> {
     validate_amount(amount)?;
-    let scroll_area = find_scroll_area(element, deadline)?;
+    let scroll_area = scroll_target::scroll_area_for(element, direction, deadline)?;
     let target = scroll_area.as_ref().unwrap_or(element);
     if policy.is_headed() {
         physical_wheel(target, direction, amount, deadline)?;

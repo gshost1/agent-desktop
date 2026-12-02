@@ -34,6 +34,26 @@ fn activation_requires_frontmost_readback() {
 }
 
 #[test]
+fn transient_system_focus_is_retried_until_the_target_is_frontmost() {
+    let activations = Cell::new(0);
+    let delivered = focus_until(
+        Deadline::standard().unwrap(),
+        || Ok(activations.get() >= 2),
+        || {
+            activations.set(activations.get() + 1);
+            if activations.get() == 1 {
+                std::thread::sleep(RETRY_ACTIVATION_AFTER + Duration::from_millis(10));
+            }
+            Ok(true)
+        },
+    )
+    .unwrap();
+
+    assert!(delivered);
+    assert!(activations.get() >= 2);
+}
+
+#[test]
 fn identity_and_permission_errors_before_activation_prevent_delivery() {
     for code in [
         ErrorCode::StaleRef,
