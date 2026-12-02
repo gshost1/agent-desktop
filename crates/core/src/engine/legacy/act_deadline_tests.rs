@@ -3,7 +3,7 @@ use crate::adapter::minimal_accessibility_node;
 use crate::engine::legacy::fake_adapter::FakeAdapter;
 use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::wait::deadline::{VirtualClock, sleep};
-use crate::{Deadline, Engine, EngineAction, EngineLocator, PointerButton, Target};
+use crate::{Deadline, Engine, EngineAction, EngineLocator, PointerButton, RendererKind, Target};
 use std::time::Duration;
 
 fn fixture() -> (LegacyEngine<FakeAdapter>, crate::AppId) {
@@ -80,6 +80,26 @@ fn a_non_menu_action_pre_read_does_not_read_the_menubar() {
 
     let seams = engine.adapter.seams.lock().unwrap();
     assert_eq!(seams.effects.reads.menubar.count, 0);
+}
+
+#[test]
+fn a_non_menu_action_pre_read_still_activates_renderer_accessibility() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app) = fixture();
+    let deadline = Deadline::standard().unwrap();
+    engine.adapter.seams.lock().unwrap().effects.renderer.kind = Some(RendererKind::Chromium);
+    let (target, action) = click_run();
+
+    engine.act(&app, &target, &action, &deadline).unwrap();
+
+    let seams = engine.adapter.seams.lock().unwrap();
+    assert_eq!(seams.effects.reads.menubar.count, 0);
+    assert_eq!(seams.effects.renderer.activations.len(), 1);
+    assert_eq!(
+        seams.effects.renderer.activations[0].pid.get(),
+        app.pid as u32
+    );
 }
 
 #[test]

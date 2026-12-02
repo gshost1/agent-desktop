@@ -4,3 +4,4 @@
 * Ref-targeted actions on platforms with live element tokens resolve the saved token directly instead of re-reading the whole window before delivery.
 * Action deadlines are split across target lookup, delivery, settle polling, and the final read so slow windows cannot consume the whole operation before input is sent.
 * Multi-step snap and type commands reserve part of the caller's deadline for their later locate, screenshot, or action call.
+* Renderer accessibility activation no longer depends on whether an action needs the menubar.

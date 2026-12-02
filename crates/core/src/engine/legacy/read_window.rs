@@ -253,7 +253,7 @@ impl WindowReader<'_> {
         let force_renderer_accessibility = state.renderer.request_accessibility(
             adapter,
             app,
-            refresh_menubar && !inventory.summaries.is_empty(),
+            !inventory.summaries.is_empty(),
             deadline,
         );
         let snapshots = read_snapshots::read(
