@@ -3,7 +3,10 @@ use crate::adapter::minimal_accessibility_node;
 use crate::engine::legacy::fake_adapter::FakeAdapter;
 use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::wait::deadline::{VirtualClock, sleep};
-use crate::{Deadline, Engine, EngineAction, EngineLocator, PointerButton, RendererKind, Target};
+use crate::{
+    AdapterError, Deadline, DeliverySemantics, Engine, EngineAction, EngineLocator, PointerButton,
+    RefusalCode, RendererKind, Target,
+};
 use std::time::Duration;
 
 fn fixture() -> (LegacyEngine<FakeAdapter>, crate::AppId) {
@@ -196,6 +199,49 @@ fn locate_action_caps_pre_read_budget_and_delivers_within_deadline() {
 
     assert_eq!(outcome.delivery, crate::Delivery::Delivered);
     assert_eq!(engine.adapter.actions.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_locate_that_exhausts_the_deadline_before_send_is_deadline_before_send() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app) = fixture();
+    let deadline = Deadline::after(15_000).unwrap();
+    engine.adapter.seams.lock().unwrap().effects.on_read = Some(|adapter| {
+        if adapter.reads.lock().unwrap().len() != 1 {
+            return;
+        }
+        adapter.seams.lock().unwrap().effects.on_read = None;
+        sleep(Duration::from_millis(15_000));
+    });
+    let (target, action) = click_run();
+
+    let error = engine.act(&app, &target, &action, &deadline).unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::DeadlineBeforeSend);
+    assert!(engine.adapter.actions.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_timeout_after_input_dispatch_stays_uncertain() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app) = fixture();
+    let deadline = Deadline::standard().unwrap();
+    *engine.adapter.next_action.lock().unwrap() =
+        Some(Err(AdapterError::timeout("input outcome unknown")
+            .with_disposition(DeliverySemantics::uncertain())));
+    let (target, action) = click_run();
+
+    let outcome = engine.act(&app, &target, &action, &deadline).unwrap();
+
+    assert!(matches!(
+        outcome.delivery,
+        crate::Delivery::Uncertain {
+            code: RefusalCode::Timeout,
+            ..
+        }
+    ));
 }
 
 #[test]

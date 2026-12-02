@@ -11,7 +11,7 @@ use std::time::Duration;
 use crate::{
     Action, ActionOutcome, ActionRequest, ActionResult, AdapterError, AppId, AppModel,
     CommandContext, Deadline, Delivery, DeliverySemantics, EngineAction, EngineError,
-    EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback,
+    EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback, RefusalCode,
     SCROLL_ACTION_UNAVAILABLE_KIND, ScrollTo, Target,
 };
 
@@ -238,6 +238,17 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 readback,
             })
         })
+        .map_err(deadline_before_send)
+    }
+}
+
+fn deadline_before_send(error: EngineError) -> EngineError {
+    if error.code != RefusalCode::Timeout {
+        return error;
+    }
+    EngineError {
+        code: RefusalCode::DeadlineBeforeSend,
+        ..error
     }
 }
 

@@ -236,7 +236,7 @@ fn macos_exact_window_focus_refusal_is_mapped_before_delivery() {
 }
 
 #[test]
-fn press_does_not_relabel_plain_timeouts_or_errors_after_sending() {
+fn press_maps_unsent_timeouts_and_preserves_errors_after_sending() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -260,7 +260,7 @@ fn press_does_not_relabel_plain_timeouts_or_errors_after_sending() {
         };
         let message = "App was busy";
         let error = press_with_error(AdapterError::timeout(message).unsent()).unwrap_err();
-        assert_eq!(error.code, RefusalCode::Timeout);
+        assert_eq!(error.code, RefusalCode::DeadlineBeforeSend);
         assert_eq!(error.message, message);
 
         let message = refusal.message.clone();
