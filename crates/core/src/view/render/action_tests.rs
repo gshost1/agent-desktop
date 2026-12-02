@@ -205,3 +205,64 @@ fn a_reorder_past_a_full_delta_cap_is_counted_as_moved() {
         reply.effects
     );
 }
+
+#[test]
+fn churning_background_controls_print_only_in_the_churn_line() {
+    let app = crate::AppId {
+        pid: 1,
+        bundle_id: None,
+        name: "Editor".into(),
+        started_ms: 1,
+    };
+    let mut progress = control(30, "Progress");
+    let Item::Control(control) = &mut progress else {
+        unreachable!()
+    };
+    control.value = Some("10%".into());
+    let before = model(&app, 7, vec![window(10, WindowKind::Window, "Old", vec![])]);
+    let after = model(
+        &app,
+        8,
+        vec![window(10, WindowKind::Window, "Old", vec![progress])],
+    );
+    let changes = ChangeSet {
+        from: 7,
+        to: 8,
+        records: vec![Change::Value {
+            id: NodeId(30),
+            old: Some("0%".into()),
+            new: Some("10%".into()),
+        }],
+        churn: vec![NodeId(30)],
+        overflow: false,
+    };
+    let outcome = ActionOutcome {
+        target: NodeId(12),
+        delivery: Delivery::Delivered,
+        settle: Settle::Quiet { ms: 1 },
+        changes: changes.clone(),
+        readback: None,
+    };
+    let mut session = MemorySessionState::new();
+    let reply = render(
+        &mut session,
+        &app,
+        vec![outcome],
+        &EngineAction::Click {
+            count: 1,
+            button: PointerButton::Left,
+        },
+        Picture {
+            before: Some(&before),
+            after: Some(&after),
+            changes: &changes,
+            full: None,
+            quit: false,
+            implicit_type: false,
+        },
+    );
+    assert_eq!(
+        reply.effects,
+        "~ also changing on its own: 1 place (not listed)\n"
+    );
+}

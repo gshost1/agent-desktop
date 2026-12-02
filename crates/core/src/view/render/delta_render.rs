@@ -64,6 +64,7 @@ impl<'a> Delta<'a, '_> {
             .records
             .iter()
             .filter(|change| !opened(change))
+            .filter(|change| self.own(change) || !churned(change, &changes.churn))
             .collect();
         let ordered: Vec<_> = ordered
             .iter()
@@ -196,4 +197,25 @@ fn categories(change: &Change) -> [usize; 5] {
         Change::Moved { .. } => [0, 0, 0, 0, 1],
         _ => [0, 0, 0, 1, 0],
     }
+}
+
+fn churned(change: &Change, churn: &[crate::NodeId]) -> bool {
+    let id = match change {
+        Change::Added { item, .. } => crate::view::render::delta_model::item_id(item),
+        Change::Removed { id, .. }
+        | Change::Replaced { id, .. }
+        | Change::BlockMeta { id, .. }
+        | Change::WindowMeta { id, .. }
+        | Change::Text { id, .. }
+        | Change::Value { id, .. }
+        | Change::States { id, .. }
+        | Change::Moved { id, .. }
+        | Change::WindowClosed { id }
+        | Change::MenuClosed { id } => *id,
+        Change::Title { window, .. } => *window,
+        Change::WindowOpened { window } => window.id,
+        Change::MenuOpened { menu } => menu.id,
+        Change::Truncated { .. } | Change::Focus { .. } => return false,
+    };
+    churn.contains(&id)
 }
