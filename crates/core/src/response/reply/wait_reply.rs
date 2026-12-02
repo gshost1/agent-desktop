@@ -1,11 +1,14 @@
 use crate::WaitOutcome;
 
+use super::reply_refs::ReplyRefs;
+
 #[derive(Debug)]
 pub struct WaitReply {
     pub outcome: WaitOutcome,
     pub arguments: String,
     pub notes: String,
     pub effects: String,
+    pub refs: ReplyRefs,
 }
 
 impl WaitReply {

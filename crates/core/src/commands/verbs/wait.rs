@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use crate::{
-    EngineLocator, Reply, Target, VerbError, WaitCondition, WaitReply,
+    EngineLocator, Reply, ReplyRefs, Target, VerbError, WaitCondition, WaitReply,
     view::render::{delta_render, header, literal, token},
 };
 
@@ -47,7 +47,7 @@ pub fn execute(ctx: &mut VerbContext<'_>, spec: WaitSpec) -> Result<Reply, VerbE
     let failure = failure(&failure_spec, ctx);
     let result = ctx.engine.wait(&app, &condition, ctx.deadline);
     let outcome = ctx.result(result, Some(&app))?;
-    let effects = effects(ctx, &app, &outcome)?;
+    let (effects, refs) = effects(ctx, &app, &outcome)?;
     if !outcome.met {
         let (what, preposition) = failure;
         let mut error = VerbError::new(
@@ -67,6 +67,7 @@ pub fn execute(ctx: &mut VerbContext<'_>, spec: WaitSpec) -> Result<Reply, VerbE
         arguments,
         notes: header::render_notes(&ctx.session.notes()),
         effects: effects.unwrap_or_default(),
+        refs,
     })))
 }
 
@@ -74,19 +75,16 @@ fn effects(
     ctx: &mut VerbContext<'_>,
     app: &crate::AppId,
     outcome: &crate::WaitOutcome,
-) -> Result<Option<String>, VerbError> {
+) -> Result<(Option<String>, ReplyRefs), VerbError> {
     let empty = outcome.changes.records.is_empty() && outcome.changes.churn.is_empty();
     if empty {
-        return Ok((!outcome.met).then(|| "no visible page change\n".into()));
+        let text = (!outcome.met).then(|| "no visible page change\n".into());
+        return Ok((text, ReplyRefs::default()));
     }
     let result = ctx.engine.model(app, None, ctx.deadline);
     let model = ctx.result(result, Some(app))?;
-    Ok(Some(delta_render::effects(
-        ctx.session,
-        app,
-        Some(&model),
-        &outcome.changes,
-    )))
+    let (text, refs) = delta_render::effects(ctx.session, app, Some(&model), &outcome.changes);
+    Ok((Some(text), refs))
 }
 
 fn remember_identity(

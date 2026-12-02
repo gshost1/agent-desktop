@@ -1,6 +1,6 @@
 use std::{collections::HashSet, fmt::Write};
 
-use crate::{AppId, AppModel, Change, ChangeSet, SessionState};
+use crate::{AppId, AppModel, Change, ChangeSet, ReplyRefs, SessionState};
 
 use super::{
     delta::Delta,
@@ -15,7 +15,7 @@ pub(crate) fn effects(
     app: &AppId,
     model: Option<&AppModel>,
     changes: &ChangeSet,
-) -> String {
+) -> (String, ReplyRefs) {
     let mut delta = Delta {
         numbers: Numbers::new(session, app),
         before: DeltaModel(None),
@@ -34,7 +34,7 @@ pub(crate) fn effects(
             session.remember_ref_identity(*number, identity);
         }
     }
-    out
+    (out, refs)
 }
 
 impl<'a> Delta<'a, '_> {

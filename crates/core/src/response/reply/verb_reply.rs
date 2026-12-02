@@ -166,7 +166,12 @@ impl Reply {
                 data
             }
             Self::Apps(apps) => json!({"apps": apps}),
-            Self::Wait(wait) => json!({"outcome": wait.outcome}),
+            Self::Wait(wait) => {
+                let mut data = json!({"outcome": wait.outcome});
+                wait.refs.annotate(&mut data);
+                data
+            }
+
             Self::Note(note) => json!(note),
             Self::Steps(steps) => json!({"steps": step_values(steps)}),
         }
