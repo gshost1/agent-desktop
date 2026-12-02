@@ -5,7 +5,7 @@ mod dispatch;
 use std::{env, io, process::ExitCode};
 
 use agent_desktop_core::{Reply, VerbError};
-use clap::{Parser, error::ErrorKind};
+use clap::error::ErrorKind;
 
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -19,9 +19,8 @@ fn main() -> ExitCode {
     }
 
     let (command, json) = cli::error_context(&args);
-    let args = match cli::Cli::try_parse_from(
-        std::iter::once("deskref".into()).chain(cli::text_args(&args, command)),
-    ) {
+    let command = command.to_owned();
+    let args = match cli::parse(args) {
         Ok(args) => args,
         Err(error)
             if matches!(
@@ -32,11 +31,11 @@ fn main() -> ExitCode {
             print!("{error}");
             return ExitCode::SUCCESS;
         }
-        Err(error) => return emit_error(command, json, &cli::usage_error(error)),
+        Err(error) => return emit_error(&command, json, &cli::usage_error(error)),
     };
     let verb = match cli::verb(args.command, io::stdin().lock()) {
         Ok(verb) => verb,
-        Err(error) => return emit_error(command, args.json, &error),
+        Err(error) => return emit_error(&command, args.json, &error),
     };
     let session = args.session.or_else(|| env::var("DESKREF_SESSION").ok());
     let name = verb.name();

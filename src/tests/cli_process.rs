@@ -204,6 +204,19 @@ fn script(text: &str, engine: &str) -> Output {
 }
 
 #[test]
+fn do_accepts_a_single_step_without_stdin() {
+    let output = deskref()
+        .args(["do", "note", "one", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    let value = reply(&output);
+    assert_eq!(value["data"]["steps"].as_array().unwrap().len(), 1);
+    assert_eq!(value["data"]["steps"][0]["command"], "note");
+    assert_eq!(value["data"]["steps"][0]["data"]["notes"], json!(["one"]));
+}
+
+#[test]
 fn do_parses_the_entire_script_before_starting_the_engine() {
     let output = script("open Editor\n# comment\ndrag e1\n", "legacy");
     assert_eq!(output.status.code(), Some(2));

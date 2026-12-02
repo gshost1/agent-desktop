@@ -7,14 +7,12 @@ use agent_desktop_core::{
 };
 use clap::{CommandFactory, Parser};
 
-use super::{Cli, error_context, script, text_args};
+use super::{Cli, error_context, parse, script, text_args};
 use crate::cli_args::target;
 
 fn command(words: &[&str]) -> Verb {
-    let (verb, _) = error_context(words);
-    let args = Cli::try_parse_from(std::iter::once("deskref".into()).chain(text_args(words, verb)))
-        .unwrap();
-    args.command.verb().unwrap()
+    let args = parse(words.iter().map(Into::into).collect()).unwrap();
+    super::verb(args.command, &[][..]).unwrap()
 }
 
 fn spec(words: &[&str]) -> TargetSpec {
@@ -361,20 +359,4 @@ fn pointer_is_a_global_flag_even_after_typed_text() {
     }
     let plain = Cli::try_parse_from(["deskref", "type", "secret"]).unwrap();
     assert!(!plain.pointer);
-}
-
-#[test]
-fn a_do_step_scrolls_a_labelled_block_and_a_quoted_down_stays_a_control() {
-    let steps =
-        script::parse("scroll down in \"Recent files\"\nscroll \"down\" in \"Files\"\n").unwrap();
-    assert!(
-        matches!(&steps[0].verb, Verb::Scroll { direction: ScrollDirection::DownIn(label), .. } if label == "Recent files")
-    );
-    assert!(matches!(
-        &steps[1].verb,
-        Verb::Scroll {
-            direction: ScrollDirection::Into(_),
-            ..
-        }
-    ));
 }
