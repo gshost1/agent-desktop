@@ -215,10 +215,7 @@ impl ObservationOps for FakeAdapter {
         entry: &RefEntry,
         _deadline: Deadline,
     ) -> Result<NativeHandle, AdapterError> {
-        if let Some(error) = self.seams.lock().unwrap().strict_error.take() {
-            return Err(error);
-        }
-        Ok(NativeHandle::new(entry.clone()))
+        super::fake_strict::resolve(self, entry)
     }
 
     fn get_live_element(
@@ -275,6 +272,7 @@ impl ActionOps for FakeAdapter {
         self.actions.lock().unwrap().push(request);
         let after = {
             let mut seams = self.seams.lock().unwrap();
+            seams.effects.reads_at_action = Some(self.reads.lock().unwrap().len());
             seams.effects.last_token = handle
                 .downcast_ref::<RefEntry>()
                 .unwrap()

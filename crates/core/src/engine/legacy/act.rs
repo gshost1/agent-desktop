@@ -52,7 +52,16 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 read_window::refresh_with_focus(&self.adapter, live, state, None, deadline)?
             } else {
                 (
-                    act_target::refresh_target(&self.adapter, live, state, target, deadline)?,
+                    act_target::refresh_target(
+                        &self.adapter,
+                        live,
+                        state,
+                        act_target::TargetRefresh {
+                            target,
+                            action,
+                            deadline,
+                        },
+                    )?,
                     None,
                 )
             };

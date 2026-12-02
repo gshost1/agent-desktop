@@ -25,6 +25,8 @@ mod fake_read_effects;
 #[cfg(test)]
 mod fake_renderer;
 #[cfg(test)]
+mod fake_strict;
+#[cfg(test)]
 mod fake_system;
 mod inventory_model;
 pub(crate) mod legacy_engine;

@@ -54,7 +54,7 @@ fn explicit_window_presses_route_by_fresh_focus() {
         .unwrap()
         .effects
         .system
-        .window_lists = [initial, shifted].into();
+        .window_lists = [shifted].into();
     press(&engine, &app, windows[0].id, true, &deadline).unwrap();
 
     let seams = engine.adapter.seams.lock().unwrap();

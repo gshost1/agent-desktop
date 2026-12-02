@@ -81,3 +81,37 @@ fn a_non_menu_action_pre_read_does_not_read_the_menubar() {
     let seams = engine.adapter.seams.lock().unwrap();
     assert_eq!(seams.effects.reads.menubar.count, 0);
 }
+
+#[test]
+fn ref_id_click_with_retained_token_skips_pre_action_tree_walk() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app) = fixture();
+    let deadline = Deadline::after(15_000).unwrap();
+    let id = engine
+        .locate(
+            &app,
+            &EngineLocator::Match {
+                name: Some("Run".into()),
+                role: None,
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
+            &deadline,
+        )
+        .unwrap()[0];
+    engine.adapter.reads.lock().unwrap().clear();
+
+    let outcome = engine
+        .act(&app, &Target::Id { id }, &click_run().1, &deadline)
+        .unwrap();
+
+    assert_eq!(outcome.delivery, crate::Delivery::Delivered);
+    assert_eq!(engine.adapter.actions.lock().unwrap().len(), 1);
+    assert_eq!(
+        engine.adapter.seams.lock().unwrap().effects.reads_at_action,
+        Some(0)
+    );
+}
