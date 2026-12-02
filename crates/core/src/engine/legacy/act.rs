@@ -6,12 +6,17 @@ use super::{
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::tree::state::{SECURE, SECURE_VALUE_MASK, has_state};
 use crate::wait::deadline::enter_scope;
+use std::time::Duration;
+
 use crate::{
     Action, ActionOutcome, ActionRequest, ActionResult, AdapterError, AppId, AppModel,
     CommandContext, Deadline, Delivery, DeliverySemantics, EngineAction, EngineError,
     EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback,
     SCROLL_ACTION_UNAVAILABLE_KIND, ScrollTo, Target,
 };
+
+const LOCATE_READ_CAP: Duration = Duration::from_secs(6);
+const DELIVERY_RESERVE_CAP: Duration = Duration::from_millis(1_500);
 
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     pub(super) fn act_on(
@@ -48,8 +53,9 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             _ => None,
         };
         self.with_state(app, deadline, |live, state, file| {
+            let locate_deadline = action_locate_deadline(deadline);
             let (before, focused_window) = if menu.is_some() {
-                read_window::refresh_with_focus(&self.adapter, live, state, None, deadline)?
+                read_window::refresh_with_focus(&self.adapter, live, state, None, locate_deadline)?
             } else {
                 (
                     act_target::refresh_target(
@@ -59,7 +65,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         act_target::TargetRefresh {
                             target,
                             action,
-                            deadline,
+                            deadline: locate_deadline,
                         },
                     )?,
                     None,
@@ -67,6 +73,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             };
             state.save(file)?;
             let _scope = enter_scope(Some(deadline));
+            let delivery_deadline = action_delivery_deadline(deadline);
             let mut scroll_position = None;
             let (id, window, delivery) = if let Some(segments) = menu {
                 let id = before
@@ -79,10 +86,10 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     pid: live.info.pid,
                     segments: segments.clone(),
                 };
-                live.verify(&self.adapter, deadline)?;
+                live.verify(&self.adapter, delivery_deadline)?;
                 let delivery = delivery_for::result(
                     &live.info.name,
-                    self.adapter.press_menu_path(&request, deadline),
+                    self.adapter.press_menu_path(&request, delivery_deadline),
                 )?;
                 (id, None, delivery)
             } else if let EngineAction::Press { key, in_target } = action
@@ -92,7 +99,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 let id = locate::resolve(&before, &state.descriptions, target)?;
                 let window = model_walk::window_of(&before, id);
                 let combo = action_for::key_combo(&self.adapter, key)?;
-                let lease = press::prepare(&self.adapter, live, deadline)?;
+                let lease = press::prepare(&self.adapter, live, delivery_deadline)?;
                 let focused = if *in_target {
                     None
                 } else {
@@ -136,17 +143,17 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     }
                     let handle = self
                         .adapter
-                        .resolve_element_strict(entry, deadline)
+                        .resolve_element_strict(entry, delivery_deadline)
                         .map_err(|error| delivery_for::adapter_refusal(&live.info.name, error))?;
                     let request = SelectTextRequest {
                         text: text.clone(),
                         before: prefix.clone(),
                         after: suffix.clone(),
                     };
-                    live.verify(&self.adapter, deadline)?;
+                    live.verify(&self.adapter, delivery_deadline)?;
                     let delivery = delivery_for::result(
                         &live.info.name,
-                        self.adapter.select_text(&handle, &request, deadline),
+                        self.adapter.select_text(&handle, &request, delivery_deadline),
                     )?;
                     (model_walk::window_of(&before, id), delivery)
                 } else {
@@ -155,14 +162,14 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         action_for::action(&self.adapter, &before, state, dispatch, action)?;
                     let entry = action_for::entry(state, dispatch_id)?;
                     let window = model_walk::window_of(&before, dispatch_id);
-                    live.verify(&self.adapter, deadline)?;
+                    live.verify(&self.adapter, delivery_deadline)?;
                     let mapped_is_scroll = matches!(mapped, Action::Scroll(..));
                     let scroll = (block_target || window_scroll) && mapped_is_scroll;
                     let context = CommandContext::default().with_headed(self.pointer_input);
-                    let request = action_for::request(&context, mapped, deadline);
+                    let request = action_for::request(&context, mapped, delivery_deadline);
                     let delivery = if scroll {
                         let (delivery, position) =
-                            scroll_block(&self.adapter, live, entry, request, deadline)?;
+                            scroll_block(&self.adapter, live, entry, request, delivery_deadline)?;
                         scroll_position = position;
                         delivery
                     } else {
@@ -232,6 +239,17 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             })
         })
     }
+}
+
+fn action_locate_deadline(deadline: Deadline) -> Deadline {
+    let remaining = deadline.remaining();
+    deadline.capped((remaining / 2).min(LOCATE_READ_CAP))
+}
+
+fn action_delivery_deadline(deadline: Deadline) -> Deadline {
+    let remaining = deadline.remaining();
+    let reserve = DELIVERY_RESERVE_CAP.min(remaining / 3);
+    deadline.capped(remaining.saturating_sub(reserve))
 }
 
 fn scroll_block(

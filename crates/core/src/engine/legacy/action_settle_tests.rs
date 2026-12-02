@@ -44,38 +44,43 @@ fn a_mid_settle_timeout_reports_overflow_even_when_the_app_goes_quiet() {
 }
 
 #[test]
-fn a_deadline_above_the_hard_cap_reports_capped_without_a_reserve_cut() {
-    let _home = LegacyHome::new();
-    let _clock = VirtualClock::freeze();
-    let engine = LegacyEngine::new(FakeAdapter::new());
-    let deadline = Deadline::after(6_000).unwrap();
-    let app = engine.apps(&deadline).unwrap().remove(0);
-    *engine.adapter.next_action.lock().unwrap() =
-        Some(Ok(ActionResult::delivered_unverified("click")));
-    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
-        fake.seams.lock().unwrap().effects.fail_reads = true;
-    });
-    let outcome = engine
-        .act(
-            &app,
-            &Target::Locate {
-                locator: EngineLocator::Match {
-                    name: Some("Run".into()),
-                    role: None,
-                    text: None,
-                    within: None,
-                    nth: None,
-                    after: None,
+fn the_hard_cap_and_caller_deadline_boundary_chooses_the_right_settle_end() {
+    for (budget, expected) in [
+        (6_500, Settle::Capped { ms: 5_000 }),
+        (6_490, Settle::Deadline { ms: 4_990 }),
+    ] {
+        let _home = LegacyHome::new();
+        let _clock = VirtualClock::freeze();
+        let engine = LegacyEngine::new(FakeAdapter::new());
+        let deadline = Deadline::after(budget).unwrap();
+        let app = engine.apps(&deadline).unwrap().remove(0);
+        *engine.adapter.next_action.lock().unwrap() =
+            Some(Ok(ActionResult::delivered_unverified("click")));
+        engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
+            fake.seams.lock().unwrap().effects.fail_reads = true;
+        });
+        let outcome = engine
+            .act(
+                &app,
+                &Target::Locate {
+                    locator: EngineLocator::Match {
+                        name: Some("Run".into()),
+                        role: None,
+                        text: None,
+                        within: None,
+                        nth: None,
+                        after: None,
+                    },
                 },
-            },
-            &EngineAction::Click {
-                count: 1,
-                button: PointerButton::Left,
-            },
-            &deadline,
-        )
-        .unwrap();
-    assert_eq!(outcome.settle, Settle::Capped { ms: 5_000 });
+                &EngineAction::Click {
+                    count: 1,
+                    button: PointerButton::Left,
+                },
+                &deadline,
+            )
+            .unwrap();
+        assert_eq!(outcome.settle, expected);
+    }
 }
 
 fn settle_verified_click(after_dispatch: fn(&FakeAdapter)) -> (ActionOutcome, usize) {
@@ -133,15 +138,15 @@ fn settling_reserves_a_quarter_of_the_original_budget_after_dispatch() {
 }
 
 #[test]
-fn the_final_read_reserve_does_not_shrink_the_hard_cap() {
+fn the_final_read_reserve_shortens_the_wait_before_the_hard_cap() {
     let _clock = VirtualClock::freeze();
     let deadline = Deadline::after(7_000).unwrap();
     sleep(Duration::from_millis(1_000));
 
     let settle = settle_deadline(deadline, final_read_reserve(deadline));
-    assert_eq!(settle.remaining_ms(), 5_000);
+    assert_eq!(settle.remaining_ms(), 4_500);
     sleep(settle.remaining());
-    assert_eq!(deadline.remaining_ms(), 1_000);
+    assert_eq!(deadline.remaining_ms(), 1_500);
 }
 
 #[test]

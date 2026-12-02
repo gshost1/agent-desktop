@@ -12,7 +12,7 @@ pub(super) fn refresh(
     deadline: Deadline,
 ) -> Result<AppModel, EngineError> {
     let model = read_window::refresh_locator(adapter, app, state, locator, deadline)?;
-    if !deadline.is_expired()
+    if deadline.remaining() >= std::time::Duration::from_millis(250)
         && may_be_incomplete(&model)
         && locate::candidates(&model, &state.descriptions, locator)
             .is_err_and(|error| error.code == RefusalCode::LocateNotFound)
@@ -32,7 +32,6 @@ fn may_be_incomplete(model: &AppModel) -> bool {
         })
         .is_some_and(|age| age <= STARTUP_MS);
     recently_started
-        || model.truncated.is_some()
         || model
             .windows
             .iter()

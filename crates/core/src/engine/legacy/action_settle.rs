@@ -22,6 +22,7 @@ use std::time::Duration;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const FINAL_READ_RESERVE: Duration = Duration::from_millis(1_500);
+const POLL_READ_CAP: Duration = Duration::from_millis(1_500);
 
 pub(super) struct ActionSettle<'a> {
     pub(super) before: &'a AppModel,
@@ -40,8 +41,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         request: ActionSettle<'_>,
     ) -> (Settle, ChangeSet, Option<AppModel>) {
         let started = now();
-        let reserve = final_read_reserve(request.deadline);
-        let deadline_bound = request.deadline.remaining() <= HARD_CAP;
+        let reserve = final_read_reserve(request.deadline).min(request.deadline.remaining() / 2);
+        let deadline_bound = request.deadline.remaining().saturating_sub(reserve) < HARD_CAP;
         let deadline = settle_deadline(request.deadline, reserve);
         let timing = EngineTiming::start("settle", deadline);
         let mut machine = SettleMachine::new(
@@ -63,7 +64,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             if let Some(settle) = machine.capped(now().saturating_duration_since(started)) {
                 break settle;
             }
-            match read_window::read(&self.adapter, live, state, selection(false), deadline) {
+            let poll = deadline.capped(POLL_READ_CAP.min(deadline.remaining()));
+            match read_window::read(&self.adapter, live, state, selection(false), poll) {
                 Ok((model, focused)) => {
                     cg_stalled |= degraded_inventory::cg_truncated(&model);
                     let previous = latest.as_ref().unwrap_or(request.before);
@@ -152,11 +154,7 @@ fn final_read_reserve(deadline: Deadline) -> Duration {
 
 fn settle_deadline(deadline: Deadline, reserve: Duration) -> Deadline {
     let remaining = deadline.remaining();
-    if remaining > HARD_CAP {
-        deadline.capped(HARD_CAP)
-    } else {
-        deadline.capped(remaining.saturating_sub(reserve))
-    }
+    deadline.capped(HARD_CAP.min(remaining.saturating_sub(reserve)))
 }
 
 #[cfg(test)]

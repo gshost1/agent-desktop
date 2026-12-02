@@ -115,3 +115,92 @@ fn ref_id_click_with_retained_token_skips_pre_action_tree_walk() {
         Some(0)
     );
 }
+
+#[test]
+fn locate_action_caps_pre_read_budget_and_delivers_within_deadline() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app) = fixture();
+    let deadline = Deadline::after(15_000).unwrap();
+    engine.adapter.seams.lock().unwrap().effects.on_read = Some(|adapter| {
+        if adapter.reads.lock().unwrap().len() != 1 {
+            return;
+        }
+        let budget = {
+            let mut seams = adapter.seams.lock().unwrap();
+            seams.effects.on_read = None;
+            *seams.effects.reads.window_budgets.last().unwrap()
+        };
+        assert!(budget <= 5_750, "locate read budget was {budget}");
+        sleep(Duration::from_millis(budget));
+    });
+    let (target, action) = click_run();
+
+    let outcome = engine.act(&app, &target, &action, &deadline).unwrap();
+
+    assert_eq!(outcome.delivery, crate::Delivery::Delivered);
+    assert_eq!(engine.adapter.actions.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn slow_settle_polls_cap_each_poll_read() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app) = fixture();
+    let deadline = Deadline::after(15_000).unwrap();
+    let id = engine
+        .locate(
+            &app,
+            &EngineLocator::Match {
+                name: Some("Run".into()),
+                role: None,
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
+            &deadline,
+        )
+        .unwrap()[0];
+    engine.adapter.reads.lock().unwrap().clear();
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .window_budgets
+        .clear();
+    engine.adapter.seams.lock().unwrap().effects.on_read = Some(|adapter| {
+        let budget = *adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .window_budgets
+            .last()
+            .unwrap();
+        sleep(Duration::from_millis(budget));
+    });
+
+    let outcome = engine
+        .act(&app, &Target::Id { id }, &click_run().1, &deadline)
+        .unwrap();
+
+    assert_eq!(outcome.delivery, crate::Delivery::Delivered);
+    let budgets = &engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .window_budgets;
+    assert!(!budgets.is_empty());
+    assert!(
+        budgets.iter().all(|budget| *budget <= 1_250),
+        "settle read budgets: {budgets:?}"
+    );
+}
