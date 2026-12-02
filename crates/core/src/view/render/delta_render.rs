@@ -74,14 +74,9 @@ impl<'a> Delta<'a, '_> {
             .collect();
         let mut index = 0;
         let mut reordered = HashSet::new();
-        let mut consumed = HashSet::new();
         let mut hidden = Vec::new();
         while let Some(&record) = ordered.get(index) {
-            let current = index;
             index += 1;
-            if consumed.contains(&current) {
-                continue;
-            }
             if let Some(command) = self.hidden(record) {
                 hidden.push((command, categories(record)));
                 continue;
@@ -107,23 +102,14 @@ impl<'a> Delta<'a, '_> {
                 }
             }
             let mut staged = self.clone_for_line();
-            let (line, mut counts) =
-                if let Some((other, line)) = staged.fold_move(&ordered, current, &consumed) {
-                    consumed.insert(other);
-                    (Some(line), [0, 0, 0, 0, 1])
-                } else {
-                    (staged.record(record), categories(record))
-                };
+            let (line, mut counts) = (staged.record(record), categories(record));
             let Some(line) = line else {
                 continue;
             };
             let mut repeats = 1;
             while let Some(&next) = ordered.get(index) {
                 let mut following = staged.clone_for_line();
-                if !consumed.contains(&index)
-                    && categories(next) == counts
-                    && following.record(next).as_ref() == Some(&line)
-                {
+                if categories(next) == counts && following.record(next).as_ref() == Some(&line) {
                     index += 1;
                     repeats += 1;
                 } else {

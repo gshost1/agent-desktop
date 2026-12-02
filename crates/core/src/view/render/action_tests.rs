@@ -1,7 +1,7 @@
 use crate::{
     ActionOutcome, AppModel, Block, BlockKind, Change, ChangeSet, Control, ControlState, Delivery,
-    EngineAction, Item, MemorySessionState, NodeId, PointerButton, RoleWord, Settle, StableKey,
-    WindowKind, WindowModel,
+    EngineAction, Item, MemorySessionState, NodeId, PointerButton, RefOwner, RoleWord,
+    SessionState, Settle, StableKey, WindowKind, WindowModel,
 };
 
 use super::{Picture, render};
@@ -265,4 +265,83 @@ fn churning_background_controls_print_only_in_the_churn_line() {
         reply.effects,
         "~ also changing on its own: 1 place (not listed)\n"
     );
+}
+
+#[test]
+fn identical_removed_and_added_controls_print_as_two_records_not_a_move() {
+    let app = crate::AppId {
+        pid: 1,
+        bundle_id: None,
+        name: "Editor".into(),
+        started_ms: 1,
+    };
+    let old = control(21, "Same");
+    let new = control(22, "Same");
+    let before = model(
+        &app,
+        7,
+        vec![window(10, WindowKind::Window, "Report", vec![old.clone()])],
+    );
+    let after = model(
+        &app,
+        8,
+        vec![window(10, WindowKind::Window, "Report", vec![new.clone()])],
+    );
+    let changes = ChangeSet {
+        from: 7,
+        to: 8,
+        records: vec![
+            Change::Removed {
+                id: NodeId(21),
+                item: old,
+            },
+            Change::Added {
+                parent: NodeId(110),
+                after: None,
+                item: new,
+            },
+        ],
+        churn: vec![],
+        overflow: false,
+    };
+    let outcome = ActionOutcome {
+        target: NodeId(12),
+        delivery: Delivery::Delivered,
+        settle: Settle::Quiet { ms: 1 },
+        changes: changes.clone(),
+        readback: None,
+    };
+    let mut session = MemorySessionState::new();
+    session.number(&RefOwner {
+        app: app.clone(),
+        id: NodeId(21),
+    });
+    let reply = render(
+        &mut session,
+        &app,
+        vec![outcome],
+        &EngineAction::Click {
+            count: 1,
+            button: PointerButton::Left,
+        },
+        Picture {
+            before: Some(&before),
+            after: Some(&after),
+            changes: &changes,
+            full: None,
+            quit: false,
+            implicit_type: false,
+        },
+    );
+    assert!(
+        reply.effects.contains("- [e1 button Same]\n"),
+        "{}",
+        reply.effects
+    );
+    assert!(
+        reply.effects.contains("+ [e2 button Same]\n"),
+        "{}",
+        reply.effects
+    );
+    assert!(!reply.effects.contains("~ moved"), "{}", reply.effects);
 }

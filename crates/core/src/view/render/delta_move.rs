@@ -1,62 +1,12 @@
-use std::collections::HashSet;
-
 use crate::{BlockKind, Change, Item, NodeId};
 
 use super::{
     delta::Delta,
-    delta_model::{block_word, quote_label, window_name},
+    delta_model::{block_word, window_name},
     literal,
 };
 
 impl<'a> Delta<'a, '_> {
-    pub(super) fn fold_move(
-        &mut self,
-        records: &[&'a Change],
-        current: usize,
-        consumed: &HashSet<usize>,
-    ) -> Option<(usize, String)> {
-        let record = records.get(current)?;
-        for (index, candidate) in records.iter().enumerate().skip(current + 1) {
-            if consumed.contains(&index) {
-                continue;
-            }
-            let (id, old, parent, new) = match (record, candidate) {
-                (
-                    Change::Removed { id, item: old },
-                    Change::Added {
-                        parent, item: new, ..
-                    },
-                )
-                | (
-                    Change::Added {
-                        parent, item: new, ..
-                    },
-                    Change::Removed { id, item: old },
-                ) => (id, old, parent, new),
-                _ => continue,
-            };
-            if !same_content(old, new)
-                || self
-                    .before
-                    .find(*id)
-                    .is_none_or(|(_, block)| block.id != *parent)
-            {
-                continue;
-            }
-            let label = self
-                .after
-                .block(*parent)
-                .and_then(|block| block.label.as_deref())
-                .unwrap_or_default();
-            let item = match new {
-                Item::Text(text) => super::receipt::value_literal(&text.text),
-                _ => self.item(new, false),
-            };
-            return Some((index, format!("~ moved {item} to {}", quote_label(label))));
-        }
-        None
-    }
-
     pub(super) fn reorder(&mut self, records: &[&Change], parent: NodeId) -> Option<String> {
         let block = self.after.block(parent)?;
         let moved = records
@@ -107,19 +57,6 @@ impl<'a> Delta<'a, '_> {
                     .unwrap_or_else(|| block_word(&block.kind)),
             ),
         }
-    }
-}
-
-fn same_content(old: &Item, new: &Item) -> bool {
-    match (old, new) {
-        (Item::Text(old), Item::Text(new)) => old.text == new.text,
-        (Item::Control(old), Item::Control(new)) => {
-            old.role == new.role
-                && old.name == new.name
-                && old.value == new.value
-                && old.state == new.state
-        }
-        _ => old == new,
     }
 }
 
