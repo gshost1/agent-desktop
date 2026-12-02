@@ -11,5 +11,4 @@ ok click [e1 button Save]
 ~ "a9" -> "b9"
 ~ "a10" -> "b10"
 ~ "a11" -> "b11"
-~ list "Files" reordered: 2 of 3 items moved; now first: [e2 button One], [e3 button Two], [e4 button Three]
-… 1 more change (1 text): deskref snap
+… 3 more changes (1 text, 2 moved): deskref snap

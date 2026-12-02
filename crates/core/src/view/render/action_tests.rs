@@ -116,3 +116,92 @@ fn a_full_view_reply_prints_opened_and_closed_records_before_the_reason() {
         "{text}"
     );
 }
+
+#[test]
+fn a_reorder_past_a_full_delta_cap_is_counted_as_moved() {
+    let app = crate::AppId {
+        pid: 1,
+        bundle_id: None,
+        name: "Editor".into(),
+        started_ms: 1,
+    };
+    let files = || {
+        Item::Block(Block {
+            id: NodeId(60),
+            kind: BlockKind::List,
+            label: Some("Files".into()),
+            items: vec![control(21, "One"), control(22, "Two"), control(23, "Three")],
+            rows_below: None,
+        })
+    };
+    let items = || vec![control(12, "Save"), files()];
+    let before = model(
+        &app,
+        7,
+        vec![window(10, WindowKind::Window, "Report", items())],
+    );
+    let after = model(
+        &app,
+        8,
+        vec![window(10, WindowKind::Window, "Report", items())],
+    );
+    let mut records: Vec<_> = (0..12)
+        .map(|index| Change::Text {
+            id: NodeId(300 + index),
+            old: format!("a{index}"),
+            new: format!("b{index}"),
+        })
+        .collect();
+    records.push(Change::Moved {
+        id: NodeId(21),
+        parent: NodeId(60),
+        after: None,
+    });
+    records.push(Change::Moved {
+        id: NodeId(22),
+        parent: NodeId(60),
+        after: Some(NodeId(21)),
+    });
+    let changes = ChangeSet {
+        from: 7,
+        to: 8,
+        records,
+        churn: vec![],
+        overflow: false,
+    };
+    let outcome = ActionOutcome {
+        target: NodeId(12),
+        delivery: Delivery::Delivered,
+        settle: Settle::Quiet { ms: 1 },
+        changes: changes.clone(),
+        readback: None,
+    };
+    let mut session = MemorySessionState::new();
+    let reply = render(
+        &mut session,
+        &app,
+        vec![outcome],
+        &EngineAction::Click {
+            count: 1,
+            button: PointerButton::Left,
+        },
+        Picture {
+            before: Some(&before),
+            after: Some(&after),
+            changes: &changes,
+            full: None,
+            quit: false,
+            implicit_type: false,
+        },
+    );
+    let lines: Vec<_> = reply.effects.lines().collect();
+    assert_eq!(lines.len(), 13, "{}", reply.effects);
+    for (index, line) in lines[..12].iter().enumerate() {
+        assert_eq!(*line, format!("~ \"a{index}\" -> \"b{index}\""));
+    }
+    assert_eq!(
+        lines[12], "… 2 more changes (2 moved): deskref snap",
+        "{}",
+        reply.effects
+    );
+}

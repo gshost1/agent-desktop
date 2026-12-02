@@ -42,9 +42,19 @@ impl<'a> Delta<'a, '_> {
                 if reordered.contains(parent) {
                     continue;
                 }
-                if let Some(line) = self.reorder(&ordered, *parent) {
+                let moved = ordered
+                    .iter()
+                    .filter(|record| {
+                        matches!(record, Change::Moved { parent: other, .. } if other == parent)
+                    })
+                    .count();
+                let mut staged = self.clone_for_line();
+                if let Some(line) = staged.reorder(&ordered, *parent) {
                     reordered.insert(*parent);
-                    let _ = writeln!(out, "{line}");
+                    if cap.accept(&line, [0, 0, 0, 0, moved]) {
+                        self.merge(staged);
+                        let _ = writeln!(out, "{line}");
+                    }
                     continue;
                 }
             }
