@@ -1,5 +1,7 @@
 use serde_json::Value;
 
+use crate::view::render::literal;
+
 pub(crate) fn message(
     kind: &str,
     segments: &[String],
@@ -8,28 +10,33 @@ pub(crate) fn message(
     matches: &[String],
 ) -> Option<String> {
     let failed = segments.get(segment)?;
-    let parent = segments.get(..segment).unwrap_or(&[]).join(" > ");
+    let parent = segments.get(..segment).unwrap_or(&[]);
     let place = if parent.is_empty() {
         "the menubar".to_owned()
     } else {
-        format!("menu \"{parent}\"")
+        format!("menu {}", quoted_path(parent))
     };
     match kind {
         "menu_path_not_found" => {
-            let mut message = format!("no \"{failed}\" in {place}");
+            let mut message = format!("no {} in {place}", quoted(failed));
             if !available.is_empty() {
-                message.push_str(&format!("; it has: {}", available.join(", ")));
+                let items = available
+                    .iter()
+                    .map(|item| literal::label(item))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                message.push_str(&format!("; it has: {items}"));
             }
             Some(message)
         }
         "target_disabled" => Some(format!(
-            "menu item \"{}\" is disabled",
-            segments.get(..=segment)?.join(" > ")
+            "menu item {} is disabled",
+            quoted_path(segments.get(..=segment)?)
         )),
         "menu_path_ambiguous" => {
             let count = matches.len();
             let noun = if count == 1 { "item" } else { "items" };
-            Some(format!("{count} {noun} \"{failed}\" in {place}"))
+            Some(format!("{count} {noun} {} in {place}", quoted(failed)))
         }
         _ => None,
     }
@@ -63,4 +70,12 @@ pub(crate) fn from_details(details: &Value) -> Option<(String, usize, Vec<String
         strings("available"),
         strings("matches"),
     ))
+}
+
+fn quoted(text: &str) -> String {
+    literal::quote(&literal::plain_label(text))
+}
+
+fn quoted_path(segments: &[String]) -> String {
+    quoted(&segments.join(" > "))
 }
