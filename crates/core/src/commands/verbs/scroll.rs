@@ -1,6 +1,7 @@
 use crate::{
     ActionOutcome, ActionReply, AdapterError, AppId, EngineAction, EngineError, Readback,
-    RefusalCode, Reply, ReplyRefs, ScrollTo, Target, VerbError, WINDOW_INVENTORY_TIMEOUT_KIND,
+    RefusalCode, Reply, ReplyRefs, ScrollTo, Target, Truncation, VerbError,
+    WINDOW_INVENTORY_TIMEOUT_KIND,
 };
 
 use std::time::Duration;
@@ -10,6 +11,8 @@ use super::{
 };
 
 const TRUNCATED_SEARCH_RETRY: Duration = Duration::from_millis(50);
+const CG_STALL_REASON: &str = "core_graphics_window_inventory_stalled";
+const INCOMPLETE_READ_DEADLINE_KIND: &str = "incomplete_read_deadline";
 
 pub fn execute(
     ctx: &mut VerbContext<'_>,
@@ -85,29 +88,49 @@ fn search_until_conclusive(
     app: &AppId,
     text: &str,
 ) -> Result<bool, VerbError> {
+    let mut incomplete = None;
     loop {
         if ctx.deadline.is_expired() {
-            return Err(incomplete_query(ctx, app));
+            return Err(incomplete_query(ctx, app, incomplete.as_ref()));
         }
         let result = ctx.engine.search(app, text, None, ctx.deadline);
         let hits = ctx.result(result, Some(app))?;
         let visible = hits.hits.iter().any(|hit| hit.visible);
-        if visible || hits.truncated.is_none() {
+        if !hits.hits.is_empty() || hits.truncated.is_none() {
             return Ok(visible);
         }
+        incomplete = hits.truncated;
         crate::wait::deadline::sleep(ctx.deadline.remaining().min(TRUNCATED_SEARCH_RETRY));
     }
 }
 
-fn incomplete_query(ctx: &mut VerbContext<'_>, app: &AppId) -> VerbError {
-    let error: EngineError = AdapterError::timeout(
-        "CoreGraphics window inventory stalled before the query could rule out a match",
-    )
-    .with_details(serde_json::json!({
-        "kind": WINDOW_INVENTORY_TIMEOUT_KIND,
-        "retryable": true,
-    }))
-    .into();
+fn incomplete_query(
+    ctx: &mut VerbContext<'_>,
+    app: &AppId,
+    truncated: Option<&Truncation>,
+) -> VerbError {
+    let error: EngineError = match truncated {
+        Some(truncated) if truncated.reason == CG_STALL_REASON => AdapterError::timeout(
+            "CoreGraphics window inventory stalled before the query could rule out a match",
+        )
+        .with_details(serde_json::json!({
+            "kind": WINDOW_INVENTORY_TIMEOUT_KIND,
+            "retryable": true,
+        }))
+        .into(),
+        Some(truncated) => AdapterError::timeout(format!(
+            "The query deadline expired while the read was incomplete: {}",
+            truncated.reason
+        ))
+        .with_details(serde_json::json!({
+            "kind": INCOMPLETE_READ_DEADLINE_KIND,
+            "reason": truncated.reason.as_str(),
+            "nodes_read": truncated.nodes_read,
+            "retryable": true,
+        }))
+        .into(),
+        None => ctx.deadline.timeout_error().into(),
+    };
     VerbError::engine(error, ctx.session, Some(app))
 }
 
