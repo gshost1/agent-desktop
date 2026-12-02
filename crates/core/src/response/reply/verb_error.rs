@@ -162,8 +162,9 @@ impl VerbError {
             (control.clone(), number)
         });
         let mut result = Self::refusal(code, error.message.clone());
-        if let Some(message) = menu_path_error::message(error.details.as_ref()) {
-            result.message = message;
+        let menu_message = menu_path_error::message(error.details.as_ref());
+        if let Some(message) = &menu_message {
+            result.message = message.clone();
         }
         if let (Some(app), Some((control, number))) = (app, target_token.as_ref()) {
             let identity = token::identity(control, *number);
@@ -281,7 +282,7 @@ impl VerbError {
         if code == RefusalCode::AppUnresponsive {
             result.hint = Some("deskref wait --window \"<title>\"".into());
         }
-        if code == RefusalCode::LocateAmbiguous {
+        if code == RefusalCode::LocateAmbiguous && menu_message.is_none() {
             result.hint = Some("add nth N or in \"<text near it>\"".into());
         }
         result.details = error.details;

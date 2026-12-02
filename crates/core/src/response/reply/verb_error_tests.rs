@@ -41,6 +41,24 @@ fn the_pointer_hint_keys_on_details_needs_not_on_message_text() {
 }
 
 #[test]
+fn a_menu_path_ambiguity_uses_the_menu_form_without_a_control_locator_hint() {
+    let error = EngineError {
+        code: RefusalCode::LocateAmbiguous,
+        message: "Menu path segment 2 \"Export\" matches more than one item".into(),
+        candidates: Vec::new(),
+        details: Some(json!({
+            "kind": "menu_path_ambiguous",
+            "segment": 1,
+            "segments": ["File", "Export"],
+            "matches": ["Export", "Export…"]
+        })),
+    };
+    let error = VerbError::engine(error, &mut MemorySessionState::new(), None);
+    assert_eq!(error.message, "2 items \"Export\" in menu \"File\"");
+    assert_eq!(error.hint, None);
+}
+
+#[test]
 fn session_errors_map_to_codes_an_agent_can_act_on() {
     let busy = VerbError::from(SessionError::Busy {
         lock: "/state/sessions/default/lock".into(),
