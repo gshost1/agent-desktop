@@ -149,12 +149,16 @@ pub(crate) fn render_tail(
     } else {
         outcome_model.as_ref()
     };
+    let outcome_missing =
+        authoritative && observation.model.version != changes.to && outcome_model.is_none();
     if reason.is_none() {
         if closed_current(start_model.as_ref(), after, changes) {
             reason = Some("page changed: full view");
         } else if changes.overflow {
             reason = Some("too many changes: full view");
-        } else if start_model.is_none() && !changes.records.is_empty() && !authoritative {
+        } else if outcome_missing
+            || (start_model.is_none() && !changes.records.is_empty() && !authoritative)
+        {
             reason = Some("page changed: full view");
         }
     }

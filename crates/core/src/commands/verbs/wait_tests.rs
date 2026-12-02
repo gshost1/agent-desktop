@@ -133,6 +133,7 @@ fn replacement_wait() -> (
     let mut after = observation(&app, vec![control(23, "Following", RoleWord::Button)]);
     after.model.version = 8;
     let mut outcome = outcome(true, false);
+    outcome.version = 8;
     outcome.changes = ChangeSet {
         from: 7,
         to: 8,

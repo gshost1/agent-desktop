@@ -81,6 +81,16 @@ fn render(
     observation: Result<Observation, crate::EngineError>,
     target: Option<NodeId>,
 ) -> String {
+    render_with_authoritative(session, app, observation, target, None)
+}
+
+fn render_with_authoritative(
+    session: &mut MemorySessionState,
+    app: &AppId,
+    observation: Result<Observation, crate::EngineError>,
+    target: Option<NodeId>,
+    authoritative: Option<&ChangeSet>,
+) -> String {
     render_tail(
         session,
         PipelineInput {
@@ -93,7 +103,7 @@ fn render(
             changes: ChangeContext {
                 live_before: None,
                 fallback_changes: None,
-                authoritative_changes: None,
+                authoritative_changes: authoritative,
             },
             action: ActionContext {
                 target,
@@ -270,6 +280,49 @@ fn lifecycle_order_preserves_changeset_menu_swap() {
         assert!(closed < opened, "overflow={overflow}: {text}");
     }
 }
+
+#[test]
+fn an_authoritative_delta_without_its_outcome_model_falls_back_to_a_full_view() {
+    let app = app();
+    let after = model(&app, 9, None);
+    let changes = ChangeSet {
+        from: 7,
+        to: 8,
+        records: vec![
+            Change::MenuOpened {
+                menu: block(40, "Edit", vec![]),
+            },
+            Change::Value {
+                id: NodeId(20),
+                old: None,
+                new: Some("changed".into()),
+            },
+        ],
+        churn: vec![],
+        overflow: false,
+    };
+    let empty = ChangeSet {
+        from: 7,
+        to: 9,
+        records: vec![],
+        churn: vec![],
+        overflow: false,
+    };
+    let mut session = MemorySessionState::new();
+    let text = render_with_authoritative(
+        &mut session,
+        &app,
+        observed(after, empty),
+        None,
+        Some(&changes),
+    );
+    let opened = text.find("opened menu \"Edit\":").unwrap();
+    let reason = text.find("page changed: full view").unwrap();
+    assert!(opened < reason, "{text}");
+    assert!(text.contains("[e1 button Save]"), "{text}");
+    assert!(!text.contains("no visible page change"), "{text}");
+}
+
 fn struct_field_count(source: &str, name: &str) -> usize {
     let start = source.find(&format!("struct {name}")).unwrap();
     let body = &source[start..];
