@@ -381,17 +381,17 @@ fn scroll_readback((moved, at_end): ScrollPosition) -> Option<Readback> {
 }
 
 #[cfg(test)]
-#[path = "act_tests.rs"]
-mod tests;
-
-#[cfg(test)]
 #[path = "act_review_tests.rs"]
 mod review_tests;
-
-#[cfg(test)]
-#[path = "act_secure_tests.rs"]
-mod secure_tests;
-
 #[cfg(test)]
 #[path = "act_scroll_tests.rs"]
 mod scroll_tests;
+#[cfg(test)]
+#[path = "act_secure_tests.rs"]
+mod secure_tests;
+#[cfg(test)]
+#[path = "act_select_tests.rs"]
+mod select_tests;
+#[cfg(test)]
+#[path = "act_tests.rs"]
+mod tests;

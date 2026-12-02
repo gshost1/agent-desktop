@@ -2,8 +2,4 @@ ok wait --text "Saved"
 opened sheet "Save":
   [e1 button Confirm]
 closed menu
-page changed: full view
-app "Editor" window "Report"
-[e2 button Open]
-4 items
--- 2 lines, 25 chars, all shown
+~ "3 items" -> "4 items"
