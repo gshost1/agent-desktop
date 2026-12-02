@@ -1,6 +1,6 @@
 use super::{
     act_target, action_for, action_settle::ActionSettle, degraded_inventory, delivery_for,
-    legacy_engine::LegacyEngine, live_app::LiveApp, locate, model_walk, press, read_window,
+    legacy_engine::LegacyEngine, live_app::LiveApp, locate, model_walk, press, read_window_refresh,
     scroll_target, window_inventory,
 };
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
@@ -55,7 +55,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         self.with_state(app, deadline, |live, state, file| {
             let locate_deadline = action_locate_deadline(deadline);
             let (before, focused_window) = if menu.is_some() {
-                read_window::refresh_with_focus(&self.adapter, live, state, None, locate_deadline)?
+                read_window_refresh::refresh_with_focus(&self.adapter, live, state, None, locate_deadline)?
             } else {
                 (
                     act_target::refresh_target(

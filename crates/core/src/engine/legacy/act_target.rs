@@ -1,6 +1,6 @@
 use super::{
     action_for, app_state::LegacyAppState, live_app::LiveApp, locate, locate_read, model_walk,
-    read_window,
+    read_window_refresh,
 };
 use crate::refs::ref_identity::element_token;
 use crate::{
@@ -29,15 +29,14 @@ pub(super) fn refresh_target(
                 return state.history.latest().cloned().ok_or_else(locate::stale);
             }
             let window = state.window_for_node(*id);
-            read_window::refresh_for_action(adapter, live, state, window, refresh.deadline).map_err(
-                |error| {
+            read_window_refresh::refresh_for_action(adapter, live, state, window, refresh.deadline)
+                .map_err(|error| {
                     if error.code == RefusalCode::WindowNotFound {
                         locate::stale()
                     } else {
                         error
                     }
-                },
-            )
+                })
         }
         Target::Locate { locator } => {
             locate_read::refresh_action(adapter, live, state, locator, refresh.deadline)
@@ -47,7 +46,13 @@ pub(super) fn refresh_target(
                 .history
                 .latest()
                 .and_then(|model| locate::window_hint(model, &state.descriptions, refresh.target));
-            read_window::refresh_action_or_default(adapter, live, state, window, refresh.deadline)
+            read_window_refresh::refresh_action_or_default(
+                adapter,
+                live,
+                state,
+                window,
+                refresh.deadline,
+            )
         }
     }
 }

@@ -1,7 +1,7 @@
 use super::locator_description::LocatorDescription;
 use super::{
     action_settle::net_changes, degraded_inventory, legacy_engine::LegacyEngine, locate,
-    model_walk, read_window,
+    model_walk, read_window_refresh,
 };
 use crate::wait::deadline::{now, sleep};
 use crate::{
@@ -74,9 +74,15 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     _ => None,
                 };
                 let model = if matches!(condition, WaitCondition::Text { .. }) {
-                    read_window::refresh_on_screen(&self.adapter, live, state, deadline)?
+                    read_window_refresh::refresh_on_screen(&self.adapter, live, state, deadline)?
                 } else {
-                    read_window::refresh_or_default(&self.adapter, live, state, window, deadline)?
+                    read_window_refresh::refresh_or_default(
+                        &self.adapter,
+                        live,
+                        state,
+                        window,
+                        deadline,
+                    )?
                 };
                 state.save(file)?;
                 version = model.version;

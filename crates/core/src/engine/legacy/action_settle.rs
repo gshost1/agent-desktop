@@ -4,6 +4,7 @@ use super::{
     legacy_engine::LegacyEngine,
     live_app::{LiveApp, before_verification},
     read_retry, read_window, window_inventory,
+    window_poll::WindowPoll,
     window_read::WindowRead,
 };
 use crate::adapter::accessibility_window::AccessibilityWindow;
@@ -75,9 +76,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 &self.adapter,
                 live,
                 state,
-                selection(false),
-                poll,
-                &mut probe_table,
+                WindowPoll::new(selection(false), poll, &mut probe_table),
             ) {
                 Ok((model, focused, rows_unread)) => {
                     cg_stalled |= degraded_inventory::cg_truncated(&model);
