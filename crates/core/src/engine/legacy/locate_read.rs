@@ -37,3 +37,7 @@ fn may_be_incomplete(model: &AppModel) -> bool {
             .iter()
             .all(|window| window.body.items.is_empty())
 }
+
+#[cfg(test)]
+#[path = "locate_read_tests.rs"]
+mod tests;
