@@ -285,8 +285,14 @@ fn wait_observes_atomically_without_printing_post_wait_records() {
 #[test]
 fn a_wait_renders_only_the_outcome_range_from_the_version_where_it_began() {
     let app = app(1, "Editor");
-    let mut before = observation(&app, vec![]);
-    before.model.version = 7;
+    let mut before = observation(
+        &app,
+        vec![crate::Item::Text(crate::TextItem {
+            id: NodeId(20),
+            text: "before wait".into(),
+        })],
+    );
+    before.model.version = 8;
     let mut outcome = outcome(true, false);
     outcome.version = 9;
     outcome.changes = ChangeSet {
@@ -300,7 +306,13 @@ fn a_wait_renders_only_the_outcome_range_from_the_version_where_it_began() {
         churn: vec![],
         overflow: false,
     };
-    let mut after = observation(&app, vec![]);
+    let mut after = observation(
+        &app,
+        vec![crate::Item::Text(crate::TextItem {
+            id: NodeId(20),
+            text: "after wait".into(),
+        })],
+    );
     after.model.version = 10;
     after.changes = Some(ChangesSince::Changes(ChangeSet {
         from: 8,
@@ -345,6 +357,11 @@ fn a_wait_renders_only_the_outcome_range_from_the_version_where_it_began() {
     );
     assert!(!text.contains("after wait"), "{text}");
     assert_eq!(state.cursor(&app), Some(9));
-    assert_eq!(state.model(&app, 9).map(|model| model.version), Some(9));
+    let stored = state.model(&app, 9).unwrap();
+    assert_eq!(stored.version, 9);
+    let crate::Item::Text(item) = &stored.windows[0].body.items[0] else {
+        panic!("the outcome model keeps its text item");
+    };
+    assert_eq!(item.text, "during wait");
     assert_eq!(engine.remaining(), 0);
 }

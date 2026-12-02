@@ -125,8 +125,23 @@ pub(crate) fn render_tail(
             .filter(|model| model.version == changes.from)
             .cloned()
     });
+    let outcome_model = (authoritative && observation.model.version != changes.to)
+        .then(|| {
+            start_model
+                .as_ref()
+                .filter(|model| model.version == changes.from)
+                .and_then(|model| {
+                    crate::engine::model::apply(model, &changes.records, changes.to).ok()
+                })
+        })
+        .flatten();
+    let after = if observation.model.version == changes.to {
+        Some(&observation.model)
+    } else {
+        outcome_model.as_ref()
+    };
     if reason.is_none() {
-        if closed_current(start_model.as_ref(), &observation.model, changes) {
+        if closed_current(start_model.as_ref(), after, changes) {
             reason = Some("page changed: full view");
         } else if changes.overflow {
             reason = Some("too many changes: full view");
@@ -139,7 +154,7 @@ pub(crate) fn render_tail(
     let mut delta = Delta {
         numbers: Numbers::new(session, input.app),
         before: DeltaModel(start_model.as_ref()),
-        after: DeltaModel(Some(&observation.model)),
+        after: DeltaModel(after),
         target: input.target,
         identities: Vec::new(),
     };
@@ -157,26 +172,27 @@ pub(crate) fn render_tail(
     let printed = delta.numbers.refs;
     output.refs = finish(session, input.app, printed, identities);
     if reason.is_some() {
-        let (view, refs) = picture::render(&observation.model, session, &[], Options::default());
+        let view_model = after.unwrap_or(&observation.model);
+        let (view, refs) = picture::render(view_model, session, &[], Options::default());
         output.effects.push_str(&view);
         output.refs.0.extend(refs.0);
-        output.printed_model = Some(observation.model.clone());
+        output.printed_model = Some(view_model.clone());
     }
-    if authoritative && reason.is_none() && observation.model.version != changes.to {
-        let mut printed = observation.model.clone();
-        printed.version = changes.to;
-        session.record_view(&printed);
-    } else {
-        session.record_view(&observation.model);
+    if let Some(model) = output.printed_model.clone().or(after.cloned()) {
+        session.record_view(&model);
     }
     output
 }
 
-fn closed_current(before: Option<&AppModel>, after: &AppModel, changes: &ChangeSet) -> bool {
+fn closed_current(
+    before: Option<&AppModel>,
+    after: Option<&AppModel>,
+    changes: &ChangeSet,
+) -> bool {
     let Some((_, window)) = before.and_then(action::current_window) else {
         return false;
     };
-    action::current_window(after).is_some()
+    after.and_then(action::current_window).is_some()
         && changes
             .records
             .iter()
