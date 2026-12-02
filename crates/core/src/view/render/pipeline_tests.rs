@@ -92,6 +92,7 @@ fn render(
             observation,
             live_before: None,
             fallback_changes: None,
+            authoritative_changes: None,
             target,
             delivered: true,
             options: Default::default(),

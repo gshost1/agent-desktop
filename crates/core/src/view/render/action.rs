@@ -77,6 +77,7 @@ pub(crate) fn render(
             observation: picture.observation,
             live_before: picture.before,
             fallback_changes: Some(picture.fallback_changes),
+            authoritative_changes: None,
             target: Some(outcome.target),
             delivered,
             options: super::options::Options::default(),

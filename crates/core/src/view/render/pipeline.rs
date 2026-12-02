@@ -28,6 +28,7 @@ pub(crate) struct PipelineInput<'a> {
     pub observation: Result<Observation, EngineError>,
     pub live_before: Option<&'a AppModel>,
     pub fallback_changes: Option<&'a ChangeSet>,
+    pub authoritative_changes: Option<&'a ChangeSet>,
     pub target: Option<NodeId>,
     pub delivered: bool,
     pub options: Options,
@@ -96,19 +97,24 @@ pub(crate) fn render_tail(
     };
     let mut reason: Option<&'static str> = None;
     let mut changes: &ChangeSet = &empty;
-    match observation.changes.as_ref() {
-        Some(ChangesSince::Gone) => reason = Some("page changed: full view"),
-        Some(ChangesSince::Changes(found)) => changes = found,
-        None if cursor.is_none() && allow_first_look => {
-            reason = Some("first look: full view");
-        }
-        None => {
-            if let Some(fallback) = input.fallback_changes.filter(|fallback| {
-                fallback.to == observation.model.version && Some(fallback.from) == cursor
-            }) {
-                changes = fallback;
-            } else if cursor != Some(observation.model.version) {
-                reason = Some("page changed: full view");
+    let authoritative = input.authoritative_changes.is_some();
+    if let Some(found) = input.authoritative_changes {
+        changes = found;
+    } else {
+        match observation.changes.as_ref() {
+            Some(ChangesSince::Gone) => reason = Some("page changed: full view"),
+            Some(ChangesSince::Changes(found)) => changes = found,
+            None if cursor.is_none() && allow_first_look => {
+                reason = Some("first look: full view");
+            }
+            None => {
+                if let Some(fallback) = input.fallback_changes.filter(|fallback| {
+                    fallback.to == observation.model.version && Some(fallback.from) == cursor
+                }) {
+                    changes = fallback;
+                } else if cursor != Some(observation.model.version) {
+                    reason = Some("page changed: full view");
+                }
             }
         }
     }
@@ -124,7 +130,7 @@ pub(crate) fn render_tail(
             reason = Some("page changed: full view");
         } else if changes.overflow {
             reason = Some("too many changes: full view");
-        } else if start_model.is_none() && !changes.records.is_empty() {
+        } else if start_model.is_none() && !changes.records.is_empty() && !authoritative {
             reason = Some("page changed: full view");
         }
     }
@@ -156,7 +162,13 @@ pub(crate) fn render_tail(
         output.refs.0.extend(refs.0);
         output.printed_model = Some(observation.model.clone());
     }
-    session.record_view(&observation.model);
+    if authoritative && reason.is_none() && observation.model.version != changes.to {
+        let mut printed = observation.model.clone();
+        printed.version = changes.to;
+        session.record_view(&printed);
+    } else {
+        session.record_view(&observation.model);
+    }
     output
 }
 

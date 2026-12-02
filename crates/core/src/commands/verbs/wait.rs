@@ -84,7 +84,7 @@ fn effects(
     app: &crate::AppId,
     outcome: &crate::WaitOutcome,
 ) -> Result<(Option<String>, ReplyRefs), VerbError> {
-    let since = ctx.session.cursor(app).or(Some(outcome.changes.from));
+    let since = Some(outcome.changes.from);
     let observation = ctx.engine.observe(app, None, since, ctx.deadline);
     let target = None;
     let tail = render_tail(
@@ -97,7 +97,8 @@ fn effects(
             },
             observation,
             live_before: None,
-            fallback_changes: Some(&outcome.changes),
+            fallback_changes: None,
+            authoritative_changes: Some(&outcome.changes),
             target,
             delivered: false,
             options: Default::default(),

@@ -30,6 +30,7 @@ pub(crate) fn reply(
             observation: Ok(observation),
             live_before: None,
             fallback_changes: None,
+            authoritative_changes: None,
             target: None,
             delivered: false,
             options,

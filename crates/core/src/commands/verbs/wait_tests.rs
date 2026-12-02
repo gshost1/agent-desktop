@@ -290,3 +290,70 @@ fn wait_observes_atomically_and_matches_cursor_to_rendered_model() {
     assert_eq!(state.model(&app, 9).map(|model| model.version), Some(9));
     assert_eq!(engine.remaining(), 0);
 }
+
+#[test]
+fn a_wait_renders_only_the_outcome_range_from_the_version_where_it_began() {
+    let app = app(1, "Editor");
+    let mut before = observation(&app, vec![]);
+    before.model.version = 7;
+    let mut outcome = outcome(true, false);
+    outcome.version = 9;
+    outcome.changes = ChangeSet {
+        from: 8,
+        to: 9,
+        records: vec![Change::Text {
+            id: NodeId(20),
+            old: "before wait".into(),
+            new: "during wait".into(),
+        }],
+        churn: vec![],
+        overflow: false,
+    };
+    let mut after = observation(&app, vec![]);
+    after.model.version = 10;
+    after.changes = Some(ChangesSince::Changes(ChangeSet {
+        from: 8,
+        to: 10,
+        records: vec![
+            Change::Text {
+                id: NodeId(20),
+                old: "before wait".into(),
+                new: "during wait".into(),
+            },
+            Change::Text {
+                id: NodeId(21),
+                old: "settled".into(),
+                new: "after wait".into(),
+            },
+        ],
+        churn: vec![],
+        overflow: false,
+    }));
+    let engine = replay(vec![
+        wait_call(&app, &outcome),
+        record(
+            EngineCall::Observe {
+                app: app.clone(),
+                window: None,
+                since: Some(8),
+            },
+            after,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.record_view(&before.model);
+    let deadline = Deadline::standard().unwrap();
+    let reply = Verb::Wait(WaitSpec::Text("Saved".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap();
+    let text = reply.text().unwrap();
+    assert!(
+        text.contains("~ \"before wait\" -> \"during wait\""),
+        "{text}"
+    );
+    assert!(!text.contains("after wait"), "{text}");
+    assert_eq!(state.cursor(&app), Some(9));
+    assert_eq!(state.model(&app, 9).map(|model| model.version), Some(9));
+    assert_eq!(engine.remaining(), 0);
+}
