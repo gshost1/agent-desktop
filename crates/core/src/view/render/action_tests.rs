@@ -119,7 +119,7 @@ fn a_full_view_reply_prints_opened_and_closed_records_before_the_reason() {
 }
 
 #[test]
-fn a_reorder_past_a_full_delta_cap_is_counted_as_moved() {
+fn a_reorder_prints_outside_a_full_delta_cap() {
     let app = crate::AppId {
         pid: 1,
         bundle_id: None,
@@ -146,7 +146,7 @@ fn a_reorder_past_a_full_delta_cap_is_counted_as_moved() {
         8,
         vec![window(10, WindowKind::Window, "Report", items())],
     );
-    let mut records: Vec<_> = (0..12)
+    let mut records: Vec<_> = (0..13)
         .map(|index| Change::Text {
             id: NodeId(300 + index),
             old: format!("a{index}"),
@@ -197,12 +197,17 @@ fn a_reorder_past_a_full_delta_cap_is_counted_as_moved() {
         },
     );
     let lines: Vec<_> = reply.effects.lines().collect();
-    assert_eq!(lines.len(), 13, "{}", reply.effects);
+    assert_eq!(lines.len(), 14, "{}", reply.effects);
     for (index, line) in lines[..12].iter().enumerate() {
         assert_eq!(*line, format!("~ \"a{index}\" -> \"b{index}\""));
     }
+    assert!(
+        lines[12].starts_with("~ list \"Files\" reordered: 2 of 3 items moved; now first:"),
+        "{}",
+        reply.effects
+    );
     assert_eq!(
-        lines[12], "… 2 more changes (2 moved): deskref snap",
+        lines[13], "… 1 more change (1 text): deskref snap",
         "{}",
         reply.effects
     );

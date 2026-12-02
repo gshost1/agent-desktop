@@ -36,26 +36,18 @@ impl<'a> Delta<'a, '_> {
         while let Some(&record) = ordered.get(index) {
             index += 1;
             if let Some(command) = self.hidden(record) {
-                hidden.push((command, categories(record)));
+                hidden.push(command);
                 continue;
             }
             if let Change::Moved { parent, .. } = record {
                 if reordered.contains(parent) {
                     continue;
                 }
-                let moved = ordered
-                    .iter()
-                    .filter(|record| {
-                        matches!(record, Change::Moved { parent: other, .. } if other == parent)
-                    })
-                    .count();
                 let mut staged = self.clone_for_line();
                 if let Some(line) = staged.reorder(&ordered, *parent) {
                     reordered.insert(*parent);
-                    if cap.accept(&line, [0, 0, 0, 0, moved]) {
-                        self.merge(staged);
-                        let _ = writeln!(out, "{line}");
-                    }
+                    self.merge(staged);
+                    let _ = writeln!(out, "{line}");
                     continue;
                 }
             }
@@ -87,8 +79,8 @@ impl<'a> Delta<'a, '_> {
                 let _ = writeln!(out, "{line}");
             }
         }
-        if let Some((command, _)) = hidden.first() {
-            let command = if hidden.iter().all(|(other, _)| command == other) {
+        if let Some(command) = hidden.first() {
+            let command = if hidden.iter().all(|other| command == other) {
                 command.as_str()
             } else {
                 "deskref snap"
@@ -97,15 +89,7 @@ impl<'a> Delta<'a, '_> {
                 "… {} in parts not shown: {command}",
                 literal::count(hidden.len(), "change")
             );
-            let mut counts = [0; 5];
-            for (_, categories) in &hidden {
-                for (total, count) in counts.iter_mut().zip(categories) {
-                    *total += count;
-                }
-            }
-            if cap.accept(&line, counts) {
-                let _ = writeln!(out, "{line}");
-            }
+            let _ = writeln!(out, "{line}");
         }
         if !folded_churn.is_empty() {
             let line = format!(
@@ -178,3 +162,7 @@ fn renderable(change: &Change, delta: &Delta<'_, '_>) -> bool {
         _ => true,
     }
 }
+
+#[cfg(test)]
+#[path = "delta_render_tests.rs"]
+mod tests;
