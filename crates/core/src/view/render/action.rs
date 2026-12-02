@@ -1,23 +1,15 @@
 use crate::{
-    ActionOutcome, ActionReply, AppId, AppModel, Change, ChangeSet, EngineAction, Readback,
-    ReplyRefs, SessionState, Settle,
+    ActionOutcome, ActionReply, AppId, AppModel, Change, ChangeSet, EngineAction, EngineError,
+    Observation, Readback, SessionState, Settle,
+    view::render::pipeline::{PipelineInput, TailMode},
 };
 
-use super::{
-    delta::Delta,
-    delta_model::DeltaModel,
-    header,
-    numbers::{Numbers, assign},
-    options::Options,
-    picture, receipt,
-};
+use super::{delta::Delta, delta_model::DeltaModel, header, numbers::Numbers, pipeline, receipt};
 
 pub(crate) struct Picture<'a> {
     pub(crate) before: Option<&'a AppModel>,
-    pub(crate) after: Option<&'a AppModel>,
-    pub(crate) changes: &'a ChangeSet,
-    pub(crate) full: Option<&'static str>,
-    pub(crate) quit: bool,
+    pub(crate) observation: Result<Observation, EngineError>,
+    pub(crate) fallback_changes: &'a ChangeSet,
     pub(crate) implicit_type: bool,
 }
 
@@ -35,12 +27,13 @@ pub(crate) fn render(
     let Some(outcome) = outcomes.last() else {
         return reply;
     };
+    let after = picture.observation.as_ref().ok().map(|seen| &seen.model);
     let before = DeltaModel(picture.before);
-    let after = DeltaModel(picture.after);
+    let after_model = DeltaModel(after);
     let mut delta = Delta {
         numbers: Numbers::new(session, app),
         before,
-        after,
+        after: after_model,
         target: Some(outcome.target),
         identities: Vec::new(),
     };
@@ -67,32 +60,33 @@ pub(crate) fn render(
         String::new()
     };
     reply.receipt = receipt::render(action, outcome, control.as_ref(), &token, implicit_type);
-    reply.effects = if picture.quit {
-        "page changed: app quit\n".into()
-    } else if let Some(reason) = picture.full {
-        format!("{}{reason}\n", delta.outside_cap(picture.changes))
-    } else {
-        delta.render(picture.changes)
-    };
     let identities = delta.identities;
-    let mut ordered: Vec<_> = delta.numbers.refs.into_iter().collect();
-    ordered.sort_unstable_by_key(|(_, number)| *number);
-    let ids: Vec<_> = ordered.iter().map(|(id, _)| *id).collect();
-    reply.refs = assign(session, app, &ids);
-    for (id, identity) in identities {
-        if let Some(number) = reply.refs.0.get(&id) {
-            session.remember_ref_identity(*number, identity);
-        }
-    }
-    if picture.full.is_some()
-        && !picture.quit
-        && let Some(model) = picture.after
-    {
-        let (text, ReplyRefs(refs)) = picture::render(model, session, &[], Options::default());
-        reply.effects.push_str(&text);
-        reply.refs.0.extend(refs);
-        reply.view = Some(model.clone());
-    }
+    let printed = delta.numbers.refs;
+    reply.refs = pipeline::finish(session, app, printed, identities);
+    let delivered = outcomes
+        .iter()
+        .any(|outcome| !matches!(outcome.delivery, crate::Delivery::NotDelivered { .. }));
+    let tail = pipeline::render_tail(
+        session,
+        PipelineInput {
+            app,
+            mode: TailMode::Delta {
+                empty_line: Some("no visible page change\n"),
+                allow_first_look: true,
+            },
+            observation: picture.observation,
+            live_before: picture.before,
+            fallback_changes: Some(picture.fallback_changes),
+            target: Some(outcome.target),
+            delivered,
+            options: super::options::Options::default(),
+            notes: &[],
+        },
+    );
+    let _quit = tail.app_quit;
+    reply.effects = tail.effects;
+    reply.refs.0.extend(tail.refs.0);
+    reply.view = tail.printed_model;
     reply.outcomes = outcomes;
     reply
 }
@@ -159,7 +153,7 @@ pub(crate) fn settle_line(settle: Settle) -> &'static str {
 }
 
 pub(crate) fn current_window(model: &AppModel) -> Option<(usize, &crate::WindowModel)> {
-    header::window(model, Options::default())
+    header::window(model, super::options::Options::default())
 }
 
 #[cfg(test)]

@@ -1,1 +1,144 @@
-{"command":["deskref","wait","--ref","e1","--state","enabled"],"session":{"current_app":{"pid":42,"name":"Editor","started_ms":1700000000000},"refs":[{"app":{"pid":42,"name":"Editor","started_ms":1700000000000},"id":12}],"notes":[],"cursor":7},"recording":{"contract_version":19,"calls":[{"call":{"method":"model","app":{"pid":42,"name":"Editor","started_ms":1700000000000},"window":null},"result":"ok","value":{"app":{"pid":42,"name":"Editor","started_ms":1700000000000},"version":7,"windows":[{"id":10,"kind":"window","title":"Report","on_screen":true,"body":{"id":110,"kind":"group","items":[{"type":"control","id":12,"stable":{"key":"k12"},"role":"button","name":"Save","state":{"visible":true}}]}}]}},{"call":{"method":"wait","app":{"pid":42,"name":"Editor","started_ms":1700000000000},"condition":{"type":"state","target":{"type":"id","id":12},"state":"enabled"}},"result":"ok","value":{"met":false,"version":8,"elapsed_ms":120,"changes":{"from":7,"to":8,"records":[],"churn":[],"overflow":false}}}]},"exit":1}
+{
+  "command": [
+    "deskref",
+    "wait",
+    "--ref",
+    "e1",
+    "--state",
+    "enabled"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1700000000000
+    },
+    "refs": [
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1700000000000
+        },
+        "id": 12
+      }
+    ],
+    "notes": [],
+    "cursor": 7
+  },
+  "recording": {
+    "contract_version": 19,
+    "calls": [
+      {
+        "call": {
+          "method": "model",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "window": null
+        },
+        "result": "ok",
+        "value": {
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "version": 7,
+          "windows": [
+            {
+              "id": 10,
+              "kind": "window",
+              "title": "Report",
+              "on_screen": true,
+              "body": {
+                "id": 110,
+                "kind": "group",
+                "items": [
+                  {
+                    "type": "control",
+                    "id": 12,
+                    "stable": {
+                      "key": "k12"
+                    },
+                    "role": "button",
+                    "name": "Save",
+                    "state": {
+                      "visible": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "call": {
+          "method": "wait",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "condition": {
+            "type": "state",
+            "target": {
+              "type": "id",
+              "id": 12
+            },
+            "state": "enabled"
+          }
+        },
+        "result": "ok",
+        "value": {
+          "met": false,
+          "version": 8,
+          "elapsed_ms": 120,
+          "changes": {
+            "from": 7,
+            "to": 8,
+            "records": [],
+            "churn": [],
+            "overflow": false
+          }
+        }
+      },
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "window": null,
+          "since": 7
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1700000000000
+            },
+            "version": 8,
+            "windows": []
+          },
+          "changes": {
+            "type": "changes",
+            "from": 7,
+            "to": 8,
+            "records": [],
+            "churn": [],
+            "overflow": false
+          }
+        }
+      }
+    ]
+  },
+  "exit": 1
+}

@@ -1,6 +1,7 @@
 use agent_desktop_core::{
-    AppId, EngineCall, EngineError, MemorySessionState, NodeId, RecordedCall, RecordedResult,
-    Recording, RefNumber, RefOwner, RefusalCode, ReplayEngine, SessionError, SessionState,
+    AppId, AppModel, EngineCall, EngineError, MemorySessionState, NodeId, RecordedCall,
+    RecordedResult, Recording, RefNumber, RefOwner, RefusalCode, ReplayEngine, SessionError,
+    SessionState,
 };
 use serde_json::json;
 
@@ -34,8 +35,8 @@ impl SessionState for RecordingSession {
         self.state.cursor(app)
     }
 
-    fn set_cursor(&mut self, app: &AppId, version: u64) {
-        self.state.set_cursor(app, version);
+    fn record_view(&mut self, model: &AppModel) {
+        self.state.record_view(model);
     }
 
     fn current_app(&self) -> Option<AppId> {

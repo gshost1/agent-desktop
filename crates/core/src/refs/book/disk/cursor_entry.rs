@@ -30,20 +30,17 @@ impl CursorEntry {
         }
     }
 
-    pub(super) fn set_cursor(&mut self, version: u64) {
-        let (pid, started, model) = match self {
-            Self::Version3((pid, started, _)) => (*pid, *started, None),
-            Self::Version4(parts) => (parts.0, parts.1, parts.3.clone()),
+    pub(super) fn record_view(&mut self, model: &AppModel) {
+        let (pid, started) = match self {
+            Self::Version3((pid, started, _)) => (*pid, *started),
+            Self::Version4(parts) => (parts.0, parts.1),
         };
-        *self = Self::Version4(Box::new((pid, started, Some(version), model)));
-    }
-
-    pub(super) fn remember_model(&mut self, model: &AppModel) {
-        let (pid, started, cursor) = match self {
-            Self::Version3((pid, started, version)) => (*pid, *started, Some(*version)),
-            Self::Version4(parts) => (parts.0, parts.1, parts.2),
-        };
-        *self = Self::Version4(Box::new((pid, started, cursor, Some(model.clone()))));
+        *self = Self::Version4(Box::new((
+            pid,
+            started,
+            Some(model.version),
+            Some(model.clone()),
+        )));
     }
 
     pub(super) fn model(&self, version: u64) -> Option<&AppModel> {

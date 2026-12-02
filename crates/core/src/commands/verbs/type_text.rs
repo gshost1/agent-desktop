@@ -17,7 +17,7 @@ pub fn execute(
     let id = model
         .focused
         .ok_or_else(|| VerbError::new("locate_not_found", "no focused control"))?;
-    let outcome = act::perform(ctx, &app, &Target::Id { id }, &action)?;
+    let outcome = act::perform_with_before(ctx, &app, &Target::Id { id }, &action, Some(&model))?;
     Ok(act::reply(
         ctx,
         &app,

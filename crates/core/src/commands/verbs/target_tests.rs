@@ -286,7 +286,7 @@ fn a_stale_ref_with_a_cursor_and_no_visible_changes_attaches_the_current_view() 
     )]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.set_cursor(&app, 7);
+    state.seed_cursor(&app, 7);
     let deadline = Deadline::standard().unwrap();
     let error = click(TargetSpec::Ref("e9".into()))
         .execute(&mut context(&engine, &mut state, &deadline))

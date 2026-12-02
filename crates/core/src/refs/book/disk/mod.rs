@@ -159,13 +159,19 @@ impl SessionState for DiskSessionState {
             .and_then(CursorEntry::cursor)
     }
 
-    fn set_cursor(&mut self, app: &AppId, version: u64) {
-        self.data
+    fn record_view(&mut self, model: &AppModel) {
+        if let Some(entry) = self
+            .data
             .cursors
-            .retain(|entry| !entry.matches(app.pid, app.started_ms));
-        let mut entry = CursorEntry::new(app.pid, app.started_ms);
-        entry.set_cursor(version);
-        self.data.cursors.push_back(entry);
+            .iter_mut()
+            .find(|entry| entry.matches(model.app.pid, model.app.started_ms))
+        {
+            entry.record_view(model);
+        } else {
+            let mut entry = CursorEntry::new(model.app.pid, model.app.started_ms);
+            entry.record_view(model);
+            self.data.cursors.push_back(entry);
+        }
         while self.data.cursors.len() > MAX_CURSORS {
             self.data.cursors.pop_front();
         }
@@ -180,22 +186,16 @@ impl SessionState for DiskSessionState {
             .cloned()
     }
 
-    fn remember_model(&mut self, model: &AppModel) {
-        if let Some(entry) = self
-            .data
+    fn latest_model(&self, app: &AppId) -> Option<AppModel> {
+        self.data
             .cursors
-            .iter_mut()
-            .find(|entry| entry.matches(model.app.pid, model.app.started_ms))
-        {
-            entry.remember_model(model);
-        } else {
-            let mut entry = CursorEntry::new(model.app.pid, model.app.started_ms);
-            entry.remember_model(model);
-            self.data.cursors.push_back(entry);
-        }
-        while self.data.cursors.len() > MAX_CURSORS {
-            self.data.cursors.pop_front();
-        }
+            .iter()
+            .find(|entry| entry.matches(app.pid, app.started_ms))
+            .and_then(|entry| match entry {
+                CursorEntry::Version3(_) => None,
+                CursorEntry::Version4(parts) => parts.3.as_ref(),
+            })
+            .cloned()
     }
 
     fn current_app(&self) -> Option<AppId> {

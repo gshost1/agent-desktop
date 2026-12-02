@@ -266,7 +266,7 @@ fn a_surface_stale_ref_tail_moves_the_cursor_without_changing_the_app() {
     )]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.set_cursor(&app, 7);
+    state.seed_cursor(&app, 7);
     let deadline = Deadline::standard().unwrap();
     let mut ctx = context(&engine, &mut state, &deadline);
     let error = Verb::Click {
@@ -334,7 +334,7 @@ fn an_engine_stale_ref_tail_moves_the_cursor_without_changing_the_app() {
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.set_cursor(&app, 7);
+    state.seed_cursor(&app, 7);
     let number = state.number(&crate::RefOwner {
         app: app.clone(),
         id: NodeId(12),

@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use super::shared_tests::{app, owner};
+use super::shared_tests::{app, model, owner};
 use super::*;
 use crate::refs::refs_test_support::TempDir;
 
@@ -29,8 +29,8 @@ fn reopens_committed_numbers_cursors_app_and_notes() {
     let mut state = open(&root, "caller");
     assert_eq!(state.number(&owner(1, 50)), RefNumber(1));
     assert_eq!(state.number(&owner(2, 50)), RefNumber(2));
-    state.set_cursor(&app(1), 17);
-    state.set_cursor(&app(2), 4);
+    state.record_view(&model(&app(1), 17));
+    state.record_view(&model(&app(2), 4));
     state.set_current_app(&app(2));
     state.add_note("first").unwrap();
     state.add_note("second").unwrap();
@@ -105,7 +105,7 @@ fn sessions_have_independent_locks_and_state() {
     let root = TempDir::new();
     let mut first = open(&root, "first");
     assert_eq!(first.number(&owner(1, 50)), RefNumber(1));
-    first.set_cursor(&app(1), 17);
+    first.record_view(&model(&app(1), 17));
     first.set_current_app(&app(1));
     first.add_note("private to first").unwrap();
     first.commit().unwrap();
@@ -133,7 +133,7 @@ fn no_commit_leaves_the_old_file_or_its_absence_unchanged() {
     state.commit().unwrap();
     let before = fs::read(&path).unwrap();
     state.number(&owner(1, 50));
-    state.set_cursor(&app(1), 4);
+    state.record_view(&model(&app(1), 4));
     state.set_current_app(&app(1));
     state.add_note("uncommitted").unwrap();
     drop(state);
@@ -379,4 +379,20 @@ fn creates_private_directories_and_files_on_unix() {
             path.display()
         );
     }
+}
+
+#[test]
+fn disk_session_record_view_preserves_model_across_reopen() {
+    let root = TempDir::new();
+    let app = app(1);
+    let viewed = model(&app, 7);
+    let mut state = open(&root, "caller");
+    state.record_view(&viewed);
+    state.commit().unwrap();
+    drop(state);
+
+    let reopened = open(&root, "caller");
+    assert_eq!(reopened.cursor(&app), Some(7));
+    assert_eq!(reopened.model(&app, 7), Some(viewed.clone()));
+    assert_eq!(reopened.latest_model(&app), Some(viewed));
 }

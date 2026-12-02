@@ -25,12 +25,7 @@ impl<'a> Delta<'a, '_> {
     pub(super) fn outside_cap(&mut self, changes: &'a ChangeSet) -> String {
         let mut out = String::new();
         for record in &changes.records {
-            if let Some(line) = self.opened(record) {
-                let _ = writeln!(out, "{line}");
-            }
-        }
-        for record in &changes.records {
-            if let Some(line) = self.closed(record) {
+            if let Some(line) = self.opened(record).or_else(|| self.closed(record)) {
                 let _ = writeln!(out, "{line}");
             }
         }
@@ -59,7 +54,10 @@ impl<'a> Delta<'a, '_> {
             | Change::Replaced { id, .. }
             | Change::BlockMeta { id, .. }
             | Change::Text { id, .. }
-            | Change::Moved { id, .. } => *id == target,
+            | Change::Moved { id, .. }
+            | Change::Value { id, .. }
+            | Change::States { id, .. } => *id == target,
+            Change::Focus { to: Some(id), .. } => *id == target,
             _ => false,
         })
     }

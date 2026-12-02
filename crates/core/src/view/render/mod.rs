@@ -19,6 +19,7 @@ pub(crate) mod options;
 mod pack;
 mod part;
 pub(crate) mod picture;
+pub(crate) mod pipeline;
 pub(crate) mod read;
 mod receipt;
 mod row_items;

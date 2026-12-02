@@ -1,6 +1,6 @@
 use crate::{
-    ActionOutcome, AppId, AppModel, Change, ChangeSet, ChangesSince, EngineAction, RefOwner,
-    RefusalCode, Reply, Target, VerbError,
+    ActionOutcome, AppId, AppModel, ChangeSet, EngineAction, RefOwner, RefusalCode, Reply, Target,
+    VerbError,
     view::render::action::{self, Picture},
 };
 
@@ -49,15 +49,16 @@ pub(crate) fn single(
     action: &EngineAction,
 ) -> Result<Reply, VerbError> {
     let before = before(ctx, app);
-    let outcome = perform(ctx, app, target, action)?;
+    let outcome = perform_with_before(ctx, app, target, action, before.as_ref())?;
     Ok(reply(ctx, app, action, vec![outcome], (before, false)))
 }
 
-pub(crate) fn perform(
+pub(crate) fn perform_with_before(
     ctx: &mut VerbContext<'_>,
     app: &AppId,
     target: &Target,
     action: &EngineAction,
+    before: Option<&AppModel>,
 ) -> Result<ActionOutcome, VerbError> {
     let result = ctx.engine.act(app, target, action, ctx.deadline);
     let error = match result {
@@ -73,8 +74,12 @@ pub(crate) fn perform(
             _ => None,
         })
         .flatten();
-    let mut converted =
-        ctx.result_for_target(Err::<ActionOutcome, _>(error), Some(app), Some(target));
+    let mut converted = ctx.result_for_target_and_model(
+        Err::<ActionOutcome, _>(error),
+        Some(app),
+        Some(target),
+        before,
+    );
     if let (Some(number), Err(error)) = (hidden, &mut converted) {
         error
             .hint
@@ -84,6 +89,13 @@ pub(crate) fn perform(
 }
 
 pub(crate) fn before(ctx: &VerbContext<'_>, app: &AppId) -> Option<AppModel> {
+    let cached = ctx
+        .session
+        .cursor(app)
+        .and_then(|version| ctx.session.model(app, version));
+    if cached.is_some() {
+        return cached;
+    }
     ctx.engine.model(app, None, ctx.deadline).ok()
 }
 
@@ -95,74 +107,21 @@ pub(crate) fn reply(
     (before, implicit_type): (Option<AppModel>, bool),
 ) -> Reply {
     let cursor = ctx.session.cursor(app);
-    let mut changes = combine(&outcomes);
+    let before = before.or_else(|| cursor.and_then(|version| ctx.session.model(app, version)));
+    let changes = combine(&outcomes);
     let observation = ctx.engine.observe(app, None, cursor, ctx.deadline);
-    let quit = observation
-        .as_ref()
-        .err()
-        .is_some_and(|error| error.code == RefusalCode::AppNotFound)
-        && outcomes.last().is_some_and(|outcome| {
-            !matches!(outcome.delivery, crate::Delivery::NotDelivered { .. })
-        });
-    let after = observation.ok();
-    if let Some(model) = before.as_ref() {
-        ctx.session.remember_model(model);
-    }
-    if let Some(observation) = &after {
-        ctx.session.remember_model(&observation.model);
-    }
-    let before = before.as_ref();
-    let mut full = None;
-    if let Some(observation) = &after {
-        if cursor.is_none() {
-            full = Some("first look: full view");
-        } else if matches!(observation.changes, Some(ChangesSince::Gone)) {
-            full = Some("page changed: full view");
-        } else {
-            if let Some(ChangesSince::Changes(since)) = &observation.changes {
-                changes = since.clone();
-            }
-            let exact_before = before.filter(|model| model.version == changes.from);
-            if closed_current(exact_before, &observation.model, &changes) {
-                full = Some("page changed: full view");
-            } else if changes.overflow {
-                full = Some("too many changes: full view");
-            } else if exact_before.is_none() && !changes.records.is_empty() {
-                full = Some("page changed: full view");
-            }
-        }
-    } else if !quit
-        && outcomes
-            .iter()
-            .any(|outcome| !matches!(outcome.delivery, crate::Delivery::NotDelivered { .. }))
-    {
-        full = Some("page changed: view unavailable");
-    }
-    if quit {
-        if ctx.session.current_app().as_ref() == Some(app) {
-            ctx.session.clear_current_app();
-        }
-    } else if full != Some("page changed: view unavailable") {
+    if observation.is_ok() {
         ctx.session.set_current_app(app);
-        ctx.session.set_cursor(
-            app,
-            after
-                .as_ref()
-                .map_or(changes.to, |after| after.model.version),
-        );
     }
-    let before = before.filter(|model| model.version == changes.from);
     Reply::Action(Box::new(action::render(
         ctx.session,
         app,
         outcomes,
         action,
         Picture {
-            before,
-            after: after.as_ref().map(|after| &after.model),
-            changes: &changes,
-            full,
-            quit,
+            before: before.as_ref(),
+            observation,
+            fallback_changes: &changes,
             implicit_type,
         },
     )))
@@ -194,17 +153,10 @@ fn combine(outcomes: &[ActionOutcome]) -> ChangeSet {
     changes
 }
 
-fn closed_current(before: Option<&AppModel>, after: &AppModel, changes: &ChangeSet) -> bool {
-    let Some((_, window)) = before.and_then(action::current_window) else {
-        return false;
-    };
-    action::current_window(after).is_some()
-        && changes
-            .records
-            .iter()
-            .any(|record| matches!(record, Change::WindowClosed { id } if *id == window.id))
-}
-
 #[cfg(test)]
 #[path = "act_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "act_invariant_tests.rs"]
+mod invariant_tests;

@@ -2,7 +2,11 @@ use serde_json::json;
 
 use crate::{
     EngineLocator, Reply, ReplyRefs, Target, VerbError, WaitCondition, WaitReply,
-    view::render::{delta_render, header, literal, options::Options, picture, token},
+    view::render::{
+        header, literal,
+        pipeline::{PipelineInput, TailMode, render_tail},
+        token,
+    },
 };
 
 use super::{
@@ -52,7 +56,6 @@ pub fn execute(ctx: &mut VerbContext<'_>, spec: WaitSpec) -> Result<Reply, VerbE
     };
     let outcome = ctx.result_for_target(result, Some(&app), target)?;
     let (effects, refs) = effects(ctx, &app, &outcome)?;
-    ctx.session.set_cursor(&app, outcome.version);
     if !outcome.met {
         let (what, preposition) = failure;
         let mut error = VerbError::new(
@@ -81,38 +84,30 @@ fn effects(
     app: &crate::AppId,
     outcome: &crate::WaitOutcome,
 ) -> Result<(Option<String>, ReplyRefs), VerbError> {
-    let empty = outcome.changes.records.is_empty()
-        && outcome.changes.churn.is_empty()
-        && !outcome.changes.overflow;
-    if empty {
-        let text = (!outcome.met).then(|| "no visible page change\n".into());
-        return Ok((text, ReplyRefs::default()));
-    }
-    let before = ctx.session.model(app, outcome.changes.from);
-    let result = ctx.engine.model(app, None, ctx.deadline);
-    let model = ctx.result(result, Some(app))?;
-    ctx.session.remember_model(&model);
-    if before.is_none() && !outcome.changes.records.is_empty() && !outcome.changes.overflow {
-        let (outside, mut refs) =
-            delta_render::outside_cap(ctx.session, app, None, Some(&model), &outcome.changes);
-        let (view, view_refs) = picture::render(&model, ctx.session, &[], Options::default());
-        refs.0.extend(view_refs.0);
-        return Ok((
-            Some(format!(
-                "{outside}page changed: full view
-{view}"
-            )),
-            refs,
-        ));
-    }
-    let (text, refs) = delta_render::effects(
+    let since = ctx.session.cursor(app).or(Some(outcome.changes.from));
+    let observation = ctx.engine.observe(app, None, since, ctx.deadline);
+    let target = None;
+    let tail = render_tail(
         ctx.session,
-        app,
-        before.as_ref(),
-        Some(&model),
-        &outcome.changes,
+        PipelineInput {
+            app,
+            mode: TailMode::Delta {
+                empty_line: (!outcome.met).then_some("no visible page change\n"),
+                allow_first_look: false,
+            },
+            observation,
+            live_before: None,
+            fallback_changes: Some(&outcome.changes),
+            target,
+            delivered: false,
+            options: Default::default(),
+            notes: &[],
+        },
     );
-    Ok((Some(text), refs))
+    Ok((
+        (!tail.effects.is_empty()).then_some(tail.effects),
+        tail.refs,
+    ))
 }
 
 fn remember_identity(

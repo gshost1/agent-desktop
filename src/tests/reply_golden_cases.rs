@@ -117,6 +117,25 @@ struct ReplySession {
     cursor: Option<u64>,
 }
 
+fn contains_surface_ref(message: &str) -> bool {
+    let bytes = message.as_bytes();
+    bytes
+        .windows(3)
+        .any(|window| window[0] == b'[' && window[1] == b'e' && window[2].is_ascii_digit())
+}
+
+fn assert_engine_messages_have_no_surface_refs(recording: &Value, path: &Path) {
+    for call in recording["calls"].as_array().unwrap() {
+        if let Some(message) = call["error"]["message"].as_str() {
+            assert!(
+                !contains_surface_ref(message),
+                "{} records an engine error containing a surface ref: {message}",
+                path.display()
+            );
+        }
+    }
+}
+
 fn fresh_home() -> PathBuf {
     let path = std::env::temp_dir().join(format!(
         "deskref-reply-golden-{}-{}",
@@ -143,9 +162,6 @@ fn run(path: &Path) -> (Output, Option<i32>) {
         .unwrap();
         if let Some(app) = &fixture.session.current_app {
             session.set_current_app(app);
-            if let Some(cursor) = fixture.session.cursor {
-                session.set_cursor(app, cursor);
-            }
         }
         for reference in &fixture.session.refs {
             let number = session.number(&reference.owner);
@@ -154,13 +170,23 @@ fn run(path: &Path) -> (Output, Option<i32>) {
             }
         }
         for model in &fixture.session.models {
-            session.remember_model(model);
+            session.record_view(model);
         }
         for note in &fixture.session.notes {
             session.add_note(note).unwrap();
         }
         session.commit().unwrap();
     }
+    if fixture.session.models.is_empty()
+        && let (Some(app), Some(cursor)) = (&fixture.session.current_app, fixture.session.cursor)
+    {
+        let state_path = home.join("sessions").join("default").join("state.json");
+        let mut state: Value =
+            serde_json::from_str(&std::fs::read_to_string(&state_path).unwrap()).unwrap();
+        state["cursors"] = serde_json::json!([[app.pid, app.started_ms, cursor]]);
+        std::fs::write(state_path, state.to_string()).unwrap();
+    }
+    assert_engine_messages_have_no_surface_refs(&fixture.recording, path);
     let recording = home.join("recording.json");
     std::fs::write(&recording, fixture.recording.to_string()).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_agent-desktop"));

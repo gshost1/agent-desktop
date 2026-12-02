@@ -1,7 +1,10 @@
 use crate::{
     AppId, Deadline, Engine, EngineError, RefNumber, RefOwner, RefusalCode, SessionState, Target,
     VerbError,
-    view::render::{error::observation_effects, header, options::Options, picture},
+    view::render::{
+        header,
+        pipeline::{PipelineInput, TailMode, render_tail},
+    },
 };
 
 pub struct VerbContext<'a> {
@@ -60,6 +63,16 @@ impl VerbContext<'_> {
         app: Option<&AppId>,
         target: Option<&Target>,
     ) -> Result<T, VerbError> {
+        self.result_for_target_and_model(result, app, target, None)
+    }
+
+    pub(crate) fn result_for_target_and_model<T>(
+        &mut self,
+        result: Result<T, EngineError>,
+        app: Option<&AppId>,
+        target: Option<&Target>,
+        live_model: Option<&crate::AppModel>,
+    ) -> Result<T, VerbError> {
         result.map_err(|error| {
             let stale = error.code == RefusalCode::StaleRef;
             let number = target
@@ -82,16 +95,59 @@ impl VerbContext<'_> {
                 let app = app?;
                 let cursor = self.session.cursor(app);
                 let observation = self.engine.observe(app, None, cursor, self.deadline).ok()?;
-                let effects = observation_effects(self.session, app, &observation, cursor);
-                self.session.remember_model(&observation.model);
-                self.session.set_cursor(app, observation.model.version);
-                Some(effects)
+                let tail = render_tail(
+                    self.session,
+                    PipelineInput {
+                        app,
+                        mode: TailMode::Delta {
+                            empty_line: Some("no visible page change\n"),
+                            allow_first_look: true,
+                        },
+                        observation: Ok(observation),
+                        live_before: None,
+                        fallback_changes: None,
+                        target: None,
+                        delivered: false,
+                        options: Default::default(),
+                        notes: &[],
+                    },
+                );
+                (!tail.effects.is_empty()).then_some(tail.effects)
             })
             .flatten();
-            let model = (!error.candidates.is_empty())
-                .then(|| app.and_then(|app| self.engine.model(app, None, self.deadline).ok()))
+            let needs_model = !error.candidates.is_empty()
+                || matches!(
+                    error.code,
+                    RefusalCode::ElementDisabled
+                        | RefusalCode::ElementHidden
+                        | RefusalCode::ElementReadonly
+                        | RefusalCode::ElementZeroSize
+                        | RefusalCode::ElementNotPressable
+                        | RefusalCode::NotEditable
+                        | RefusalCode::ActionFailed
+                        | RefusalCode::ActionNotSupported
+                        | RefusalCode::OptionUnavailable
+                        | RefusalCode::OptionAmbiguous
+                );
+            let model = needs_model
+                .then(|| {
+                    app.and_then(|app| {
+                        let live = live_model.cloned();
+                        let cached = self.session.latest_model(app);
+                        let complete = live.as_ref().or(cached.as_ref()).is_some_and(|model| {
+                            error
+                                .candidates
+                                .iter()
+                                .all(|id| super::model_target::control_at(model, *id).is_some())
+                        });
+                        live.or(cached)
+                            .filter(|_| complete)
+                            .or_else(|| self.engine.model(app, None, self.deadline).ok())
+                    })
+                })
                 .flatten();
-            let mut error = VerbError::engine_with_model(error, self.session, app, model.as_ref());
+            let mut error =
+                VerbError::engine_for_target(error, self.session, app, model.as_ref(), target);
             error.set_notes(header::render_notes(&self.session.notes()));
             if stale {
                 return self.stale_ref(error, app, number);
@@ -124,11 +180,21 @@ impl VerbContext<'_> {
         let Ok(observation) = self.engine.observe(&app, None, cursor, self.deadline) else {
             return error;
         };
-        let (effects, _) =
-            picture::render(&observation.model, self.session, &[], Options::default());
-        self.session.remember_model(&observation.model);
-        self.session.set_cursor(&app, observation.model.version);
-        error.set_tail(Some(effects));
+        let tail = render_tail(
+            self.session,
+            PipelineInput {
+                app: &app,
+                mode: TailMode::ForceFullView,
+                observation: Ok(observation),
+                live_before: None,
+                fallback_changes: None,
+                target: None,
+                delivered: false,
+                options: Default::default(),
+                notes: &[],
+            },
+        );
+        error.set_tail((!tail.effects.is_empty()).then_some(tail.effects));
         error
     }
 }

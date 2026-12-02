@@ -1,6 +1,6 @@
 use crate::{
-    Block, BlockKind, Change, ChangeSet, Deadline, EngineCall, MemorySessionState, NodeId,
-    RoleWord, SessionState, WaitCondition, WaitOutcome, WindowKind, WindowModel,
+    Block, BlockKind, Change, ChangeSet, ChangesSince, Deadline, EngineCall, MemorySessionState,
+    NodeId, RoleWord, SessionState, WaitCondition, WaitOutcome, WindowKind, WindowModel,
 };
 
 use super::super::{test_support::*, verb::Verb, wait_spec::WaitSpec};
@@ -32,14 +32,36 @@ fn wait_call(app: &crate::AppId, outcome: &WaitOutcome) -> crate::RecordedCall {
     )
 }
 
+fn observed_wait(
+    app: &crate::AppId,
+    outcome: &WaitOutcome,
+    mut model: crate::AppModel,
+) -> crate::RecordedCall {
+    model.version = outcome.version;
+    record(
+        EngineCall::Observe {
+            app: app.clone(),
+            window: None,
+            since: Some(7),
+        },
+        crate::Observation {
+            model,
+            changes: Some(ChangesSince::Changes(outcome.changes.clone())),
+        },
+    )
+}
+
 #[test]
 fn a_met_wait_moves_the_cursor_to_its_outcome_version() {
     let app = app(1, "Editor");
     let outcome = outcome(true, false);
-    let engine = replay(vec![wait_call(&app, &outcome)]);
+    let engine = replay(vec![
+        wait_call(&app, &outcome),
+        observed_wait(&app, &outcome, observation(&app, vec![]).model),
+    ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.set_cursor(&app, 7);
+    state.seed_cursor(&app, 7);
     let deadline = Deadline::standard().unwrap();
     let mut ctx = context(&engine, &mut state, &deadline);
     Verb::Wait(WaitSpec::Text("Saved".into()))
@@ -53,10 +75,13 @@ fn a_met_wait_moves_the_cursor_to_its_outcome_version() {
 fn a_timed_out_wait_moves_the_cursor_to_its_outcome_version() {
     let app = app(1, "Editor");
     let outcome = outcome(false, false);
-    let engine = replay(vec![wait_call(&app, &outcome)]);
+    let engine = replay(vec![
+        wait_call(&app, &outcome),
+        observed_wait(&app, &outcome, observation(&app, vec![]).model),
+    ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.set_cursor(&app, 7);
+    state.seed_cursor(&app, 7);
     let deadline = Deadline::standard().unwrap();
     let mut ctx = context(&engine, &mut state, &deadline);
     let error = Verb::Wait(WaitSpec::Text("Saved".into()))
@@ -75,17 +100,11 @@ fn an_overflowing_wait_change_set_prints_the_full_view() {
     model.version = 9;
     let engine = replay(vec![
         wait_call(&app, &outcome),
-        record(
-            EngineCall::Model {
-                app: app.clone(),
-                window: None,
-            },
-            &model,
-        ),
+        observed_wait(&app, &outcome, model),
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.set_cursor(&app, 7);
+    state.seed_cursor(&app, 7);
     let deadline = Deadline::standard().unwrap();
     let mut ctx = context(&engine, &mut state, &deadline);
     let reply = Verb::Wait(WaitSpec::Text("Saved".into()))
@@ -131,19 +150,13 @@ fn wait_with_replacement(cached: bool) -> (String, crate::MemorySessionState, cr
     let (app, outcome, before, after) = replacement_wait();
     let engine = replay(vec![
         wait_call(&app, &outcome),
-        record(
-            EngineCall::Model {
-                app: app.clone(),
-                window: None,
-            },
-            &after.model,
-        ),
+        observed_wait(&app, &outcome, after.model.clone()),
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.set_cursor(&app, 7);
+    state.seed_cursor(&app, 7);
     if cached {
-        state.remember_model(&before.model);
+        state.record_view(&before.model);
     }
     let deadline = Deadline::standard().unwrap();
     let reply = Verb::Wait(WaitSpec::Text("Saved".into()))
@@ -207,17 +220,11 @@ fn a_wait_full_view_fallback_prints_opened_and_closed_records_first() {
     model.version = 9;
     let engine = replay(vec![
         wait_call(&app, &outcome),
-        record(
-            EngineCall::Model {
-                app: app.clone(),
-                window: None,
-            },
-            &model,
-        ),
+        observed_wait(&app, &outcome, model),
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.set_cursor(&app, 7);
+    state.seed_cursor(&app, 7);
     let deadline = Deadline::standard().unwrap();
     let reply = Verb::Wait(WaitSpec::Text("Saved".into()))
         .execute(&mut context(&engine, &mut state, &deadline))
@@ -233,5 +240,53 @@ fn a_wait_full_view_fallback_prints_opened_and_closed_records_first() {
     );
     assert!(text.contains("[e1 button Save]"), "{text}");
     assert!(!text.contains("~ \"3 items\" -> \"4 items\""), "{text}");
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn wait_observes_atomically_and_matches_cursor_to_rendered_model() {
+    let app = app(1, "Editor");
+    let mut before = observation(&app, vec![control(23, "Follow", RoleWord::Button)]);
+    before.model.version = 7;
+    let mut outcome = outcome(true, false);
+    outcome.version = 8;
+    outcome.changes.to = 8;
+    let mut after = observation(&app, vec![control(23, "Following", RoleWord::Button)]);
+    after.model.version = 9;
+    after.changes = Some(ChangesSince::Changes(ChangeSet {
+        from: 7,
+        to: 9,
+        records: vec![Change::Replaced {
+            id: NodeId(23),
+            item: control(23, "Following", RoleWord::Button),
+        }],
+        churn: vec![],
+        overflow: false,
+    }));
+    let engine = replay(vec![
+        wait_call(&app, &outcome),
+        record(
+            EngineCall::Observe {
+                app: app.clone(),
+                window: None,
+                since: Some(7),
+            },
+            after,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.record_view(&before.model);
+    let deadline = Deadline::standard().unwrap();
+    let reply = Verb::Wait(WaitSpec::Text("Saved".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap();
+    let text = reply.text().unwrap();
+    assert!(
+        text.contains("~ [e1 button Following] was [e1 button Follow]"),
+        "{text}"
+    );
+    assert_eq!(state.cursor(&app), Some(9));
+    assert_eq!(state.model(&app, 9).map(|model| model.version), Some(9));
     assert_eq!(engine.remaining(), 0);
 }

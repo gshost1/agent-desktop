@@ -1,7 +1,7 @@
 use crate::{
-    ActionOutcome, AppModel, Block, BlockKind, Change, ChangeSet, Control, ControlState, Delivery,
-    EngineAction, Item, MemorySessionState, NodeId, PointerButton, RefOwner, RoleWord,
-    SessionState, Settle, StableKey, WindowKind, WindowModel,
+    ActionOutcome, AppModel, Block, BlockKind, Change, ChangeSet, ChangesSince, Control,
+    ControlState, Delivery, EngineAction, Item, MemorySessionState, NodeId, Observation,
+    PointerButton, RefOwner, RoleWord, SessionState, Settle, StableKey, WindowKind, WindowModel,
 };
 
 use super::{Picture, render};
@@ -99,10 +99,11 @@ fn a_full_view_reply_prints_opened_and_closed_records_before_the_reason() {
         },
         Picture {
             before: Some(&before),
-            after: Some(&after),
-            changes: &changes,
-            full: Some("too many changes: full view"),
-            quit: false,
+            observation: Ok(Observation {
+                model: after.clone(),
+                changes: Some(ChangesSince::Changes(changes.clone())),
+            }),
+            fallback_changes: &changes,
             implicit_type: false,
         },
     );
@@ -187,10 +188,11 @@ fn a_reorder_past_a_full_delta_cap_is_counted_as_moved() {
         },
         Picture {
             before: Some(&before),
-            after: Some(&after),
-            changes: &changes,
-            full: None,
-            quit: false,
+            observation: Ok(Observation {
+                model: after.clone(),
+                changes: Some(ChangesSince::Changes(changes.clone())),
+            }),
+            fallback_changes: &changes,
             implicit_type: false,
         },
     );
@@ -254,10 +256,11 @@ fn churning_background_controls_print_only_in_the_churn_line() {
         },
         Picture {
             before: Some(&before),
-            after: Some(&after),
-            changes: &changes,
-            full: None,
-            quit: false,
+            observation: Ok(Observation {
+                model: after.clone(),
+                changes: Some(ChangesSince::Changes(changes.clone())),
+            }),
+            fallback_changes: &changes,
             implicit_type: false,
         },
     );
@@ -326,10 +329,11 @@ fn identical_removed_and_added_controls_print_as_two_records_not_a_move() {
         },
         Picture {
             before: Some(&before),
-            after: Some(&after),
-            changes: &changes,
-            full: None,
-            quit: false,
+            observation: Ok(Observation {
+                model: after.clone(),
+                changes: Some(ChangesSince::Changes(changes.clone())),
+            }),
+            fallback_changes: &changes,
             implicit_type: false,
         },
     );

@@ -26,6 +26,11 @@ impl MemorySessionState {
     pub fn new() -> Self {
         Self::default()
     }
+
+    #[cfg(test)]
+    pub(crate) fn seed_cursor(&mut self, app: &AppId, version: u64) {
+        self.cursors.entry((app.pid, app.started_ms)).or_default().0 = Some(version);
+    }
 }
 
 impl SessionState for MemorySessionState {
@@ -73,8 +78,15 @@ impl SessionState for MemorySessionState {
         self.cursors.get(&(app.pid, app.started_ms))?.0
     }
 
-    fn set_cursor(&mut self, app: &AppId, version: u64) {
-        self.cursors.entry((app.pid, app.started_ms)).or_default().0 = Some(version);
+    fn record_view(&mut self, model: &AppModel) {
+        self.cursors
+            .entry((model.app.pid, model.app.started_ms))
+            .or_default()
+            .0 = Some(model.version);
+        self.cursors
+            .entry((model.app.pid, model.app.started_ms))
+            .or_default()
+            .1 = Some(model.clone());
     }
 
     fn model(&self, app: &AppId, version: u64) -> Option<AppModel> {
@@ -86,11 +98,8 @@ impl SessionState for MemorySessionState {
             .cloned()
     }
 
-    fn remember_model(&mut self, model: &AppModel) {
-        self.cursors
-            .entry((model.app.pid, model.app.started_ms))
-            .or_default()
-            .1 = Some(model.clone());
+    fn latest_model(&self, app: &AppId) -> Option<AppModel> {
+        self.cursors.get(&(app.pid, app.started_ms))?.1.clone()
     }
 
     fn current_app(&self) -> Option<AppId> {

@@ -32,13 +32,16 @@ pub trait SessionState {
     fn remember_ref_identity(&mut self, _number: RefNumber, _identity: String) {}
     /// The model version this caller last saw of this app.
     fn cursor(&self, app: &AppId) -> Option<u64>;
-    fn set_cursor(&mut self, app: &AppId, version: u64);
-    /// The newest model the caller was shown for this app instance, when it is still held.
+    /// Records the exact model this caller was shown and moves its cursor to that model's version.
+    fn record_view(&mut self, model: &AppModel);
+    /// The model the caller was shown at exactly this version, when it is still held.
     fn model(&self, _app: &AppId, _version: u64) -> Option<AppModel> {
         None
     }
-    /// Remembers a model this command printed or used as the caller\'s picture.
-    fn remember_model(&mut self, _model: &AppModel) {}
+    /// The newest model this caller was shown for this app instance, when it is still held.
+    fn latest_model(&self, _app: &AppId) -> Option<AppModel> {
+        None
+    }
     /// The app of the last view printed to this caller.
     fn current_app(&self) -> Option<AppId>;
     fn set_current_app(&mut self, app: &AppId);

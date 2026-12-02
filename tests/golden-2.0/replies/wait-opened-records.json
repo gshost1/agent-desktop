@@ -1,1 +1,188 @@
-{"command":["deskref","wait","--text","Saved"],"session":{"current_app":{"pid":42,"name":"Editor","started_ms":1700000000000},"refs":[],"notes":[],"cursor":7},"recording":{"contract_version":19,"calls":[{"call":{"method":"wait","app":{"pid":42,"name":"Editor","started_ms":1700000000000},"condition":{"type":"text","text":"Saved"}},"result":"ok","value":{"met":true,"version":8,"elapsed_ms":120,"changes":{"from":7,"to":8,"records":[{"type":"window_opened","window":{"id":30,"kind":"sheet","title":"Save","on_screen":true,"body":{"id":130,"kind":"group","items":[{"type":"control","id":31,"stable":{"key":"k31"},"role":"button","name":"Confirm","state":{"visible":true}}]}}},{"type":"menu_closed","id":60},{"type":"text","id":20,"old":"3 items","new":"4 items"}],"churn":[],"overflow":false}}},{"call":{"method":"model","app":{"pid":42,"name":"Editor","started_ms":1700000000000},"window":null},"result":"ok","value":{"app":{"pid":42,"name":"Editor","started_ms":1700000000000},"version":8,"windows":[{"id":10,"kind":"window","title":"Report","on_screen":true,"body":{"id":110,"kind":"group","items":[{"type":"control","id":12,"stable":{"key":"k12"},"role":"button","name":"Open","state":{"visible":true}},{"type":"text","id":20,"text":"4 items"}]}}]}}]}}
+{
+  "command": [
+    "deskref",
+    "wait",
+    "--text",
+    "Saved"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1700000000000
+    },
+    "refs": [],
+    "notes": [],
+    "cursor": 7
+  },
+  "recording": {
+    "contract_version": 19,
+    "calls": [
+      {
+        "call": {
+          "method": "wait",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "condition": {
+            "type": "text",
+            "text": "Saved"
+          }
+        },
+        "result": "ok",
+        "value": {
+          "met": true,
+          "version": 8,
+          "elapsed_ms": 120,
+          "changes": {
+            "from": 7,
+            "to": 8,
+            "records": [
+              {
+                "type": "window_opened",
+                "window": {
+                  "id": 30,
+                  "kind": "sheet",
+                  "title": "Save",
+                  "on_screen": true,
+                  "body": {
+                    "id": 130,
+                    "kind": "group",
+                    "items": [
+                      {
+                        "type": "control",
+                        "id": 31,
+                        "stable": {
+                          "key": "k31"
+                        },
+                        "role": "button",
+                        "name": "Confirm",
+                        "state": {
+                          "visible": true
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "menu_closed",
+                "id": 60
+              },
+              {
+                "type": "text",
+                "id": 20,
+                "old": "3 items",
+                "new": "4 items"
+              }
+            ],
+            "churn": [],
+            "overflow": false
+          }
+        }
+      },
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "window": null,
+          "since": 7
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1700000000000
+            },
+            "version": 8,
+            "windows": [
+              {
+                "id": 10,
+                "kind": "window",
+                "title": "Report",
+                "on_screen": true,
+                "body": {
+                  "id": 110,
+                  "kind": "group",
+                  "items": [
+                    {
+                      "type": "control",
+                      "id": 12,
+                      "stable": {
+                        "key": "k12"
+                      },
+                      "role": "button",
+                      "name": "Open",
+                      "state": {
+                        "visible": true
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": 20,
+                      "text": "4 items"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "changes": {
+            "type": "changes",
+            "from": 7,
+            "to": 8,
+            "records": [
+              {
+                "type": "window_opened",
+                "window": {
+                  "id": 30,
+                  "kind": "sheet",
+                  "title": "Save",
+                  "on_screen": true,
+                  "body": {
+                    "id": 130,
+                    "kind": "group",
+                    "items": [
+                      {
+                        "type": "control",
+                        "id": 31,
+                        "stable": {
+                          "key": "k31"
+                        },
+                        "role": "button",
+                        "name": "Confirm",
+                        "state": {
+                          "visible": true
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "menu_closed",
+                "id": 60
+              },
+              {
+                "type": "text",
+                "id": 20,
+                "old": "3 items",
+                "new": "4 items"
+              }
+            ],
+            "churn": [],
+            "overflow": false
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,1 +1,167 @@
-{"command":["deskref","select","e1","M"],"session":{"current_app":{"pid":42,"name":"Editor","started_ms":1700000000000},"refs":[{"app":{"pid":42,"name":"Editor","started_ms":1700000000000},"id":12}],"notes":[],"cursor":7},"recording":{"contract_version":19,"calls":[{"call":{"method":"model","app":{"pid":42,"name":"Editor","started_ms":1700000000000},"window":null},"result":"ok","value":{"app":{"pid":42,"name":"Editor","started_ms":1700000000000},"version":7,"windows":[{"id":10,"kind":"window","title":"Report","on_screen":true,"body":{"id":110,"kind":"group","items":[{"type":"control","id":12,"stable":{"key":"k12"},"role":"select","name":"Size","state":{"visible":true,"options":["S","M","L"]}}]}}]}},{"call":{"method":"model","app":{"pid":42,"name":"Editor","started_ms":1700000000000},"window":null},"result":"ok","value":{"app":{"pid":42,"name":"Editor","started_ms":1700000000000},"version":7,"windows":[{"id":10,"kind":"window","title":"Report","on_screen":true,"body":{"id":110,"kind":"group","items":[{"type":"control","id":12,"stable":{"key":"k12"},"role":"select","name":"Size","state":{"visible":true,"options":["S","M","L"]}}]}}]}},{"call":{"method":"act","app":{"pid":42,"name":"Editor","started_ms":1700000000000},"target":{"type":"id","id":12},"action":{"type":"select","option":"M"}},"result":"err","error":{"code":"option_ambiguous","message":"2 options of [e1 select Size] match \"M\": M, M/L","candidates":[]}}]},"exit":1}
+{
+  "command": [
+    "deskref",
+    "select",
+    "e1",
+    "M"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1700000000000
+    },
+    "refs": [
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1700000000000
+        },
+        "id": 12
+      }
+    ],
+    "notes": [],
+    "cursor": 7
+  },
+  "recording": {
+    "contract_version": 19,
+    "calls": [
+      {
+        "call": {
+          "method": "model",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "window": null
+        },
+        "result": "ok",
+        "value": {
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "version": 7,
+          "windows": [
+            {
+              "id": 10,
+              "kind": "window",
+              "title": "Report",
+              "on_screen": true,
+              "body": {
+                "id": 110,
+                "kind": "group",
+                "items": [
+                  {
+                    "type": "control",
+                    "id": 12,
+                    "stable": {
+                      "key": "k12"
+                    },
+                    "role": "select",
+                    "name": "Size",
+                    "state": {
+                      "visible": true,
+                      "options": [
+                        "S",
+                        "M",
+                        "L"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "call": {
+          "method": "model",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "window": null
+        },
+        "result": "ok",
+        "value": {
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "version": 7,
+          "windows": [
+            {
+              "id": 10,
+              "kind": "window",
+              "title": "Report",
+              "on_screen": true,
+              "body": {
+                "id": 110,
+                "kind": "group",
+                "items": [
+                  {
+                    "type": "control",
+                    "id": 12,
+                    "stable": {
+                      "key": "k12"
+                    },
+                    "role": "select",
+                    "name": "Size",
+                    "state": {
+                      "visible": true,
+                      "options": [
+                        "S",
+                        "M",
+                        "L"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "call": {
+          "method": "act",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "target": {
+            "type": "id",
+            "id": 12
+          },
+          "action": {
+            "type": "select",
+            "option": "M"
+          }
+        },
+        "result": "err",
+        "error": {
+          "code": "option_ambiguous",
+          "message": "the element refused the option",
+          "candidates": [],
+          "details": {
+            "node_id": 12,
+            "option": "M",
+            "matches": [
+              "M",
+              "M/L"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "exit": 1
+}

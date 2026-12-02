@@ -1,6 +1,6 @@
 use crate::{
-    ActionOutcome, AdapterError, AppId, EngineAction, EngineError, Readback, RefusalCode, Reply,
-    ScrollTo, Target, Truncation, VerbError, WINDOW_INVENTORY_TIMEOUT_KIND,
+    ActionOutcome, AdapterError, AppId, AppModel, EngineAction, EngineError, Readback, RefusalCode,
+    Reply, ScrollTo, Target, Truncation, VerbError, WINDOW_INVENTORY_TIMEOUT_KIND,
 };
 
 use std::time::Duration;
@@ -55,7 +55,7 @@ pub fn execute(
     let before = act::before(ctx, &app);
     let mut outcomes = Vec::new();
     for _ in 0..steps {
-        let outcome = perform(ctx, &app, &target, &action)?;
+        let outcome = perform(ctx, &app, &target, &action, before.as_ref())?;
         let end = matches!(
             outcome.readback,
             Some(Readback::Scroll { at_end: true, .. })
@@ -138,15 +138,16 @@ fn perform(
     app: &AppId,
     target: &Target,
     action: &EngineAction,
+    before: Option<&AppModel>,
 ) -> Result<ActionOutcome, VerbError> {
     if !matches!(target, Target::Block { .. }) {
-        return act::perform(ctx, app, target, action);
+        return act::perform_with_before(ctx, app, target, action, before);
     }
     let result = ctx.engine.act(app, target, action, ctx.deadline);
     result.map_err(|mut error| {
         error.candidates.clear();
         let ambiguous = error.code == RefusalCode::LocateAmbiguous;
-        let mut refusal = VerbError::engine(error, ctx.session, Some(app));
+        let mut refusal = VerbError::engine_with_model(error, ctx.session, Some(app), before);
         if ambiguous {
             refusal.hint = Some("scroll down <ref of a control inside it>".into());
         }

@@ -42,7 +42,7 @@ fn an_unreadable_app_after_delivery_keeps_the_cursor_and_says_so() {
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.set_cursor(&app, 7);
+    state.seed_cursor(&app, 7);
     assert_eq!(
         state.number(&RefOwner {
             app: app.clone(),
@@ -149,7 +149,7 @@ fn scroll_until_prints_the_net_change_not_every_step() {
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.set_cursor(&app, 0);
+    state.seed_cursor(&app, 0);
     let deadline = Deadline::standard().unwrap();
     let reply = Verb::Scroll {
         direction: ScrollDirection::Down,
@@ -227,7 +227,7 @@ fn a_cursor_before_the_pre_action_read_falls_back_to_the_full_view() {
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.set_cursor(&app, 7);
+    state.seed_cursor(&app, 7);
     state.number(&RefOwner {
         app,
         id: NodeId(12),
