@@ -1,0 +1,6 @@
+\# Heading
+\-- footer
+literal \[e4\]
+Second paragraph
+not read: core_graphics_window_inventory_stalled (37 nodes read)
+-- 4 lines, 54 chars, all shown

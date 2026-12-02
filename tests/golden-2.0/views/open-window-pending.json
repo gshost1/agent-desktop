@@ -2,7 +2,7 @@
   "command": ["deskref", "open", "TextEdit"],
   "session": {},
   "recording": {
-    "contract_version": 18,
+    "contract_version": 19,
     "calls": [
       {
         "call": {"method": "launch", "name": "TextEdit"},

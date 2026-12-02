@@ -107,7 +107,8 @@ fn reading_another_window_preserves_the_first_body_and_refreshes_window_metadata
     assert_eq!(
         engine
             .read(&app, Some(second.windows[1].id), &deadline)
-            .unwrap(),
+            .unwrap()
+            .text,
         "Other\nRun"
     );
 }
@@ -241,7 +242,7 @@ fn action_dispositions_survive_the_ref_action_pipeline() {
 fn search_reads_on_screen_unfocused_windows_without_a_prior_model_read() {
     let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
-    let hits = engine.search(&app, "Other", None, &deadline).unwrap();
+    let hits = engine.search(&app, "Other", None, &deadline).unwrap().hits;
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].text, "Other");
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-2"]);

@@ -41,13 +41,15 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     ) -> (Settle, ChangeSet, Option<AppModel>) {
         let started = now();
         let reserve = final_read_reserve(request.deadline);
+        let deadline_bound = request.deadline.remaining() <= HARD_CAP;
         let deadline = settle_deadline(request.deadline, reserve);
         let timing = EngineTiming::start("settle", deadline);
         let mut machine = SettleMachine::new(
             self.quiet,
             deadline.expires_at().saturating_duration_since(started),
         )
-        .with_target(request.target);
+        .with_target(request.target)
+        .with_deadline_bound(deadline_bound);
         machine.observe(Duration::ZERO, HashSet::new(), request.verified);
         let mut latest = None;
         let mut loop_failed = false;
@@ -109,7 +111,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         if let Some(model) = latest
             && state.save(file).is_ok()
         {
-            let mut changes = changes(state, request.before, &model);
+            let mut changes = net_changes(state, request.before, &model);
             changes.overflow |=
                 loop_failed || final_read_failed || cg_stalled || state.observation_busy;
             return (settle, changes, Some(model));
@@ -149,16 +151,24 @@ fn final_read_reserve(deadline: Deadline) -> Duration {
 }
 
 fn settle_deadline(deadline: Deadline, reserve: Duration) -> Deadline {
-    deadline
-        .capped(deadline.remaining().saturating_sub(reserve))
-        .capped(HARD_CAP)
+    let remaining = deadline.remaining();
+    if remaining > HARD_CAP {
+        deadline.capped(HARD_CAP)
+    } else {
+        deadline.capped(remaining.saturating_sub(reserve))
+    }
 }
 
 #[cfg(test)]
 #[path = "action_settle_tests.rs"]
 mod tests;
 
-fn changes(state: &LegacyAppState, before: &AppModel, after: &AppModel) -> ChangeSet {
+/// The net change from `before` to `after`, from history when it still holds `before`, else from the two models.
+pub(super) fn net_changes(
+    state: &LegacyAppState,
+    before: &AppModel,
+    after: &AppModel,
+) -> ChangeSet {
     if let ChangesSince::Changes(changes) = state.history.changes_since(before.version) {
         return changes;
     }

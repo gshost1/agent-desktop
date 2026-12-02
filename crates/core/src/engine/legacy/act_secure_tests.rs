@@ -174,14 +174,16 @@ fn leaking_adapter_text_is_redacted_in_outputs_and_persisted_refs() {
         engine
             .search(&app, PASSWORD, None, &deadline)
             .unwrap()
+            .hits
             .is_empty()
     );
     let hits = engine
         .search(&app, SECURE_VALUE_MASK, None, &deadline)
-        .unwrap();
+        .unwrap()
+        .hits;
     assert_eq!(hits[0].id, Some(id));
     assert!(!serde_json::to_string(&hits).unwrap().contains(PASSWORD));
-    let read = engine.read(&app, None, &deadline).unwrap();
+    let read = engine.read(&app, None, &deadline).unwrap().text;
     assert!(read.contains(SECURE_VALUE_MASK));
     assert!(!read.contains(PASSWORD));
     let wait = |text: &str| {

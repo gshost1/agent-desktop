@@ -14,7 +14,7 @@
     }
   },
   "recording": {
-    "contract_version": 18,
+    "contract_version": 19,
     "calls": [
       {
         "call": {
@@ -28,113 +28,115 @@
           "role": "button"
         },
         "result": "ok",
-        "value": [
-          {
-            "id": 50,
-            "text": "Match 1",
-            "visible": true
-          },
-          {
-            "id": 51,
-            "text": "Match 2",
-            "visible": true
-          },
-          {
-            "id": 52,
-            "text": "Match 3",
-            "visible": true
-          },
-          {
-            "id": 53,
-            "text": "Match 4",
-            "visible": true
-          },
-          {
-            "id": 54,
-            "text": "Match 5",
-            "visible": true
-          },
-          {
-            "id": 55,
-            "text": "Match 6",
-            "visible": true
-          },
-          {
-            "id": 56,
-            "text": "Match 7",
-            "visible": true
-          },
-          {
-            "id": 57,
-            "text": "Match 8",
-            "visible": true
-          },
-          {
-            "id": 58,
-            "text": "Match 9",
-            "visible": true
-          },
-          {
-            "id": 59,
-            "text": "Match 10",
-            "visible": true
-          },
-          {
-            "id": 60,
-            "text": "Match 11",
-            "visible": true
-          },
-          {
-            "id": 61,
-            "text": "Match 12",
-            "visible": true
-          },
-          {
-            "id": 62,
-            "text": "Match 13",
-            "visible": true
-          },
-          {
-            "id": 63,
-            "text": "Match 14",
-            "visible": true
-          },
-          {
-            "id": 64,
-            "text": "Match 15",
-            "visible": true
-          },
-          {
-            "id": 65,
-            "text": "Match 16",
-            "visible": true
-          },
-          {
-            "id": 66,
-            "text": "Match 17",
-            "visible": true
-          },
-          {
-            "id": 67,
-            "text": "Match 18",
-            "visible": true
-          },
-          {
-            "id": 68,
-            "text": "Match 19",
-            "visible": true
-          },
-          {
-            "id": 69,
-            "text": "Match 20",
-            "visible": true
-          },
-          {
-            "id": 70,
-            "text": "Match 21",
-            "visible": true
-          }
-        ]
+        "value": {
+          "hits": [
+            {
+              "id": 50,
+              "text": "Match 1",
+              "visible": true
+            },
+            {
+              "id": 51,
+              "text": "Match 2",
+              "visible": true
+            },
+            {
+              "id": 52,
+              "text": "Match 3",
+              "visible": true
+            },
+            {
+              "id": 53,
+              "text": "Match 4",
+              "visible": true
+            },
+            {
+              "id": 54,
+              "text": "Match 5",
+              "visible": true
+            },
+            {
+              "id": 55,
+              "text": "Match 6",
+              "visible": true
+            },
+            {
+              "id": 56,
+              "text": "Match 7",
+              "visible": true
+            },
+            {
+              "id": 57,
+              "text": "Match 8",
+              "visible": true
+            },
+            {
+              "id": 58,
+              "text": "Match 9",
+              "visible": true
+            },
+            {
+              "id": 59,
+              "text": "Match 10",
+              "visible": true
+            },
+            {
+              "id": 60,
+              "text": "Match 11",
+              "visible": true
+            },
+            {
+              "id": 61,
+              "text": "Match 12",
+              "visible": true
+            },
+            {
+              "id": 62,
+              "text": "Match 13",
+              "visible": true
+            },
+            {
+              "id": 63,
+              "text": "Match 14",
+              "visible": true
+            },
+            {
+              "id": 64,
+              "text": "Match 15",
+              "visible": true
+            },
+            {
+              "id": 65,
+              "text": "Match 16",
+              "visible": true
+            },
+            {
+              "id": 66,
+              "text": "Match 17",
+              "visible": true
+            },
+            {
+              "id": 67,
+              "text": "Match 18",
+              "visible": true
+            },
+            {
+              "id": 68,
+              "text": "Match 19",
+              "visible": true
+            },
+            {
+              "id": 69,
+              "text": "Match 20",
+              "visible": true
+            },
+            {
+              "id": 70,
+              "text": "Match 21",
+              "visible": true
+            }
+          ]
+        }
       },
       {
         "call": {

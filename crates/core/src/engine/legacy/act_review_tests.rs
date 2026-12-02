@@ -163,7 +163,7 @@ fn failed_post_action_reads_preserve_verified_and_unverified_delivery() {
                 Delivery::Delivered
             }
         );
-        assert_eq!(result.settle, Settle::Capped { ms: 262 });
+        assert_eq!(result.settle, Settle::Deadline { ms: 262 });
         assert!(result.changes.overflow);
         assert!(result.changes.records.is_empty());
         engine.adapter.seams.lock().unwrap().effects.fail_reads = false;
@@ -193,7 +193,7 @@ fn a_failed_final_poll_preserves_and_saves_the_last_good_model() {
         locator: named("Run"),
     };
     let result = engine.act(&app, &target, &click(), &deadline).unwrap();
-    assert_eq!(result.settle, Settle::Capped { ms: 262 });
+    assert_eq!(result.settle, Settle::Deadline { ms: 262 });
     assert!(result.changes.overflow);
     assert_eq!(result.changes.from, before.version);
     assert!(result.changes.to > result.changes.from);
@@ -298,7 +298,7 @@ fn window_key_accepts_the_window_id_and_a_non_ref_text_node() {
     };
     assert_eq!(pressed(window_id, false).target, focused);
     assert_eq!(pressed(window_id, true).target, window_id);
-    let id = engine.search(&app, "Other", None, &deadline).unwrap()[0]
+    let id = engine.search(&app, "Other", None, &deadline).unwrap().hits[0]
         .id
         .unwrap();
     assert_ne!(id, window_id);

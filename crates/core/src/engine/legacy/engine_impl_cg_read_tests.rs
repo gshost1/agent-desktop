@@ -47,6 +47,7 @@ fn read_uses_live_ax_text_and_saves_a_truncated_model() {
         engine
             .read(&app, None, &deadline)
             .unwrap()
+            .text
             .contains("Ready")
     );
     assert_eq!(clock.elapsed() - before, Duration::from_millis(1_020));
@@ -65,6 +66,7 @@ fn read_uses_live_ax_text_and_saves_a_truncated_model() {
         engine
             .read(&app, None, &deadline)
             .unwrap()
+            .text
             .contains("Ready")
     );
     assert_eq!(clock.elapsed() - before, Duration::ZERO);
@@ -88,6 +90,7 @@ fn read_recovers_from_a_cg_stall_during_the_first_snapshot() {
         engine
             .read(&app, None, &deadline)
             .unwrap()
+            .text
             .contains("Ready")
     );
     assert_eq!(clock.elapsed(), Duration::from_millis(20));
@@ -105,6 +108,7 @@ fn search_reads_live_ax_text_and_ignores_windows_absent_from_ax() {
         !engine
             .search(&app, "Other", None, &deadline)
             .unwrap()
+            .hits
             .is_empty()
     );
     stall_inventory(&engine.adapter);
@@ -112,11 +116,15 @@ fn search_reads_live_ax_text_and_ignores_windows_absent_from_ax() {
         !engine
             .search(&app, "Ready", None, &deadline)
             .unwrap()
+            .hits
             .is_empty()
     );
-    let error = engine.search(&app, "Other", None, &deadline).unwrap_err();
-    assert_eq!(error.code, RefusalCode::Timeout);
-    assert_eq!(error.details.unwrap()["retryable"], true);
+    let missing = engine.search(&app, "Other", None, &deadline).unwrap();
+    assert!(missing.hits.is_empty());
+    assert_eq!(
+        missing.truncated.unwrap().reason,
+        "core_graphics_window_inventory_stalled"
+    );
     assert_saved_partial(&engine, &app, deadline);
 }
 

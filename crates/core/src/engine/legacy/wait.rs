@@ -1,9 +1,12 @@
 use super::locator_description::LocatorDescription;
-use super::{degraded_inventory, legacy_engine::LegacyEngine, locate, model_walk, read_window};
+use super::{
+    action_settle::net_changes, degraded_inventory, legacy_engine::LegacyEngine, locate,
+    model_walk, read_window,
+};
 use crate::wait::deadline::{now, sleep};
 use crate::{
-    AppId, AppModel, Deadline, EngineError, PlatformAdapter, RefusalCode, Target, WaitCondition,
-    WaitOutcome,
+    AppId, AppModel, ChangeSet, Deadline, EngineError, PlatformAdapter, RefusalCode, Target,
+    WaitCondition, WaitOutcome,
 };
 use std::time::Duration;
 
@@ -39,14 +42,20 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 Err(locate::stale())
             })?;
             if let Some(version) = gone_at {
-                return Ok(outcome(true, version, started));
+                return Ok(outcome(true, version, started, unchanged(version)));
             }
         }
         let mut version = 0;
+        let mut start: Option<AppModel> = None;
+        let mut changes: Option<ChangeSet> = None;
+        let mut overflow = false;
         while !deadline.is_expired() {
             let model = self.with_state(app, deadline, |live, state, file| {
                 let previous = state.history.latest();
                 version = previous.map_or(version, |model| model.version);
+                if start.is_none() {
+                    start = previous.cloned();
+                }
                 let window = match condition {
                     WaitCondition::Gone {
                         target: Target::Id { id },
@@ -71,10 +80,18 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 };
                 state.save(file)?;
                 version = model.version;
+                let base = start.get_or_insert_with(|| model.clone());
+                overflow |= state.observation_busy || degraded_inventory::cg_truncated(&model);
+                let mut current = net_changes(state, base, &model);
+                current.overflow |= overflow;
+                changes = Some(current);
                 met(&model, &state.descriptions, condition)
             });
             match model {
-                Ok(true) => return Ok(outcome(true, version, started)),
+                Ok(true) => {
+                    let changes = changes.unwrap_or_else(|| unchanged(version));
+                    return Ok(outcome(true, version, started, changes));
+                }
                 Ok(false) => {}
                 Err(error) if error.code == RefusalCode::Timeout => {
                     if deadline.is_expired() {
@@ -85,7 +102,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             }
             sleep(deadline.remaining().min(Duration::from_millis(100)));
         }
-        Ok(outcome(false, version, started))
+        let changes = changes.unwrap_or_else(|| unchanged(version));
+        Ok(outcome(false, version, started, changes))
     }
 }
 
@@ -152,13 +170,29 @@ fn resolve(
     }
 }
 
-fn outcome(met: bool, version: u64, started: std::time::Instant) -> WaitOutcome {
+fn outcome(
+    met: bool,
+    version: u64,
+    started: std::time::Instant,
+    changes: ChangeSet,
+) -> WaitOutcome {
     let elapsed_ms =
         u64::try_from(now().saturating_duration_since(started).as_millis()).unwrap_or(u64::MAX);
     WaitOutcome {
         met,
         version,
         elapsed_ms,
+        changes,
+    }
+}
+
+fn unchanged(version: u64) -> ChangeSet {
+    ChangeSet {
+        from: version,
+        to: version,
+        records: Vec::new(),
+        churn: Vec::new(),
+        overflow: false,
     }
 }
 

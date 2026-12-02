@@ -1,5 +1,4 @@
 use super::RecordingEngine;
-use crate::Deadline;
 use crate::contract::action_outcome::ActionOutcome;
 use crate::contract::app_id::AppId;
 use crate::contract::app_model::AppModel;
@@ -20,6 +19,7 @@ use crate::contract::window_summary::WindowSummary;
 use crate::view::replay::recording::Recording;
 use crate::view::replay::replay_engine::ReplayEngine;
 use crate::view::replay::replay_test_support::{app, click, deadline, model, outcome};
+use crate::{Deadline, ReadOut, SearchOut, Truncation};
 
 struct EchoEngine;
 
@@ -103,14 +103,20 @@ impl Engine for EchoEngine {
         text: &str,
         _role: Option<&str>,
         _deadline: &Deadline,
-    ) -> Result<Vec<SearchHit>, EngineError> {
-        Ok(vec![SearchHit {
-            id: Some(NodeId(9)),
-            text: text.to_string(),
-            visible: false,
-            path: vec![NodeId(2)],
-            expander: Some(NodeId(8)),
-        }])
+    ) -> Result<SearchOut, EngineError> {
+        Ok(SearchOut {
+            hits: vec![SearchHit {
+                id: Some(NodeId(9)),
+                text: text.to_string(),
+                visible: false,
+                path: vec![NodeId(2)],
+                expander: Some(NodeId(8)),
+            }],
+            truncated: Some(Truncation {
+                nodes_read: 3,
+                reason: "core_graphics_window_inventory_stalled".to_string(),
+            }),
+        })
     }
 
     fn read(
@@ -118,8 +124,11 @@ impl Engine for EchoEngine {
         _app: &AppId,
         scope: Option<NodeId>,
         _deadline: &Deadline,
-    ) -> Result<String, EngineError> {
-        Ok(format!("text of {scope:?}"))
+    ) -> Result<ReadOut, EngineError> {
+        Ok(ReadOut {
+            text: format!("text of {scope:?}"),
+            truncated: None,
+        })
     }
 
     fn screenshot(
@@ -160,6 +169,13 @@ impl Engine for EchoEngine {
             met: true,
             version: 6,
             elapsed_ms: 0,
+            changes: crate::ChangeSet {
+                from: 4,
+                to: 6,
+                records: Vec::new(),
+                churn: Vec::new(),
+                overflow: true,
+            },
         })
     }
 }
