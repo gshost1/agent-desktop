@@ -4,6 +4,7 @@ pub(crate) mod act;
 mod act_target;
 pub(crate) mod action_for;
 mod action_settle;
+mod action_settle_probe;
 mod app_locks;
 pub(crate) mod app_state;
 pub(crate) mod closest;

@@ -102,7 +102,10 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         last_probe = Some(model);
                     } else {
                         latest_committed = Some(model);
-                        probe_table = state.table.clone();
+                        super::action_settle_probe::resync_probe_table(
+                            &state.table,
+                            &mut probe_table,
+                        );
                     }
                     last_poll_had_unread_rows = rows_unread;
                     if let Some(settle) = done {
@@ -295,20 +298,17 @@ fn settle_deadline(deadline: Deadline, reserve: Duration) -> Deadline {
 }
 
 #[cfg(test)]
-#[path = "action_settle_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "action_settle_rows_tests.rs"]
-mod rows_tests;
-
-#[cfg(test)]
 #[path = "action_settle_final_tests.rs"]
 mod final_tests;
-
 #[cfg(test)]
 #[path = "action_settle_probe_tests.rs"]
 mod probe_tests;
+#[cfg(test)]
+#[path = "action_settle_rows_tests.rs"]
+mod rows_tests;
+#[cfg(test)]
+#[path = "action_settle_tests.rs"]
+mod tests;
 
 /// The net change from `before` to `after`, from history when it still holds `before`, else from the two models.
 pub(super) fn net_changes(
