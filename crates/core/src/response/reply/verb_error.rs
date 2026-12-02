@@ -254,6 +254,7 @@ impl VerbError {
                             matches
                                 .iter()
                                 .filter_map(Value::as_str)
+                                .map(literal::option)
                                 .collect::<Vec<_>>()
                                 .join(", ")
                         })

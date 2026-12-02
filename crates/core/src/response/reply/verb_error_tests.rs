@@ -263,6 +263,57 @@ fn unavailable_options_use_control_token_separators() {
 }
 
 #[test]
+fn ambiguous_options_use_shared_option_escaping_and_one_line() {
+    let app = crate::AppId {
+        pid: 1,
+        name: "Editor".into(),
+        bundle_id: None,
+        started_ms: 1,
+    };
+    let model: AppModel = serde_json::from_value(json!({
+        "app": app,
+        "version": 7,
+        "windows": [{
+            "id": 10,
+            "kind": "window",
+            "title": "Window",
+            "on_screen": true,
+            "body": {"id": 11, "kind": "group", "label": null, "rows_below": null, "items": [
+                {"type": "control", "id": 32, "stable": {"key": "size", "ambiguous": false},
+                 "name": "Size", "role": "select", "value": "S", "rebound": false,
+                 "state": {"states": [], "options": ["S", "M", "L"], "actions": [], "visible": true}}
+            ]}
+        }],
+        "menubar": null,
+        "focused": null,
+        "truncated": null
+    }))
+    .unwrap();
+    let error = EngineError {
+        code: RefusalCode::OptionAmbiguous,
+        message: "the requested option is not a single available choice".into(),
+        candidates: vec![NodeId(32)],
+        details: Some(json!({
+            "option": "M",
+            "matches": ["M\nLarge", "M|L", "M[XL]"]
+        })),
+    };
+    let mut state = MemorySessionState::new();
+    let error = VerbError::engine_for_target(
+        error,
+        &mut state,
+        Some(&app),
+        Some(&model),
+        Some(&crate::Target::Id { id: NodeId(32) }),
+    );
+    assert_eq!(
+        error.message,
+        "3 options of [e1 select Size] match \"M\": M Large, M\\|L, M\\[XL\\]"
+    );
+    assert!(!error.message.contains('\n'));
+}
+
+#[test]
 fn only_printed_candidates_take_ref_numbers() {
     let app = crate::AppId {
         pid: 1,
