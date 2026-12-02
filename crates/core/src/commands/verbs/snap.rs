@@ -1,10 +1,26 @@
-use crate::{RefusalCode, Reply, VerbError, view::render::picture};
+use crate::{Deadline, RefusalCode, Reply, VerbError, view::render::picture};
+use std::time::Duration;
 
 use super::{context::VerbContext, model_target, snap_options::SnapOptions, target, view, window};
 
 #[cfg(test)]
 #[path = "snap_tests.rs"]
 mod tests;
+
+fn snap_observe_deadline(deadline: Deadline, needs_locate: bool, needs_png: bool) -> Deadline {
+    let remaining = deadline.remaining();
+    let locate_reserve = if needs_locate {
+        (remaining / 2).min(Duration::from_secs(5))
+    } else {
+        Duration::ZERO
+    };
+    let png_reserve = if needs_png {
+        Duration::from_millis(1_500).min(remaining / 3)
+    } else {
+        Duration::ZERO
+    };
+    deadline.capped(remaining.saturating_sub(locate_reserve.saturating_add(png_reserve)))
+}
 
 pub fn execute(ctx: &mut VerbContext<'_>, options: SnapOptions) -> Result<Reply, VerbError> {
     target::validate_ref(ctx, options.root.as_ref())?;
@@ -19,7 +35,10 @@ pub fn execute(ctx: &mut VerbContext<'_>, options: SnapOptions) -> Result<Reply,
     } else {
         None
     };
-    let result = ctx.engine.observe(&app, selected, None, ctx.deadline);
+    let needs_locate = matches!(root_target, Some(crate::Target::Locate { .. }));
+    let observe_deadline =
+        snap_observe_deadline(*ctx.deadline, needs_locate, options.png.is_some());
+    let result = ctx.engine.observe(&app, selected, None, &observe_deadline);
     let observation = ctx.result(result, Some(&app))?;
     let root = root_target
         .map(|target| model_target::node_in(ctx, &app, target, selected))

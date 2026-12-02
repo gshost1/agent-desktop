@@ -1,7 +1,14 @@
-use crate::{Deadline, Item, MemorySessionState, NodeId, RefOwner, RoleWord, SessionState};
+use crate::wait::deadline::{VirtualClock, sleep};
+use crate::{
+    AppId, Deadline, Engine, EngineError, EngineLocator, Item, MemorySessionState, NodeId,
+    Observation, RefOwner, RoleWord, SessionState,
+};
+use std::sync::Mutex;
+use std::time::Duration;
 
 use super::super::{
-    snap_options::SnapOptions, target_spec::TargetSpec, test_support::*, verb::Verb,
+    context::VerbContext, snap_options::SnapOptions, target_spec::TargetSpec, test_support::*,
+    verb::Verb,
 };
 
 #[test]
@@ -33,4 +40,76 @@ fn snap_refuses_a_root_ref_whose_control_is_absent_or_hidden() {
         assert_eq!(error.code, "stale_ref");
         assert_eq!(error.message, "Target is no longer available");
     }
+}
+
+struct SlowObserveEngine {
+    observation: Observation,
+    root: NodeId,
+    budgets: Mutex<Vec<(&'static str, u64)>>,
+}
+
+impl Engine for SlowObserveEngine {
+    fn observe(
+        &self,
+        _app: &AppId,
+        _window: Option<NodeId>,
+        _since: Option<u64>,
+        deadline: &Deadline,
+    ) -> Result<Observation, EngineError> {
+        let remaining = deadline.remaining_ms();
+        self.budgets.lock().unwrap().push(("observe", remaining));
+        sleep(Duration::from_millis(remaining));
+        Ok(self.observation.clone())
+    }
+
+    fn locate(
+        &self,
+        _app: &AppId,
+        _locator: &EngineLocator,
+        deadline: &Deadline,
+    ) -> Result<Vec<NodeId>, EngineError> {
+        self.budgets
+            .lock()
+            .unwrap()
+            .push(("locate", deadline.remaining_ms()));
+        Ok(vec![self.root])
+    }
+}
+
+#[test]
+fn snap_root_locator_reserves_budget_for_locate_and_observe() {
+    let _clock = VirtualClock::freeze();
+    let app = app(1, "Editor");
+    let observation = observation(&app, vec![control(12, "Primary", RoleWord::Button)]);
+    let engine = SlowObserveEngine {
+        observation,
+        root: NodeId(12),
+        budgets: Mutex::new(vec![]),
+    };
+    let mut session = MemorySessionState::new();
+    session.set_current_app(&app);
+    let deadline = Deadline::after(15_000).unwrap();
+    let mut ctx = VerbContext {
+        engine: &engine,
+        session: &mut session,
+        deadline: &deadline,
+        app: None,
+    };
+
+    Verb::Snap(SnapOptions {
+        root: Some(TargetSpec::Name {
+            name: "Primary".into(),
+            role: None,
+            qualifier: None,
+        }),
+        ..SnapOptions::default()
+    })
+    .execute(&mut ctx)
+    .unwrap();
+
+    let budgets = engine.budgets.lock().unwrap();
+    assert_eq!(budgets.len(), 2);
+    assert_eq!(budgets[0].0, "observe");
+    assert!(budgets[0].1 <= 10_000, "observe budget: {}", budgets[0].1);
+    assert_eq!(budgets[1], ("locate", 5_000));
 }
