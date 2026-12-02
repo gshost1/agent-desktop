@@ -166,6 +166,95 @@ fn scroll_until_prints_the_net_change_not_every_step() {
 }
 
 #[test]
+fn scroll_until_nets_fallback_records_when_observe_carries_no_changes() {
+    let app = app(1, "Editor");
+    let mut before_item = control(12, "Level", RoleWord::Textbox);
+    let crate::Item::Control(before_control) = &mut before_item else {
+        unreachable!()
+    };
+    before_control.value = Some("a".into());
+    let mut before = observation(&app, vec![before_item]);
+    before.model.version = 0;
+    let scroll_action = EngineAction::Scroll {
+        to: ScrollTo::Down { amount: 1 },
+    };
+    let outcome = |version: u64, old: &str, new: &str| {
+        record(
+            EngineCall::Act {
+                app: app.clone(),
+                target: Target::Id { id: NodeId(10) },
+                action: scroll_action.clone(),
+            },
+            ActionOutcome {
+                target: NodeId(10),
+                delivery: Delivery::Delivered,
+                settle: Settle::Quiet { ms: 1 },
+                changes: ChangeSet {
+                    from: version - 1,
+                    to: version,
+                    records: vec![Change::Value {
+                        id: NodeId(12),
+                        old: Some(old.into()),
+                        new: Some(new.into()),
+                    }],
+                    churn: vec![],
+                    overflow: false,
+                },
+                readback: Some(Readback::Scroll {
+                    moved: true,
+                    at_end: false,
+                }),
+            },
+        )
+    };
+    let mut after_item = control(12, "Level", RoleWord::Textbox);
+    let crate::Item::Control(after_control) = &mut after_item else {
+        unreachable!()
+    };
+    after_control.value = Some("c".into());
+    let mut after = observation(&app, vec![after_item]);
+    after.model.version = 2;
+    let engine = replay(vec![
+        windows(&app),
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            before.model,
+        ),
+        outcome(1, "a", "b"),
+        search(&app, "Stop", vec![hit(Some(44), false)]),
+        outcome(2, "b", "c"),
+        search(&app, "Stop", vec![hit(Some(44), true)]),
+        record(
+            EngineCall::Observe {
+                app: app.clone(),
+                window: None,
+                since: Some(0),
+            },
+            after,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.seed_cursor(&app, 0);
+    let deadline = Deadline::standard().unwrap();
+    let reply = Verb::Scroll {
+        direction: ScrollDirection::Down,
+        until: Some("Stop".into()),
+        to_end: false,
+    }
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap();
+    let text = reply.text().unwrap();
+    assert!(text.contains("was \"a\""), "{text}");
+    assert!(!text.contains("was \"b\""), "{text}");
+    assert_eq!(text.matches("textbox Level").count(), 1, "{text}");
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
 fn a_cursor_before_the_pre_action_read_falls_back_to_the_full_view() {
     let app = app(1, "Editor");
     let click = crate::EngineAction::Click {

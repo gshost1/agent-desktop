@@ -103,7 +103,7 @@ fn a_full_view_reply_prints_opened_and_closed_records_before_the_reason() {
                 model: after.clone(),
                 changes: Some(ChangesSince::Changes(changes.clone())),
             }),
-            fallback_changes: &changes,
+            fallback_changes: Some(&changes),
             implicit_type: false,
         },
     );
@@ -192,7 +192,7 @@ fn a_reorder_prints_outside_a_full_delta_cap() {
                 model: after.clone(),
                 changes: Some(ChangesSince::Changes(changes.clone())),
             }),
-            fallback_changes: &changes,
+            fallback_changes: Some(&changes),
             implicit_type: false,
         },
     );
@@ -265,7 +265,7 @@ fn churning_background_controls_print_only_in_the_churn_line() {
                 model: after.clone(),
                 changes: Some(ChangesSince::Changes(changes.clone())),
             }),
-            fallback_changes: &changes,
+            fallback_changes: Some(&changes),
             implicit_type: false,
         },
     );
@@ -338,7 +338,7 @@ fn identical_removed_and_added_controls_print_as_two_records_not_a_move() {
                 model: after.clone(),
                 changes: Some(ChangesSince::Changes(changes.clone())),
             }),
-            fallback_changes: &changes,
+            fallback_changes: Some(&changes),
             implicit_type: false,
         },
     );

@@ -109,11 +109,15 @@ pub(crate) fn reply(
 ) -> Reply {
     let cursor = ctx.session.cursor(app);
     let before = before.or_else(|| cursor.and_then(|version| ctx.session.model(app, version)));
-    let changes = combine(&outcomes);
     let observation = ctx.engine.observe(app, None, cursor, ctx.deadline);
     if observation.is_ok() {
         ctx.session.set_current_app(app);
     }
+    let changes = fallback_changes(
+        &outcomes,
+        before.as_ref(),
+        observation.as_ref().ok().map(|seen| &seen.model),
+    );
     Reply::Action(Box::new(action::render(
         ctx.session,
         app,
@@ -122,36 +126,39 @@ pub(crate) fn reply(
         Picture {
             before: before.as_ref(),
             observation,
-            fallback_changes: &changes,
+            fallback_changes: changes.as_ref(),
             implicit_type,
         },
     )))
 }
 
-fn combine(outcomes: &[ActionOutcome]) -> ChangeSet {
-    let mut changes = outcomes
-        .first()
-        .map(|outcome| outcome.changes.clone())
-        .unwrap_or(ChangeSet {
-            from: 0,
-            to: 0,
-            records: Vec::new(),
-            churn: Vec::new(),
-            overflow: false,
-        });
-    for outcome in outcomes.iter().skip(1) {
-        changes.to = outcome.changes.to;
-        changes.overflow |= outcome.changes.overflow;
-        changes
-            .records
-            .extend(outcome.changes.records.iter().cloned());
+fn fallback_changes(
+    outcomes: &[ActionOutcome],
+    before: Option<&AppModel>,
+    after: Option<&AppModel>,
+) -> Option<ChangeSet> {
+    if outcomes.len() == 1 {
+        return outcomes.first().map(|outcome| outcome.changes.clone());
+    }
+    if outcomes.is_empty() {
+        return None;
+    }
+    let (before, after) = before.zip(after)?;
+    let mut churn = Vec::new();
+    for outcome in outcomes {
         for &id in &outcome.changes.churn {
-            if !changes.churn.contains(&id) {
-                changes.churn.push(id);
+            if !churn.contains(&id) {
+                churn.push(id);
             }
         }
     }
-    changes
+    Some(ChangeSet {
+        from: before.version,
+        to: after.version,
+        records: crate::engine::model::diff(before, after),
+        churn,
+        overflow: outcomes.iter().any(|outcome| outcome.changes.overflow),
+    })
 }
 
 #[cfg(test)]

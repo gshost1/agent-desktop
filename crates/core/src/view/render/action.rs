@@ -9,7 +9,7 @@ use super::{delta::Delta, delta_model::DeltaModel, header, numbers::Numbers, pip
 pub(crate) struct Picture<'a> {
     pub(crate) before: Option<&'a AppModel>,
     pub(crate) observation: Result<Observation, EngineError>,
-    pub(crate) fallback_changes: &'a ChangeSet,
+    pub(crate) fallback_changes: Option<&'a ChangeSet>,
     pub(crate) implicit_type: bool,
 }
 
@@ -77,7 +77,7 @@ pub(crate) fn render(
             observation: picture.observation,
             changes: ChangeContext {
                 live_before: picture.before,
-                fallback_changes: Some(picture.fallback_changes),
+                fallback_changes: picture.fallback_changes,
                 authoritative_changes: None,
             },
             action: ActionContext {
