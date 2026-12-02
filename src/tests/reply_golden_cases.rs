@@ -28,6 +28,7 @@ const REQUIRED_CASES: &[&str] = &[
     "action-scroll-did-not-move",
     "action-scroll-did-not-move-at-end",
     "action-type-implicit",
+    "action-type-implicit-unfocused",
     "error-perm-denied",
     "error-app-unresponsive",
     "error-action-not-supported",

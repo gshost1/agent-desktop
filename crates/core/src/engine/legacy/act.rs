@@ -1,7 +1,8 @@
 use super::{
-    act_readback::readback, action_for, action_settle::ActionSettle, app_state::LegacyAppState,
-    degraded_inventory, delivery_for, legacy_engine::LegacyEngine, live_app::LiveApp, locate,
-    locate_read, menu_path_error, model_walk, press, read_window, scroll_target, window_inventory,
+    act_readback::readback, act_type, action_for, action_settle::ActionSettle,
+    app_state::LegacyAppState, degraded_inventory, delivery_for, legacy_engine::LegacyEngine,
+    live_app::LiveApp, locate, menu_path_error, model_walk, press, read_window, scroll_target,
+    window_inventory,
 };
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::tree::state::{SECURE, has_state};
@@ -9,7 +10,7 @@ use crate::wait::deadline::enter_scope;
 use crate::{
     Action, ActionOutcome, ActionRequest, ActionResult, AdapterError, AppId, AppModel,
     CommandContext, Deadline, Delivery, DeliverySemantics, EngineAction, EngineError,
-    EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback, RefusalCode,
+    EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback,
     SCROLL_ACTION_UNAVAILABLE_KIND, ScrollTo, Target,
 };
 
@@ -52,12 +53,14 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 read_window::refresh_with_focus(&self.adapter, live, state, None, deadline)?
             } else {
                 (
-                    refresh_target(&self.adapter, live, state, target, deadline)?,
+                    act_type::refresh_target(&self.adapter, live, state, target, deadline)?,
                     None,
                 )
             };
             state.save(file)?;
             let _scope = enter_scope(Some(deadline));
+            let type_at_window = matches!(action, EngineAction::Type { .. })
+                && matches!(target, Target::Id { id } if state.window_id(*id).is_some());
             let mut scroll_position = None;
             let (id, window, delivery) = if let Some(segments) = menu {
                 let id = before
@@ -106,6 +109,23 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     settle_window.unwrap_or(id)
                 };
                 (target, settle_window, delivery)
+            } else if type_at_window {
+                let id = match target {
+                    Target::Id { id }
+                        if before.windows.iter().any(|window| window.id == *id) =>
+                    {
+                        *id
+                    }
+                    _ => locate::resolve(&before, &state.descriptions, target)?,
+                };
+                let EngineAction::Type { text } = action else {
+                    return Err(action_for::unsupported("Type text is unavailable"));
+                };
+                let lease = press::prepare(&self.adapter, live, deadline)
+                    .map_err(|error| action_for::targeted(error, id, action))?;
+                let delivery = press::deliver_text(&self.adapter, live, text, &lease)
+                    .map_err(|error| action_for::targeted(error, id, action))?;
+                (id, Some(id), delivery)
             } else {
                 let id = locate::resolve(&before, &state.descriptions, target)?;
                 let window_scroll = state.window_id(id).is_some()
@@ -215,10 +235,15 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     verified,
                 },
             );
+            let outcome_target = if type_at_window {
+                after.as_ref().and_then(|model| model.focused).unwrap_or(id)
+            } else {
+                id
+            };
             let readback = after
                 .as_ref()
                 .filter(|model| !degraded_inventory::cg_truncated(model))
-                .and_then(|after| readback(after, id, action));
+                .and_then(|after| readback(after, outcome_target, action));
             let readback = match action {
                 EngineAction::SelectText { text, .. }
                     if matches!(delivery, Delivery::Verified { .. }) =>
@@ -231,45 +256,13 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 _ => readback,
             };
             Ok(ActionOutcome {
-                target: id,
+                target: outcome_target,
                 delivery,
                 settle,
                 changes,
                 readback,
             })
         })
-    }
-}
-
-fn refresh_target(
-    adapter: &dyn PlatformAdapter,
-    live: &LiveApp,
-    state: &mut LegacyAppState,
-    target: &Target,
-    deadline: Deadline,
-) -> Result<AppModel, EngineError> {
-    match target {
-        Target::Id { id } => {
-            if !state.table.knows(*id) {
-                return Err(locate::stale());
-            }
-            let window = state.window_for_node(*id);
-            read_window::refresh(adapter, live, state, window, deadline).map_err(|error| {
-                if error.code == RefusalCode::WindowNotFound {
-                    locate::stale()
-                } else {
-                    error
-                }
-            })
-        }
-        Target::Locate { locator } => locate_read::refresh(adapter, live, state, locator, deadline),
-        Target::Block { .. } => {
-            let window = state
-                .history
-                .latest()
-                .and_then(|model| locate::window_hint(model, &state.descriptions, target));
-            read_window::refresh_or_default(adapter, live, state, window, deadline)
-        }
     }
 }
 

@@ -1,8 +1,8 @@
 use super::fake_adapter::FakeAdapter;
 use crate::system::{launch_options::LaunchOptions, launch_result::LaunchResult};
 use crate::{
-    ActionResult, AdapterError, InteractionLease, InteractionPolicy, KeyCombo, ProcessIdentity,
-    SnapshotSurface, SystemOps, WindowInfo,
+    ActionResult, AdapterError, InputOps, InteractionLease, InteractionPolicy, KeyCombo,
+    ProcessIdentity, SnapshotSurface, SystemOps, WindowInfo,
 };
 use std::collections::VecDeque;
 
@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 pub(super) struct FakeSystemEffects {
     pub(super) window_keys: Vec<(WindowInfo, KeyCombo)>,
     pub(super) app_keys: Vec<(ProcessIdentity, KeyCombo)>,
+    pub(super) app_texts: Vec<(ProcessIdentity, String)>,
     pub(super) key_error: Option<AdapterError>,
     pub(super) launch_result: Option<Result<LaunchResult, AdapterError>>,
     pub(super) launch_consumes_budget: bool,
@@ -27,6 +28,20 @@ impl FakeAdapter {
             .window_lists
             .pop_front()
             .unwrap_or_else(|| self.windows.lock().unwrap().clone())
+    }
+}
+
+impl InputOps for FakeAdapter {
+    fn type_text_for_app(
+        &self,
+        process: ProcessIdentity,
+        text: &str,
+        _policy: InteractionPolicy,
+        _lease: &InteractionLease,
+    ) -> Result<ActionResult, AdapterError> {
+        let system = &mut self.seams.lock().unwrap().effects.system;
+        system.app_texts.push((process, text.to_owned()));
+        Ok(ActionResult::delivered_unverified("type_text").with_verified_delivery())
     }
 }
 

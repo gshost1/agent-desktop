@@ -2,6 +2,7 @@
 
 pub(crate) mod act;
 mod act_readback;
+mod act_type;
 pub(crate) mod action_for;
 mod action_settle;
 mod app_locks;

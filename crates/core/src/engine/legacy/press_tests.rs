@@ -138,6 +138,35 @@ fn app_only_press_settles_on_the_selected_window_when_none_is_focused() {
 }
 
 #[test]
+fn window_type_sends_text_to_the_app_and_stays_unfocused_without_a_readback() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let window = engine.windows(&app, &deadline).unwrap()[0].id;
+
+    let outcome = engine
+        .act(
+            &app,
+            &Target::Id { id: window },
+            &EngineAction::Type {
+                text: "héllo".into(),
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert_eq!(outcome.target, window);
+    assert!(matches!(outcome.delivery, Delivery::Verified { .. }));
+    let seams = engine.adapter.seams.lock().unwrap();
+    let texts = &seams.effects.system.app_texts;
+    assert_eq!(texts.len(), 1);
+    assert_eq!(texts[0].0.pid, app_info().pid);
+    assert_eq!(texts[0].1, "héllo");
+}
+
+#[test]
 fn no_window_target_routes_directly_to_the_app() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
