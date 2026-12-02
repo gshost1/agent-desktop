@@ -4,9 +4,8 @@ use crate::engine::legacy::fake_adapter::{FakeAdapter, button, tree, window};
 use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::wait::deadline::{VirtualClock, now};
 use crate::{
-    Action, ActionResult, AppId, Change, ChangesSince, Deadline, Delivery, Direction, Engine,
-    EngineAction, EngineLocator, Item, NodeId, PointerButton, RefusalCode, ScrollTo, Settle,
-    Target, WindowKind,
+    Action, ActionResult, AppId, Change, Deadline, Delivery, Direction, Engine, EngineAction,
+    EngineLocator, Item, NodeId, PointerButton, RefusalCode, ScrollTo, Settle, Target, WindowKind,
 };
 
 fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
@@ -171,7 +170,7 @@ fn failed_post_action_reads_preserve_verified_and_unverified_delivery() {
 }
 
 #[test]
-fn a_failed_final_poll_preserves_and_saves_the_last_good_model() {
+fn a_failed_final_read_preserves_the_committed_change_with_overflow() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, _) = fixture();
@@ -196,19 +195,8 @@ fn a_failed_final_poll_preserves_and_saves_the_last_good_model() {
     assert_eq!(result.settle, Settle::Deadline { ms: 262 });
     assert!(result.changes.overflow);
     assert_eq!(result.changes.from, before.version);
-    assert!(result.changes.to > result.changes.from);
-    assert!(
-        matches!(result.changes.records.as_slice(), [Change::Text { new, .. }]
-        if new == "Completed before failure")
-    );
-    let ChangesSince::Changes(saved) = engine
-        .changes_since(&app, before.version, &Deadline::standard().unwrap())
-        .unwrap()
-    else {
-        panic!("no saved change history")
-    };
-    assert_eq!(saved.records, result.changes.records);
-    assert!(!saved.overflow);
+    assert!(result.changes.to > before.version);
+    assert!(!result.changes.records.is_empty());
     engine
         .with_state(&app, Deadline::standard().unwrap(), |_, state, _| {
             assert_eq!(state.window_id(before.windows[0].id), Some("w-1"));

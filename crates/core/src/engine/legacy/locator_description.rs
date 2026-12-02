@@ -1,7 +1,7 @@
 use crate::AccessibilityNode;
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct LocatorDescription {
     pub(super) text: String,
     pub(super) supplies_name: bool,

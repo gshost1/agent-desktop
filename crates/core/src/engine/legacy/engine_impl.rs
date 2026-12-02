@@ -2,7 +2,7 @@ use super::{
     degraded_inventory,
     legacy_engine::LegacyEngine,
     live_app::{LiveApp, started_ms},
-    locate, locate_read, query, read_window, window_inventory,
+    locate, locate_read, query, read_window, read_window_refresh, window_inventory,
     window_read::WindowRead,
 };
 use crate::{
@@ -143,7 +143,8 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<SearchOut, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
-            let model = read_window::refresh_on_screen(&self.adapter, live, state, *deadline)?;
+            let model =
+                read_window_refresh::refresh_on_screen(&self.adapter, live, state, *deadline)?;
             state.save(file)?;
             Ok(SearchOut {
                 hits: query::search(&model, text, role),
@@ -160,7 +161,8 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
     ) -> Result<ReadOut, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
             let window = scope.and_then(|id| state.window_for_node(id));
-            let model = read_window::refresh(&self.adapter, live, state, window, *deadline)?;
+            let model =
+                read_window_refresh::refresh(&self.adapter, live, state, window, *deadline)?;
             state.save(file)?;
             Ok(ReadOut {
                 text: query::read(&model, scope)?,

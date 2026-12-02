@@ -5,9 +5,9 @@ use crate::adapter::{ActionOps, ObservationOps, minimal_accessibility_node, obse
 use crate::locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree};
 use crate::{
     AccessibilityNode, ActionRequest, ActionResult, AdapterError, AppInfo, Deadline,
-    DeliverySemantics, ElementState, IdentifierEvidence, InteractionLease, LiveElement,
-    LiveIdentity, LocatorField, NativeHandle, ProcessId, ProcessIdentity, Rect, RefEntry,
-    RendererKind, SnapshotSurface, SurfaceInfo, WindowFilter, WindowInfo, WindowState,
+    DeliverySemantics, InteractionLease, LiveElement, NativeHandle, ProcessId, ProcessIdentity,
+    Rect, RefEntry, RendererKind, SnapshotSurface, SurfaceInfo, WindowFilter, WindowInfo,
+    WindowState,
 };
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -137,18 +137,21 @@ impl ObservationOps for FakeAdapter {
         root: ObservationRoot<'_>,
         request: &ObservationRequest,
     ) -> Result<ObservedTree, AdapterError> {
-        self.seams
-            .lock()
-            .unwrap()
-            .effects
-            .renderer
-            .observation_flags
-            .push(request.observation_mode.force_renderer_accessibility);
+        {
+            let renderer = &mut self.seams.lock().unwrap().effects.renderer;
+            renderer
+                .observation_flags
+                .push(request.observation_mode.force_renderer_accessibility);
+        }
         match root {
             ObservationRoot::Window(window) => {
                 self.reads.lock().unwrap().push(window.id.clone());
                 let (on_read, fail, error) = {
                     let effects = &mut self.seams.lock().unwrap().effects;
+                    effects
+                        .reads
+                        .window_budgets
+                        .push(request.deadline.remaining_ms());
                     (
                         effects.on_read,
                         effects.fail_reads,
@@ -187,6 +190,7 @@ impl ObservationOps for FakeAdapter {
                     let mut seams = self.seams.lock().unwrap();
                     let reads = &mut seams.effects.reads;
                     reads.menubar.count += 1;
+                    reads.menubar.budgets.push(request.deadline.remaining_ms());
                     if let Some(error) = reads
                         .menubar
                         .errors
@@ -208,10 +212,7 @@ impl ObservationOps for FakeAdapter {
         entry: &RefEntry,
         _deadline: Deadline,
     ) -> Result<NativeHandle, AdapterError> {
-        if let Some(error) = self.seams.lock().unwrap().strict_error.take() {
-            return Err(error);
-        }
-        Ok(NativeHandle::new(entry.clone()))
+        super::fake_strict::resolve(self, entry)
     }
 
     fn get_live_element(
@@ -219,29 +220,7 @@ impl ObservationOps for FakeAdapter {
         handle: &NativeHandle,
         _deadline: Deadline,
     ) -> Result<LiveElement, AdapterError> {
-        let entry = handle.downcast_ref::<RefEntry>().unwrap();
-        let mut identifiers = IdentifierEvidence::absent();
-        if let Some(token) = &entry.identity.retained_object {
-            identifiers = identifiers.with_retained_object(token.clone());
-        }
-        Ok(LiveElement {
-            identity: LiveIdentity {
-                name: field(entry.identity.name.clone()),
-                description: field(entry.identity.description.clone()),
-                identifiers,
-            },
-            state: ElementState {
-                role: entry.identity.role.clone(),
-                states: entry.capabilities.states.clone(),
-                value: entry.identity.value.clone(),
-                enabled: Some(true),
-                hidden: Some(false),
-                offscreen: Some(false),
-            },
-            states_complete: true,
-            bounds: entry.geometry.bounds,
-            available_actions: entry.capabilities.available_actions.clone(),
-        })
+        super::fake_live::read(self, handle)
     }
 
     fn hit_test(
@@ -254,10 +233,6 @@ impl ObservationOps for FakeAdapter {
     }
 }
 
-fn field(value: Option<String>) -> LocatorField<String> {
-    value.map_or(LocatorField::Absent, LocatorField::Known)
-}
-
 impl ActionOps for FakeAdapter {
     fn execute_action(
         &self,
@@ -268,6 +243,7 @@ impl ActionOps for FakeAdapter {
         self.actions.lock().unwrap().push(request);
         let after = {
             let mut seams = self.seams.lock().unwrap();
+            seams.effects.reads_at_action = Some(self.reads.lock().unwrap().len());
             seams.effects.last_token = handle
                 .downcast_ref::<RefEntry>()
                 .unwrap()

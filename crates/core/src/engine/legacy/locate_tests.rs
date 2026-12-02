@@ -44,6 +44,29 @@ pub(super) fn named(
 }
 
 #[test]
+fn a_truncated_model_offers_no_locator_window_hint() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut partial = tree("Ready", "axtok1:run");
+    partial.children[0].subtree_truncated = true;
+    partial.children[0].children_count = Some(4);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), partial);
+    let model = engine.model(&app, None, &deadline).unwrap();
+    assert!(model.truncated.is_some());
+    assert_eq!(
+        locator_window_hint(&model, &Default::default(), &named("Run", None, None, None)),
+        None
+    );
+}
+
+#[test]
 fn locate_accepts_text_or_id_anchors_and_reports_their_refusals() {
     let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();

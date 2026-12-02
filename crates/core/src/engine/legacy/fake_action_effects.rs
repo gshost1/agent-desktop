@@ -12,4 +12,6 @@ pub(super) struct FakeActionEffects {
     pub(super) renderer: FakeRenderer,
     pub(super) system: FakeSystemEffects,
     pub(super) last_token: Option<String>,
+    pub(super) reads_at_action: Option<usize>,
+    pub(super) post_dispatch_live_error: Option<crate::AdapterError>,
 }

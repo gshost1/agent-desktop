@@ -2,7 +2,8 @@
 
 pub(crate) mod act;
 mod act_readback;
-mod act_type;
+mod act_scroll;
+mod act_target;
 pub(crate) mod action_for;
 mod action_settle;
 mod app_locks;
@@ -20,11 +21,15 @@ pub(crate) mod fake_adapter;
 #[cfg(test)]
 mod fake_ax_inventory;
 #[cfg(test)]
+mod fake_live;
+#[cfg(test)]
 mod fake_menubar_read;
 #[cfg(test)]
 mod fake_read_effects;
 #[cfg(test)]
 mod fake_renderer;
+#[cfg(test)]
+mod fake_strict;
 #[cfg(test)]
 mod fake_system;
 mod inventory_model;
@@ -48,6 +53,7 @@ mod read_reconcile;
 mod read_retry;
 mod read_snapshots;
 pub(crate) mod read_window;
+mod read_window_refresh;
 pub(crate) mod ref_binding;
 mod renderer_cache;
 pub(crate) mod screenshot;
