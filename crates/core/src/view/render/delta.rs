@@ -133,10 +133,15 @@ impl<'a> Delta<'a, '_> {
                 format!("~ {new}{}", was.unwrap_or_default())
             }
             Change::BlockMeta {
-                id, kind, label, ..
+                id,
+                kind,
+                label,
+                rows_below,
             } => {
                 let old = self.before.block(*id);
-                if old.is_some_and(|old| old.label == *label) {
+                if old.is_some_and(|old| {
+                    old.label == *label && old.kind == *kind && old.rows_below == *rows_below
+                }) {
                     return None;
                 }
                 let was = old

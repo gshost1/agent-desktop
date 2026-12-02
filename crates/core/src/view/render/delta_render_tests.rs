@@ -208,3 +208,45 @@ fn never_counted_delta_lines_print_with_a_full_cap() {
         );
     }
 }
+
+#[test]
+fn block_meta_kind_and_unloaded_rows_changes_print_lines() {
+    let app = app();
+    for (before_kind, before_rows, new_kind, new_rows, word, visible) in [
+        (BlockKind::Group, None, BlockKind::List, None, "list", true),
+        (
+            BlockKind::List,
+            Some(4),
+            BlockKind::List,
+            Some(9),
+            "list",
+            true,
+        ),
+        (
+            BlockKind::Table,
+            Some(4),
+            BlockKind::Table,
+            Some(4),
+            "table",
+            false,
+        ),
+    ] {
+        let mut before = model(&app, 7, vec![]);
+        let mut before_block = block(60, before_kind, "Files", vec![]);
+        before_block.rows_below = before_rows;
+        before.windows[0].body.items.push(Item::Block(before_block));
+        let after = model(&app, 8, vec![]);
+        let record = Change::BlockMeta {
+            id: NodeId(60),
+            kind: new_kind,
+            label: Some("Files".into()),
+            rows_below: new_rows,
+        };
+        let text = render(Some(&before), Some(&after), &changes(vec![record], vec![]));
+        if visible {
+            assert!(text.starts_with(&format!("~ {word} \"Files\"")), "{text}");
+        } else {
+            assert_eq!(text, "no visible page change\n");
+        }
+    }
+}

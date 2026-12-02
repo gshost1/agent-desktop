@@ -154,10 +154,14 @@ fn churn_id(change: &Change) -> crate::NodeId {
 
 fn renderable(change: &Change, delta: &Delta<'_, '_>) -> bool {
     match change {
-        Change::BlockMeta { id, label, .. } => delta
-            .before
-            .block(*id)
-            .is_none_or(|before| before.label != *label),
+        Change::BlockMeta {
+            id,
+            kind,
+            label,
+            rows_below,
+        } => delta.before.block(*id).is_none_or(|before| {
+            before.label != *label || before.kind != *kind || before.rows_below != *rows_below
+        }),
         Change::Focus { to, .. } => to.is_some(),
         _ => true,
     }
