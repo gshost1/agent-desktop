@@ -129,7 +129,7 @@ impl<'a> Delta<'a, '_> {
                 let was = self
                     .before
                     .find(*id)
-                    .map(|(old, _)| format!(" was {}", self.item(old, true)));
+                    .map(|(old, _)| format!(" was {}", self.historical_item(old)));
                 format!("~ {new}{}", was.unwrap_or_default())
             }
             Change::BlockMeta {
@@ -240,6 +240,16 @@ impl<'a> Delta<'a, '_> {
                 }
             }
         }
+    }
+
+    fn historical_item(&mut self, item: &'a Item) -> String {
+        let Item::Control(control) = item else {
+            return self.item(item, true);
+        };
+        let mut pending = Vec::new();
+        let number = self.numbers.preview(control.id, &mut pending);
+        self.numbers.accept(pending);
+        token::delta(control, Some(number))
     }
 
     pub(super) fn control(&mut self, control: &Control) -> String {

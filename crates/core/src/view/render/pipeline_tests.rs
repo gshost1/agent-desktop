@@ -323,6 +323,36 @@ fn an_authoritative_delta_without_its_outcome_model_falls_back_to_a_full_view() 
     assert!(!text.contains("no visible page change"), "{text}");
 }
 
+#[test]
+fn a_replacement_was_token_does_not_overwrite_the_stale_identity() {
+    let app = app();
+    let mut before = model(&app, 7, None);
+    before.windows[0].body.items[0] = control(20, "Follow");
+    let mut after = model(&app, 8, None);
+    after.windows[0].body.items[0] = control(20, "Following");
+    let changes = ChangeSet {
+        from: 7,
+        to: 8,
+        records: vec![Change::Replaced {
+            id: NodeId(20),
+            item: control(20, "Following"),
+        }],
+        churn: vec![],
+        overflow: false,
+    };
+    let mut session = MemorySessionState::new();
+    session.record_view(&before);
+    let text = render(&mut session, &app, observed(after, changes), None);
+    assert!(
+        text.contains("~ [e1 button Following] was [e1 button Follow]"),
+        "{text}"
+    );
+    assert_eq!(
+        session.ref_identity(RefNumber(1)).as_deref(),
+        Some("[e1 button Following]")
+    );
+}
+
 fn struct_field_count(source: &str, name: &str) -> usize {
     let start = source.find(&format!("struct {name}")).unwrap();
     let body = &source[start..];
