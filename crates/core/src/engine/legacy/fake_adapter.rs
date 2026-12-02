@@ -139,13 +139,15 @@ impl ObservationOps for FakeAdapter {
         root: ObservationRoot<'_>,
         request: &ObservationRequest,
     ) -> Result<ObservedTree, AdapterError> {
-        self.seams
-            .lock()
-            .unwrap()
-            .effects
-            .renderer
-            .observation_flags
-            .push(request.observation_mode.force_renderer_accessibility);
+        {
+            let renderer = &mut self.seams.lock().unwrap().effects.renderer;
+            renderer
+                .observation_flags
+                .push(request.observation_mode.force_renderer_accessibility);
+            renderer
+                .rows_unread
+                .push(request.observation_mode.leave_rows_unread);
+        }
         match root {
             ObservationRoot::Window(window) => {
                 self.reads.lock().unwrap().push(window.id.clone());

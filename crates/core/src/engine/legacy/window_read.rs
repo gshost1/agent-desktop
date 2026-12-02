@@ -14,6 +14,7 @@ pub(super) enum WindowRead<'a> {
         target: Option<NodeId>,
         before: &'a AppModel,
         final_read: bool,
+        leave_rows_unread: bool,
     },
 }
 
@@ -53,6 +54,16 @@ impl WindowRead<'_> {
 }
 
 impl WindowRead<'_> {
+    pub(super) fn leaves_rows_unread(self) -> bool {
+        matches!(
+            self,
+            Self::AfterAction {
+                leave_rows_unread: true,
+                ..
+            }
+        )
+    }
+
     pub(super) fn needs_menubar(self) -> bool {
         match self {
             Self::Observation(_) => true,

@@ -14,8 +14,8 @@ use crate::engine::settle::settle_machine::{HARD_CAP, SettleMachine};
 use crate::storage::state_file::StateFile;
 use crate::wait::deadline::{now, sleep};
 use crate::{
-    AppModel, Change, ChangeSet, ChangesSince, Deadline, EngineTiming, NodeId, PlatformAdapter,
-    Settle,
+    AppModel, Block, BlockKind, Change, ChangeSet, ChangesSince, Deadline, EngineTiming, Item,
+    NodeId, PlatformAdapter, Settle,
 };
 use std::collections::HashSet;
 use std::time::Duration;
@@ -55,10 +55,12 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         let mut latest = None;
         let mut loop_failed = false;
         let mut cg_stalled = false;
+        let leave_rows_unread = !target_in_row_container(request.before, request.target);
         let selection = |final_read| WindowRead::AfterAction {
             target: request.window,
             before: request.before,
             final_read,
+            leave_rows_unread,
         };
         let settle = loop {
             if let Some(settle) = machine.capped(now().saturating_duration_since(started)) {
@@ -136,6 +138,33 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             None,
         )
     }
+}
+
+fn target_in_row_container(model: &AppModel, target: NodeId) -> bool {
+    model
+        .windows
+        .iter()
+        .any(|window| block_has_row_target(&window.body, target, false))
+        || model
+            .menubar
+            .as_ref()
+            .is_some_and(|menu| block_has_row_target(menu, target, false))
+}
+
+fn block_has_row_target(block: &Block, target: NodeId, inside_rows: bool) -> bool {
+    let inside_rows = inside_rows
+        || matches!(
+            block.kind,
+            BlockKind::List | BlockKind::Table | BlockKind::Outline | BlockKind::Row
+        );
+    if block.id == target {
+        return inside_rows;
+    }
+    block.items.iter().any(|item| match item {
+        Item::Block(inner) => block_has_row_target(inner, target, inside_rows),
+        Item::Control(control) => control.id == target && inside_rows,
+        Item::Text(text) => text.id == target && inside_rows,
+    })
 }
 
 fn final_accessibility_windows(

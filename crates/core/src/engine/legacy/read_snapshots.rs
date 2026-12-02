@@ -3,11 +3,14 @@ use super::{
     window_inventory::{self, WindowInventory},
     window_read::WindowRead,
 };
+use crate::adapter::{ActionOps, InputOps, ObservationOps, SystemOps};
+use crate::locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree, RowReading};
 use crate::snapshot::{SnapshotResult, build_for_owners};
 use crate::wait::deadline::enter_scope;
 use crate::{
-    Deadline, EngineError, ErrorCode, NodeId, PlatformAdapter, SURFACE_RESOLUTION_TIMEOUT_KIND,
-    SnapshotOwner, TreeOptions, Truncation, WindowSummary,
+    AdapterError, Deadline, EngineError, ErrorCode, InteractionLease, NodeId, PlatformAdapter,
+    ProcessIdentity, SURFACE_RESOLUTION_TIMEOUT_KIND, SnapshotOwner, TreeOptions, Truncation,
+    WindowSummary,
 };
 use std::time::Duration;
 
@@ -31,6 +34,12 @@ pub(super) fn read<'a>(
     let skip_inaccessible = matches!(selection, WindowRead::OnScreen);
     let remaining = deadline.remaining();
     let initial_deadline = deadline.capped(remaining - RETURN_RESERVE.min(remaining / 4));
+    let rows_adapter = RowsUnreadAdapter { inner: adapter };
+    let adapter = if selection.leaves_rows_unread() {
+        &rows_adapter as &dyn PlatformAdapter
+    } else {
+        adapter
+    };
     let selected = selection.select(&inventory.summaries)?;
     let options = TreeOptions {
         include_bounds: true,
@@ -134,6 +143,45 @@ pub(super) fn read<'a>(
         inaccessible,
         truncated,
     })
+}
+
+struct RowsUnreadAdapter<'a> {
+    inner: &'a dyn PlatformAdapter,
+}
+
+impl ObservationOps for RowsUnreadAdapter<'_> {
+    fn observe_tree(
+        &self,
+        root: ObservationRoot<'_>,
+        request: &ObservationRequest,
+    ) -> Result<ObservedTree, AdapterError> {
+        let request = request.reading_rows(RowReading::LeaveUnread);
+        self.inner.observe_tree(root, &request)
+    }
+
+    fn retains_element_tokens(&self) -> bool {
+        self.inner.retains_element_tokens()
+    }
+}
+
+impl ActionOps for RowsUnreadAdapter<'_> {}
+impl InputOps for RowsUnreadAdapter<'_> {}
+
+impl SystemOps for RowsUnreadAdapter<'_> {
+    fn acquire_interaction_lease(
+        &self,
+        deadline: Deadline,
+    ) -> Result<InteractionLease, AdapterError> {
+        self.inner.acquire_interaction_lease(deadline)
+    }
+
+    fn activate_renderer_accessibility(
+        &self,
+        process: ProcessIdentity,
+        lease: &InteractionLease,
+    ) -> Result<(), AdapterError> {
+        self.inner.activate_renderer_accessibility(process, lease)
+    }
 }
 
 #[cfg(test)]
