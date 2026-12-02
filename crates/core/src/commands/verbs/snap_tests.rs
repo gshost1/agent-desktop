@@ -46,6 +46,7 @@ struct SlowObserveEngine {
     observation: Observation,
     root: NodeId,
     budgets: Mutex<Vec<(&'static str, u64)>>,
+    observe_overrun: Duration,
 }
 
 impl Engine for SlowObserveEngine {
@@ -58,7 +59,7 @@ impl Engine for SlowObserveEngine {
     ) -> Result<Observation, EngineError> {
         let remaining = deadline.remaining_ms();
         self.budgets.lock().unwrap().push(("observe", remaining));
-        sleep(Duration::from_millis(remaining));
+        sleep(Duration::from_millis(remaining) + self.observe_overrun);
         Ok(self.observation.clone())
     }
 
@@ -98,6 +99,7 @@ fn snap_root_locator_reserves_budget_for_locate_and_observe() {
         observation,
         root: NodeId(12),
         budgets: Mutex::new(vec![]),
+        observe_overrun: Duration::ZERO,
     };
     let mut session = MemorySessionState::new();
     session.set_current_app(&app);
@@ -136,6 +138,7 @@ fn snap_root_locator_leaves_the_png_reserve() {
         observation,
         root: NodeId(12),
         budgets: Mutex::new(vec![]),
+        observe_overrun: Duration::ZERO,
     };
     let mut session = MemorySessionState::new();
     session.set_current_app(&app);
@@ -171,6 +174,51 @@ fn snap_root_locator_leaves_the_png_reserve() {
     assert_eq!(budgets[1], ("locate", 5_000));
     assert_eq!(budgets[2].0, "screenshot");
     assert!(budgets[2].1 >= 1_400, "screenshot budget: {}", budgets[2].1);
+    drop(budgets);
+    let _ = std::fs::remove_file(png);
+}
+
+#[test]
+fn snap_root_locator_cannot_spend_the_png_reserve_when_observe_finishes_late() {
+    let _clock = VirtualClock::freeze();
+    let app = app(1, "Editor");
+    let observation = observation(&app, vec![control(12, "Primary", RoleWord::Button)]);
+    let engine = SlowObserveEngine {
+        observation,
+        root: NodeId(12),
+        budgets: Mutex::new(vec![]),
+        observe_overrun: Duration::from_millis(500),
+    };
+    let mut session = MemorySessionState::new();
+    session.set_current_app(&app);
+    let deadline = Deadline::after(15_000).unwrap();
+    let png = std::env::temp_dir().join(format!(
+        "agent-desktop-snap-late-{}.png",
+        std::process::id()
+    ));
+    let mut ctx = VerbContext {
+        engine: &engine,
+        session: &mut session,
+        deadline: &deadline,
+        app: None,
+    };
+
+    Verb::Snap(SnapOptions {
+        root: Some(TargetSpec::Name {
+            name: "Primary".into(),
+            role: None,
+            qualifier: None,
+        }),
+        png: Some(png.clone()),
+        ..SnapOptions::default()
+    })
+    .execute(&mut ctx)
+    .unwrap();
+
+    let budgets = engine.budgets.lock().unwrap();
+    assert_eq!(budgets.len(), 3);
+    assert_eq!(budgets[1], ("locate", 4_500));
+    assert_eq!(budgets[2], ("screenshot", 1_500));
     drop(budgets);
     let _ = std::fs::remove_file(png);
 }

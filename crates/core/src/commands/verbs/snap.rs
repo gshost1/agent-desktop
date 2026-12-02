@@ -67,12 +67,14 @@ pub fn execute(ctx: &mut VerbContext<'_>, options: SnapOptions) -> Result<Reply,
     };
     let needs_locate = matches!(root_target, Some(crate::Target::Locate { .. }));
     let locate_reserve = snap_locate_reserve(*ctx.deadline, needs_locate);
+    let png_reserve = snap_png_reserve(*ctx.deadline, options.png.is_some());
     let observe_deadline =
         snap_observe_deadline(*ctx.deadline, needs_locate, options.png.is_some());
     let result = ctx.engine.observe(&app, selected, None, &observe_deadline);
     let observation = ctx.result(result, Some(&app))?;
+    let locate_budget = locate_reserve.min(ctx.deadline.remaining().saturating_sub(png_reserve));
     let root = root_target
-        .map(|target| node_in_budget(ctx, &app, target, selected, locate_reserve))
+        .map(|target| node_in_budget(ctx, &app, target, selected, locate_budget))
         .transpose()?;
     let render_options = options.render(selected, root);
     picture::validate_root(&observation.model, render_options)?;
