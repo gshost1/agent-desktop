@@ -183,7 +183,7 @@ pub(crate) fn render_tail(
     let printed = delta.numbers.refs;
     output.refs = finish(session, input.app, printed, identities);
     if reason.is_some() {
-        let view_model = after.unwrap_or(&observation.model);
+        let view_model = &observation.model;
         let (view, refs) = picture::render(view_model, session, &[], Options::default());
         output.effects.push_str(&view);
         output.refs.0.extend(refs.0);
@@ -231,3 +231,7 @@ pub(super) fn finish(
 #[cfg(test)]
 #[path = "pipeline_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "pipeline_fallback_tests.rs"]
+mod fallback_tests;
