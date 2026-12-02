@@ -25,13 +25,13 @@ pub enum Reply {
 }
 
 impl Reply {
-    pub fn set_caller_deadline(&mut self, caller_deadline: bool) {
+    pub fn set_timeout_ms(&mut self, timeout_ms: Option<u64>) {
         match self {
-            Self::Action(action) => action.caller_deadline = caller_deadline,
+            Self::Action(action) => action.timeout_ms = timeout_ms,
             Self::Steps(steps) => {
                 for step in steps {
                     if let Ok(reply) = &mut step.result {
-                        reply.set_caller_deadline(caller_deadline);
+                        reply.set_timeout_ms(timeout_ms);
                     }
                 }
             }

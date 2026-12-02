@@ -20,6 +20,7 @@ const REQUIRED_CASES: &[&str] = &[
     "action-receipts",
     "action-reorder-outside-cap",
     "action-settle-cap",
+    "action-settle-cap-long-timeout",
     "action-too-many-changes",
     "action-view-unavailable",
     "do-fails-mid-batch",

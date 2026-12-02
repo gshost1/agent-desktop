@@ -10,7 +10,7 @@ pub struct ActionReply {
     pub(crate) notes: String,
     pub(crate) effects: String,
     pub(crate) view: Option<AppModel>,
-    pub(crate) caller_deadline: bool,
+    pub(crate) timeout_ms: Option<u64>,
 }
 
 impl ActionReply {
@@ -20,7 +20,7 @@ impl ActionReply {
             .last()
             .map_or("", |outcome| match outcome.settle {
                 Settle::Quiet { .. } => "",
-                settle => settle_line(settle, self.caller_deadline),
+                settle => settle_line(settle, self.timeout_ms),
             });
         format!("{}\n{settle}{}{}", self.receipt, self.notes, self.effects)
     }
