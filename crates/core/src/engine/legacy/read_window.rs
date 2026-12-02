@@ -286,7 +286,7 @@ impl WindowReader<'_> {
         }
         let menubar = if refresh_menubar {
             let remaining = deadline.remaining();
-            let menubar_deadline = deadline.capped(Duration::from_millis(400).min(remaining / 2));
+            let menubar_deadline = deadline.capped(Duration::from_millis(150).min(remaining / 2));
             read_menubar::read(adapter, app, menubar_deadline, force_renderer_accessibility).ok()
         } else {
             None

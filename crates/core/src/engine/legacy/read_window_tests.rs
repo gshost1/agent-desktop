@@ -222,6 +222,6 @@ fn a_menubar_read_is_capped_so_state_can_still_be_saved() {
             .menubar
             .budgets
             .iter()
-            .all(|budget| *budget <= 400)
+            .all(|budget| *budget <= 150)
     );
 }
