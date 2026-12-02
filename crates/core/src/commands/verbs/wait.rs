@@ -48,6 +48,7 @@ pub fn execute(ctx: &mut VerbContext<'_>, spec: WaitSpec) -> Result<Reply, VerbE
     let result = ctx.engine.wait(&app, &condition, ctx.deadline);
     let outcome = ctx.result(result, Some(&app))?;
     let (effects, refs) = effects(ctx, &app, &outcome)?;
+    ctx.session.set_cursor(&app, outcome.version);
     if !outcome.met {
         let (what, preposition) = failure;
         let mut error = VerbError::new(
@@ -76,7 +77,9 @@ fn effects(
     app: &crate::AppId,
     outcome: &crate::WaitOutcome,
 ) -> Result<(Option<String>, ReplyRefs), VerbError> {
-    let empty = outcome.changes.records.is_empty() && outcome.changes.churn.is_empty();
+    let empty = outcome.changes.records.is_empty()
+        && outcome.changes.churn.is_empty()
+        && !outcome.changes.overflow;
     if empty {
         let text = (!outcome.met).then(|| "no visible page change\n".into());
         return Ok((text, ReplyRefs::default()));
@@ -182,3 +185,7 @@ fn seconds(ms: u64) -> String {
         format!("{:.1}s", ms as f64 / 1_000.0)
     }
 }
+
+#[cfg(test)]
+#[path = "wait_tests.rs"]
+mod tests;

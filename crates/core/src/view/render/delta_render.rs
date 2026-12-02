@@ -8,6 +8,8 @@ use super::{
     delta_model::DeltaModel,
     literal,
     numbers::{Numbers, assign},
+    options::Options,
+    picture,
 };
 
 pub(crate) fn effects(
@@ -23,15 +25,27 @@ pub(crate) fn effects(
         target: None,
         identities: Vec::new(),
     };
-    let out = delta.render(changes);
+    let mut out = if changes.overflow {
+        delta.outside_cap(changes)
+    } else {
+        delta.render(changes)
+    };
     let identities = delta.identities;
     let mut ordered: Vec<_> = delta.numbers.refs.into_iter().collect();
     ordered.sort_unstable_by_key(|(_, number)| *number);
     let ids: Vec<_> = ordered.iter().map(|(id, _)| *id).collect();
-    let refs = assign(session, app, &ids);
+    let mut refs = assign(session, app, &ids);
     for (id, identity) in identities {
         if let Some(number) = refs.0.get(&id) {
             session.remember_ref_identity(*number, identity);
+        }
+    }
+    if changes.overflow {
+        out.push_str("too many changes: full view\n");
+        if let Some(model) = model {
+            let (view, view_refs) = picture::render(model, session, &[], Options::default());
+            out.push_str(&view);
+            refs.0.extend(view_refs.0);
         }
     }
     (out, refs)
