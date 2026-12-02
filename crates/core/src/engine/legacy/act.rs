@@ -52,6 +52,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             }
             _ => None,
         };
+        let mut input_sent = false;
         self.with_state(app, deadline, |live, state, file| {
             let locate_deadline = action_locate_deadline(deadline);
             let (before, focused_window) = if menu.is_some() {
@@ -199,6 +200,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 };
                 (id, window, delivery)
             };
+            input_sent = true;
             let verified = matches!(
                 delivery,
                 Delivery::Verified { .. } | Delivery::NotDelivered { .. }
@@ -238,12 +240,12 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 readback,
             })
         })
-        .map_err(deadline_before_send)
+        .map_err(|error| deadline_before_send(error, input_sent))
     }
 }
 
-fn deadline_before_send(error: EngineError) -> EngineError {
-    if error.code != RefusalCode::Timeout {
+fn deadline_before_send(error: EngineError, input_sent: bool) -> EngineError {
+    if input_sent || error.code != RefusalCode::Timeout {
         return error;
     }
     EngineError {

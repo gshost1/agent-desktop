@@ -223,6 +223,21 @@ fn a_locate_that_exhausts_the_deadline_before_send_is_deadline_before_send() {
 }
 
 #[test]
+fn timeout_classification_uses_the_input_sent_boundary() {
+    let pre_send: crate::EngineError = AdapterError::timeout("deadline").into();
+    let post_send: crate::EngineError = AdapterError::timeout("deadline").into();
+
+    assert_eq!(
+        super::deadline_before_send(pre_send, false).code,
+        RefusalCode::DeadlineBeforeSend
+    );
+    assert_eq!(
+        super::deadline_before_send(post_send, true).code,
+        RefusalCode::Timeout
+    );
+}
+
+#[test]
 fn a_timeout_after_input_dispatch_stays_uncertain() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();

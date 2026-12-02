@@ -12,6 +12,8 @@ use crate::{
     PlatformAdapter, ProcessIdentity, SURFACE_RESOLUTION_TIMEOUT_KIND, SnapshotOwner, TreeOptions,
     Truncation, WindowSummary,
 };
+use std::collections::HashSet;
+use std::sync::Mutex;
 use std::time::Duration;
 
 const BUSY_READ_CAP: Duration = Duration::from_secs(3);
@@ -39,7 +41,10 @@ pub(super) fn read<'a>(
     let remaining = deadline.remaining();
     let initial_deadline = deadline.capped(remaining - RETURN_RESERVE.min(remaining / 4));
     let leave_rows_unread = selection.leaves_rows_unread();
-    let rows_adapter = RowsUnreadAdapter { inner: adapter };
+    let rows_adapter = RowsUnreadAdapter {
+        inner: adapter,
+        proven: Mutex::new(HashSet::new()),
+    };
     let adapter = if leave_rows_unread {
         &rows_adapter as &dyn PlatformAdapter
     } else {
@@ -143,10 +148,9 @@ pub(super) fn read<'a>(
     {
         return Err(error.into());
     }
-    let rows_were_unread = leave_rows_unread
-        && captured
-            .iter()
-            .any(|(_, _, snapshot)| has_unread_rows(&snapshot.tree));
+    let rows_were_unread = captured
+        .iter()
+        .any(|(_, _, snapshot)| has_unread_rows(&snapshot.tree));
     Ok(WindowSnapshots {
         captured,
         inaccessible,
@@ -164,6 +168,17 @@ fn has_unread_rows(node: &AccessibilityNode) -> bool {
 
 struct RowsUnreadAdapter<'a> {
     inner: &'a dyn PlatformAdapter,
+    proven: Mutex<HashSet<String>>,
+}
+
+fn root_key(root: &ObservationRoot<'_>) -> String {
+    match root {
+        ObservationRoot::Window(window) => format!("window:{}", window.id),
+        ObservationRoot::Application { app, surface } => {
+            format!("application:{}:{surface:?}", app.pid)
+        }
+        ObservationRoot::Element { .. } => "element".into(),
+    }
 }
 
 impl ObservationOps for RowsUnreadAdapter<'_> {
@@ -172,8 +187,23 @@ impl ObservationOps for RowsUnreadAdapter<'_> {
         root: ObservationRoot<'_>,
         request: &ObservationRequest,
     ) -> Result<ObservedTree, AdapterError> {
-        let request = request.reading_rows(RowReading::LeaveUnread);
-        self.inner.observe_tree(root, &request)
+        let key = root_key(&root);
+        let primary = !self
+            .proven
+            .lock()
+            .map_err(|_| AdapterError::internal("row observation lock is poisoned"))?
+            .contains(&key);
+        let request = if primary {
+            request.reading_rows(RowReading::LeaveUnread)
+        } else {
+            request.reading_rows(RowReading::All)
+        };
+        let observed = self.inner.observe_tree(root, &request)?;
+        self.proven
+            .lock()
+            .map_err(|_| AdapterError::internal("row observation lock is poisoned"))?
+            .insert(key);
+        Ok(observed)
     }
 
     fn retains_element_tokens(&self) -> bool {
@@ -208,3 +238,7 @@ mod tests;
 #[cfg(test)]
 #[path = "read_snapshots_regression_tests.rs"]
 mod regression_tests;
+
+#[cfg(test)]
+#[path = "read_snapshots_rows_tests.rs"]
+mod rows_tests;

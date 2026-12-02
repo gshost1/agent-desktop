@@ -102,6 +102,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         last_probe = Some(model);
                     } else {
                         latest_committed = Some(model);
+                        probe_table = state.table.clone();
                     }
                     last_poll_had_unread_rows = rows_unread;
                     if let Some(settle) = done {
@@ -122,7 +123,6 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         drop(timing);
         let clean = matches!(settle, Settle::Quiet { .. }) && !state.observation_busy;
         let mut final_read_failed = false;
-        let mut final_fallback = false;
         if !clean || cg_stalled || last_poll_had_unread_rows {
             let remaining = request.deadline.remaining();
             let probe_share = if cg_stalled {
@@ -131,8 +131,20 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 remaining * 3 / 4
             };
             let final_probe = request.deadline.capped(probe_share);
-            match read_window::read(&self.adapter, live, state, selection(true), final_probe) {
-                Ok((model, _)) => latest_committed = Some(model),
+            let mut final_probe_table = state.table.clone();
+            match read_window::read_poll(
+                &self.adapter,
+                live,
+                state,
+                WindowPoll::new(selection(true), final_probe, &mut final_probe_table),
+            ) {
+                Ok((model, _, rows_unread)) => {
+                    if rows_unread {
+                        final_read_failed = true;
+                    } else {
+                        latest_committed = Some(model);
+                    }
+                }
                 Err(error) => {
                     final_read_failed = true;
                     if read_retry::cg_stalled(&error) {
@@ -142,14 +154,10 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                             degraded_inventory::bind_after_action(live, state, windows)
                         {
                             latest_committed = Some(model);
-                            final_fallback = true;
                         }
                     }
                 }
             }
-        }
-        if final_read_failed && !final_fallback {
-            latest_committed = None;
         }
         if let Some(model) = latest_committed
             && state.save(file).is_ok()
@@ -293,6 +301,14 @@ mod tests;
 #[cfg(test)]
 #[path = "action_settle_rows_tests.rs"]
 mod rows_tests;
+
+#[cfg(test)]
+#[path = "action_settle_final_tests.rs"]
+mod final_tests;
+
+#[cfg(test)]
+#[path = "action_settle_probe_tests.rs"]
+mod probe_tests;
 
 /// The net change from `before` to `after`, from history when it still holds `before`, else from the two models.
 pub(super) fn net_changes(

@@ -170,7 +170,7 @@ fn failed_post_action_reads_preserve_verified_and_unverified_delivery() {
 }
 
 #[test]
-fn a_failed_final_read_reports_overflow_without_a_partial_change() {
+fn a_failed_final_read_preserves_the_committed_change_with_overflow() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app, _) = fixture();
@@ -195,8 +195,8 @@ fn a_failed_final_read_reports_overflow_without_a_partial_change() {
     assert_eq!(result.settle, Settle::Deadline { ms: 262 });
     assert!(result.changes.overflow);
     assert_eq!(result.changes.from, before.version);
-    assert_eq!(result.changes.to, before.version);
-    assert!(result.changes.records.is_empty());
+    assert!(result.changes.to > before.version);
+    assert!(!result.changes.records.is_empty());
     engine
         .with_state(&app, Deadline::standard().unwrap(), |_, state, _| {
             assert_eq!(state.window_id(before.windows[0].id), Some("w-1"));

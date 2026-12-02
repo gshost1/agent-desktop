@@ -12,3 +12,4 @@
 * Browser row containers use the same settle row-reading classification as lists, tables, and outlines.
 * Settle polls that skip list and table rows stay ephemeral, and a forced row-complete final read reports the action's real row changes exactly.
 * Wait and read refreshes still observe newly opened menus while action-only reads skip the menubar.
+* Settle final reads that leave rows unread keep those rows unknown, and a failed final read preserves the last committed post-action model with overflow instead of discarding it.
