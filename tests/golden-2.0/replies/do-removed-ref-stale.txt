@@ -1,0 +1,6 @@
+ok click [e1 button Close]
+- [e2 button Save]
+error stale_ref: the element is gone (was [e2 button Save])
+app "Editor" window "Report"
+[e1 button Close]
+-- 1 line, 18 chars, all shown

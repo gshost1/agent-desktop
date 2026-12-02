@@ -7,14 +7,24 @@ use crate::{
 use std::collections::VecDeque;
 
 #[derive(Default)]
-pub(super) struct FakeSystemEffects {
+pub(super) struct FakeKeyEffects {
     pub(super) window_keys: Vec<(WindowInfo, KeyCombo)>,
     pub(super) app_keys: Vec<(ProcessIdentity, KeyCombo)>,
     pub(super) app_texts: Vec<(ProcessIdentity, String)>,
     pub(super) key_error: Option<AdapterError>,
-    pub(super) launch_result: Option<Result<LaunchResult, AdapterError>>,
-    pub(super) launch_consumes_budget: bool,
-    pub(super) launch_budgets: Vec<(u64, u64)>,
+}
+
+#[derive(Default)]
+pub(super) struct FakeLaunchEffects {
+    pub(super) result: Option<Result<LaunchResult, AdapterError>>,
+    pub(super) consumes_budget: bool,
+    pub(super) budgets: Vec<(u64, u64)>,
+}
+
+#[derive(Default)]
+pub(super) struct FakeSystemEffects {
+    pub(super) keys: FakeKeyEffects,
+    pub(super) launch: FakeLaunchEffects,
     pub(super) window_lists: VecDeque<Vec<WindowInfo>>,
 }
 
@@ -40,7 +50,7 @@ impl InputOps for FakeAdapter {
         _lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
         let system = &mut self.seams.lock().unwrap().effects.system;
-        system.app_texts.push((process, text.to_owned()));
+        system.keys.app_texts.push((process, text.to_owned()));
         Ok(ActionResult::delivered_unverified("type_text").with_verified_delivery())
     }
 }
@@ -57,13 +67,15 @@ impl SystemOps for FakeAdapter {
     ) -> Result<LaunchResult, AdapterError> {
         let system = &mut self.seams.lock().unwrap().effects.system;
         system
-            .launch_budgets
+            .launch
+            .budgets
             .push((options.timeout_ms, lease.deadline().remaining_ms()));
-        if system.launch_consumes_budget {
+        if system.launch.consumes_budget {
             crate::wait::deadline::sleep(lease.deadline().remaining());
         }
         system
-            .launch_result
+            .launch
+            .result
             .take()
             .unwrap_or_else(|| Err(AdapterError::not_supported("launch_app")))
     }
@@ -94,10 +106,10 @@ impl SystemOps for FakeAdapter {
         _lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
         let system = &mut self.seams.lock().unwrap().effects.system;
-        if let Some(error) = system.key_error.take() {
+        if let Some(error) = system.keys.key_error.take() {
             return Err(error);
         }
-        system.app_keys.push((process, combo.clone()));
+        system.keys.app_keys.push((process, combo.clone()));
         Ok(ActionResult::delivered_unverified("key").with_verified_delivery())
     }
 
@@ -109,10 +121,13 @@ impl SystemOps for FakeAdapter {
         _lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
         let system = &mut self.seams.lock().unwrap().effects.system;
-        if let Some(error) = system.key_error.take() {
+        if let Some(error) = system.keys.key_error.take() {
             return Err(error);
         }
-        system.window_keys.push((window.clone(), combo.clone()));
+        system
+            .keys
+            .window_keys
+            .push((window.clone(), combo.clone()));
         Ok(ActionResult::delivered_unverified("key").with_verified_delivery())
     }
 }

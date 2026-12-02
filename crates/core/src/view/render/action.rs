@@ -1,7 +1,7 @@
 use crate::{
     ActionOutcome, ActionReply, AppId, AppModel, Change, ChangeSet, EngineAction, EngineError,
     Observation, Readback, SessionState, Settle,
-    view::render::pipeline::{PipelineInput, TailMode},
+    view::render::pipeline::{ActionContext, ChangeContext, PipelineInput, TailMode},
 };
 
 use super::{delta::Delta, delta_model::DeltaModel, header, numbers::Numbers, pipeline, receipt};
@@ -49,7 +49,7 @@ pub(crate) fn render(
         .then(|| receipt_control(outcome, &delta))
         .flatten();
     let token = if let Some(control) = &control {
-        delta.control(control, false)
+        delta.control(control)
     } else if show_target
         && !implicit_type
         && let Some(number) = delta.numbers.existing(outcome.target)
@@ -75,11 +75,15 @@ pub(crate) fn render(
                 allow_first_look: true,
             },
             observation: picture.observation,
-            live_before: picture.before,
-            fallback_changes: Some(picture.fallback_changes),
-            authoritative_changes: None,
-            target: Some(outcome.target),
-            delivered,
+            changes: ChangeContext {
+                live_before: picture.before,
+                fallback_changes: Some(picture.fallback_changes),
+                authoritative_changes: None,
+            },
+            action: ActionContext {
+                target: Some(outcome.target),
+                delivered,
+            },
             options: super::options::Options::default(),
             notes: &[],
         },

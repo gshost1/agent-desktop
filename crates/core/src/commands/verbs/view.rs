@@ -4,7 +4,7 @@ use crate::{
     AppId, Observation, Reply, ViewReply,
     view::render::{
         options::Options,
-        pipeline::{PipelineInput, TailMode, render_tail},
+        pipeline::{ActionContext, ChangeContext, PipelineInput, TailMode, render_tail},
     },
 };
 
@@ -28,11 +28,15 @@ pub(crate) fn reply(
             app,
             mode: TailMode::ForceFullView,
             observation: Ok(observation),
-            live_before: None,
-            fallback_changes: None,
-            authoritative_changes: None,
-            target: None,
-            delivered: false,
+            changes: ChangeContext {
+                live_before: None,
+                fallback_changes: None,
+                authoritative_changes: None,
+            },
+            action: ActionContext {
+                target: None,
+                delivered: false,
+            },
             options,
             notes: &notes,
         },

@@ -112,9 +112,7 @@ impl<'a> Delta<'a, '_> {
                 "~ also changing on its own: {} (not listed)",
                 literal::count(folded_churn.len(), "place")
             );
-            if cap.accept(&line, [0; 5]) {
-                let _ = writeln!(out, "{line}");
-            }
+            let _ = writeln!(out, "{line}");
         }
         if let Some(summary) = cap.summary() {
             let _ = writeln!(out, "{summary}");

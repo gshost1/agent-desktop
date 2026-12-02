@@ -66,6 +66,7 @@ const REQUIRED_CASES: &[&str] = &[
     "error-locate-nth-out-of-range",
     "error-locate-scope-not-found",
     "error-not-editable",
+    "error-note-too-long",
     "error-option-ambiguous",
     "error-option-unavailable",
     "error-ref-malformed",

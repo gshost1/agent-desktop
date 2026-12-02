@@ -2,7 +2,7 @@ use crate::{
     Anchor, AppId, EngineLocator, RefNumber, Target, VerbError,
     view::render::{
         header,
-        pipeline::{PipelineInput, TailMode, render_tail},
+        pipeline::{ActionContext, ChangeContext, PipelineInput, TailMode, render_tail},
     },
 };
 
@@ -79,11 +79,15 @@ pub(crate) fn resolve(
                                         allow_first_look: true,
                                     },
                                     observation: Ok(observation),
-                                    live_before: None,
-                                    fallback_changes: None,
-                                    authoritative_changes: None,
-                                    target: None,
-                                    delivered: false,
+                                    changes: ChangeContext {
+                                        live_before: None,
+                                        fallback_changes: None,
+                                        authoritative_changes: None,
+                                    },
+                                    action: ActionContext {
+                                        target: None,
+                                        delivered: false,
+                                    },
                                     options: Default::default(),
                                     notes: &[],
                                 },

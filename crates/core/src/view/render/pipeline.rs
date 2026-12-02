@@ -22,15 +22,23 @@ pub(crate) enum TailMode {
     ForceFullView,
 }
 
+pub(crate) struct ChangeContext<'a> {
+    pub live_before: Option<&'a AppModel>,
+    pub fallback_changes: Option<&'a ChangeSet>,
+    pub authoritative_changes: Option<&'a ChangeSet>,
+}
+
+pub(crate) struct ActionContext {
+    pub target: Option<NodeId>,
+    pub delivered: bool,
+}
+
 pub(crate) struct PipelineInput<'a> {
     pub app: &'a AppId,
     pub mode: TailMode,
     pub observation: Result<Observation, EngineError>,
-    pub live_before: Option<&'a AppModel>,
-    pub fallback_changes: Option<&'a ChangeSet>,
-    pub authoritative_changes: Option<&'a ChangeSet>,
-    pub target: Option<NodeId>,
-    pub delivered: bool,
+    pub changes: ChangeContext<'a>,
+    pub action: ActionContext,
     pub options: Options,
     pub notes: &'a [String],
 }
@@ -50,7 +58,7 @@ pub(crate) fn render_tail(
     let observation = match input.observation {
         Ok(observation) => observation,
         Err(error) => {
-            if !input.delivered {
+            if !input.action.delivered {
                 return PipelineOutput::default();
             }
             if error.code == RefusalCode::AppNotFound {
@@ -97,8 +105,8 @@ pub(crate) fn render_tail(
     };
     let mut reason: Option<&'static str> = None;
     let mut changes: &ChangeSet = &empty;
-    let authoritative = input.authoritative_changes.is_some();
-    if let Some(found) = input.authoritative_changes {
+    let authoritative = input.changes.authoritative_changes.is_some();
+    if let Some(found) = input.changes.authoritative_changes {
         changes = found;
     } else {
         match observation.changes.as_ref() {
@@ -108,7 +116,7 @@ pub(crate) fn render_tail(
                 reason = Some("first look: full view");
             }
             None => {
-                if let Some(fallback) = input.fallback_changes.filter(|fallback| {
+                if let Some(fallback) = input.changes.fallback_changes.filter(|fallback| {
                     fallback.to == observation.model.version && Some(fallback.from) == cursor
                 }) {
                     changes = fallback;
@@ -121,6 +129,7 @@ pub(crate) fn render_tail(
 
     let start_model = session.model(input.app, changes.from).or_else(|| {
         input
+            .changes
             .live_before
             .filter(|model| model.version == changes.from)
             .cloned()
@@ -155,7 +164,7 @@ pub(crate) fn render_tail(
         numbers: Numbers::new(session, input.app),
         before: DeltaModel(start_model.as_ref()),
         after: DeltaModel(after),
-        target: input.target,
+        target: input.action.target,
         identities: Vec::new(),
     };
     if let Some(reason) = reason {

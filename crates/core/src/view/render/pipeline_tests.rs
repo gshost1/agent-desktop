@@ -1,10 +1,10 @@
 use crate::{
     AppId, AppModel, Block, BlockKind, Change, ChangeSet, ChangesSince, Control, ControlState,
-    Item, MemorySessionState, NodeId, Observation, RoleWord, SessionState, StableKey, WindowKind,
-    WindowModel,
+    Item, MemorySessionState, NodeId, Observation, RefNumber, RoleWord, SessionState, StableKey,
+    WindowKind, WindowModel,
 };
 
-use super::{PipelineInput, TailMode, render_tail};
+use super::{ActionContext, ChangeContext, PipelineInput, TailMode, render_tail};
 
 fn app() -> AppId {
     AppId {
@@ -90,11 +90,15 @@ fn render(
                 allow_first_look: true,
             },
             observation,
-            live_before: None,
-            fallback_changes: None,
-            authoritative_changes: None,
-            target,
-            delivered: true,
+            changes: ChangeContext {
+                live_before: None,
+                fallback_changes: None,
+                authoritative_changes: None,
+            },
+            action: ActionContext {
+                target,
+                delivered: true,
+            },
             options: Default::default(),
             notes: &[],
         },
@@ -174,6 +178,70 @@ fn churn_counts_only_distinct_folded_places() {
 }
 
 #[test]
+fn a_removed_control_is_numbered_at_first_print_and_keeps_its_stale_identity() {
+    let app = app();
+    let before = model(&app, 7, None);
+    let mut after = model(&app, 8, None);
+    after.windows[0].body.items.clear();
+    let removed = before.windows[0].body.items[0].clone();
+    let changes = ChangeSet {
+        from: 7,
+        to: 8,
+        records: vec![Change::Removed {
+            id: NodeId(20),
+            item: removed,
+        }],
+        churn: vec![],
+        overflow: false,
+    };
+    let mut session = MemorySessionState::new();
+    session.record_view(&before);
+    let text = render(&mut session, &app, observed(after, changes), None);
+    assert_eq!(text, "- [e1 button Save]\n");
+    let owner = session.owner(RefNumber(1)).unwrap();
+    assert_eq!(owner.id, NodeId(20));
+    assert_eq!(
+        session.ref_identity(RefNumber(1)).as_deref(),
+        Some("[e1 button Save]")
+    );
+}
+
+#[test]
+fn background_churn_prints_outside_a_full_delta_cap() {
+    let app = app();
+    let before = model(&app, 7, None);
+    let after = model(&app, 8, None);
+    let mut records: Vec<_> = (0..12)
+        .map(|index| Change::Text {
+            id: NodeId(300 + index),
+            old: format!("a{index}"),
+            new: format!("b{index}"),
+        })
+        .collect();
+    records.push(Change::Value {
+        id: NodeId(30),
+        old: Some("0%".into()),
+        new: Some("10%".into()),
+    });
+    let changes = ChangeSet {
+        from: 7,
+        to: 8,
+        records,
+        churn: vec![NodeId(30)],
+        overflow: false,
+    };
+    let mut session = MemorySessionState::new();
+    session.record_view(&before);
+    let text = render(&mut session, &app, observed(after, changes), None);
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.len(), 13, "{text}");
+    assert_eq!(
+        lines[12], "~ also changing on its own: 1 place (not listed)",
+        "{text}"
+    );
+}
+
+#[test]
 fn lifecycle_order_preserves_changeset_menu_swap() {
     let app = app();
     let before = model(&app, 7, Some(block(60, "File", vec![])));
@@ -201,4 +269,31 @@ fn lifecycle_order_preserves_changeset_menu_swap() {
         let opened = text.find("opened menu \"Edit\":").unwrap();
         assert!(closed < opened, "overflow={overflow}: {text}");
     }
+}
+fn struct_field_count(source: &str, name: &str) -> usize {
+    let start = source.find(&format!("struct {name}")).unwrap();
+    let body = &source[start..];
+    let end = body
+        .find(
+            "
+}
+",
+        )
+        .unwrap();
+    body[..end]
+        .lines()
+        .filter(|line| line.starts_with("    pub"))
+        .count()
+}
+
+#[test]
+fn split_render_input_structs_respect_the_field_budget() {
+    let pipeline = include_str!("pipeline.rs");
+    assert_eq!(struct_field_count(pipeline, "PipelineInput"), 7);
+    assert_eq!(struct_field_count(pipeline, "ChangeContext"), 3);
+    assert_eq!(struct_field_count(pipeline, "ActionContext"), 2);
+    let fake_system = include_str!("../../engine/legacy/fake_system.rs");
+    assert_eq!(struct_field_count(fake_system, "FakeSystemEffects"), 3);
+    assert_eq!(struct_field_count(fake_system, "FakeKeyEffects"), 4);
+    assert_eq!(struct_field_count(fake_system, "FakeLaunchEffects"), 3);
 }

@@ -181,14 +181,10 @@ impl<'a> Delta<'a, '_> {
                 } else {
                     value
                 };
-                format!(
-                    "~ {} was {}",
-                    self.control(control, false),
-                    value_literal(value)
-                )
+                format!("~ {} was {}", self.control(control), value_literal(value))
             }
             Change::States { id, .. } if Some(*id) != self.target => {
-                format!("~ {}", self.control(self.after.control(*id)?, false))
+                format!("~ {}", self.control(self.after.control(*id)?))
             }
             Change::Moved { id, parent, .. } => {
                 let (item, _) = self.after.find(*id)?;
@@ -212,7 +208,7 @@ impl<'a> Delta<'a, '_> {
                 if !focused.state.states.iter().any(|state| state == "focused") {
                     focused.state.states.push("focused".to_owned());
                 }
-                format!("~ {}", self.control(&focused, false))
+                format!("~ {}", self.control(&focused))
             }
             _ => return None,
         })
@@ -220,7 +216,7 @@ impl<'a> Delta<'a, '_> {
 
     pub(super) fn item(&mut self, item: &'a Item, removed: bool) -> String {
         match item {
-            Item::Control(control) => self.control(control, removed),
+            Item::Control(control) => self.control(control),
             Item::Text(text) if removed => value_literal(&text.text),
             Item::Text(text) => {
                 literal::brackets(&literal::one_line(&literal::cap(&text.text, 80)))
@@ -241,24 +237,13 @@ impl<'a> Delta<'a, '_> {
         }
     }
 
-    pub(super) fn control(&mut self, control: &Control, removed: bool) -> String {
+    pub(super) fn control(&mut self, control: &Control) -> String {
         let mut pending = Vec::new();
-        let ref_number = if removed {
-            self.numbers.existing(control.id)
-        } else {
-            Some(self.numbers.preview(control.id, &mut pending))
-        };
-        if let Some(number) = ref_number {
-            if pending.is_empty() {
-                self.numbers.refs.insert(control.id, number);
-            }
-            if !removed {
-                self.identities
-                    .push((control.id, token::identity(control, Some(number))));
-            }
-        }
+        let number = self.numbers.preview(control.id, &mut pending);
+        self.identities
+            .push((control.id, token::identity(control, Some(number))));
         self.numbers.accept(pending);
-        token::delta(control, ref_number)
+        token::delta(control, Some(number))
     }
 
     fn block(&mut self, block: &'a Block, title: &'a str, full: bool, menu: bool) -> String {

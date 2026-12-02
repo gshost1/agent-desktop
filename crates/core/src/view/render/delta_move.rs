@@ -35,7 +35,7 @@ impl<'a> Delta<'a, '_> {
 
     fn preview_item(&mut self, item: &Item) -> String {
         match item {
-            Item::Control(control) => self.control(control, false),
+            Item::Control(control) => self.control(control),
             Item::Text(text) => short(&text.text),
             Item::Block(block) if block.kind == BlockKind::Row => {
                 let cells = block

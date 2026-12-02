@@ -4,7 +4,7 @@ use crate::{
     EngineLocator, Reply, ReplyRefs, Target, VerbError, WaitCondition, WaitReply,
     view::render::{
         header, literal,
-        pipeline::{PipelineInput, TailMode, render_tail},
+        pipeline::{ActionContext, ChangeContext, PipelineInput, TailMode, render_tail},
         token,
     },
 };
@@ -96,11 +96,15 @@ fn effects(
                 allow_first_look: false,
             },
             observation,
-            live_before: None,
-            fallback_changes: None,
-            authoritative_changes: Some(&outcome.changes),
-            target,
-            delivered: false,
+            changes: ChangeContext {
+                live_before: None,
+                fallback_changes: None,
+                authoritative_changes: Some(&outcome.changes),
+            },
+            action: ActionContext {
+                target,
+                delivered: false,
+            },
             options: Default::default(),
             notes: &[],
         },
