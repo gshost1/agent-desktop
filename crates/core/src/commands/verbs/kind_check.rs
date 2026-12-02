@@ -73,13 +73,34 @@ pub(crate) fn resolve_control(
     let id = model_target::node_id(ctx, &app, resolved.clone())?;
     let result = ctx.engine.model(&app, None, ctx.deadline);
     let model = ctx.result(result, Some(&app))?;
-    let Some(role) = model_target::control_at(&model, id).map(|control| control.role) else {
+    let Some(control) = model_target::control_at(&model, id) else {
         return Ok((app, resolved, RoleWord::Item));
     };
-    if !kind.accepts(role) {
+    let role = control.role;
+    if !kind.accepts(role) || (role == RoleWord::Menuitem && !checkable_menuitem(control)) {
         return Err(kind.refusal(role));
     }
     Ok((app, Target::Id { id }, role))
+}
+
+fn checkable_menuitem(control: &crate::Control) -> bool {
+    control
+        .state
+        .states
+        .iter()
+        .any(|state| matches!(state.as_str(), "checked" | "mixed" | "indeterminate"))
+        || control.value.as_deref().is_some_and(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "0" | "1" | "false" | "true" | "off" | "on" | "unchecked" | "checked"
+            )
+        })
+        || control.state.actions.iter().any(|action| {
+            matches!(
+                action.to_ascii_lowercase().as_str(),
+                "toggle" | "check" | "uncheck"
+            )
+        })
 }
 
 fn kind_name(role: RoleWord) -> &'static str {

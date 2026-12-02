@@ -87,3 +87,67 @@ fn an_explicit_wrong_role_is_refused_before_the_engine_is_asked() {
     assert_eq!(error.code, "target_kind");
     assert_eq!(engine.remaining(), 0);
 }
+
+#[test]
+fn an_plain_menuitem_is_refused_before_check_input_is_delivered() {
+    let app = app(1, "Editor");
+    let engine = replay(vec![record(
+        EngineCall::Model {
+            app: app.clone(),
+            window: None,
+        },
+        observation(&app, vec![control(12, "Quit", RoleWord::Menuitem)]).model,
+    )]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.number(&RefOwner {
+        app,
+        id: NodeId(12),
+    });
+    let deadline = Deadline::standard().unwrap();
+    let error = Verb::Check(TargetSpec::Ref("e1".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap_err();
+    assert_eq!(error.code, "target_kind");
+    assert_eq!(
+        error.message,
+        "check takes a checkbox, switch, menu item, disclosure or row, not a menu item"
+    );
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn a_menuitem_with_positive_checkability_evidence_is_checked() {
+    let app = app(1, "Editor");
+    let mut item = control(12, "Show Ruler", RoleWord::Menuitem);
+    let crate::Item::Control(control) = &mut item else {
+        unreachable!()
+    };
+    control.value = Some("0".into());
+    let mut calls = vec![record(
+        EngineCall::Model {
+            app: app.clone(),
+            window: None,
+        },
+        observation(&app, vec![item]).model,
+    )];
+    calls.push(action(
+        &app,
+        crate::Target::Id { id: NodeId(12) },
+        crate::EngineAction::SetChecked { checked: true },
+        8,
+        None,
+    ));
+    let engine = replay(calls);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.number(&RefOwner {
+        app,
+        id: NodeId(12),
+    });
+    let deadline = Deadline::standard().unwrap();
+    Verb::Check(TargetSpec::Ref("e1".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap();
+    assert_eq!(engine.remaining(), 0);
+}

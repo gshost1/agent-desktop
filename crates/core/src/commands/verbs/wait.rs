@@ -2,11 +2,11 @@ use serde_json::json;
 
 use crate::{
     EngineLocator, Reply, Target, VerbError, WaitCondition, WaitReply,
-    view::render::{header, literal},
+    view::render::{header, literal, token},
 };
 
 use super::{
-    context::VerbContext, qualifier::Qualifier, target, target_spec::TargetSpec,
+    context::VerbContext, model_target, qualifier::Qualifier, target, target_spec::TargetSpec,
     wait_spec::WaitSpec,
 };
 
@@ -15,7 +15,7 @@ pub fn execute(ctx: &mut VerbContext<'_>, spec: WaitSpec) -> Result<Reply, VerbE
         target::validate_ref(ctx, Some(target))?;
     }
     let arguments = arguments(&spec);
-    let failure = failure(&spec, ctx);
+    let failure_spec = spec.clone();
     let app = ctx.current_app()?;
     let condition = match spec {
         WaitSpec::Text(text) => WaitCondition::Text { text },
@@ -35,11 +35,16 @@ pub fn execute(ctx: &mut VerbContext<'_>, spec: WaitSpec) -> Result<Reply, VerbE
             title: Some(title),
             kind: None,
         },
-        WaitSpec::State { target, state } => WaitCondition::State {
-            target: target::resolve(ctx, &app, &target)?,
-            state,
-        },
+        WaitSpec::State { target, state } => {
+            let resolved = target::resolve(ctx, &app, &target)?;
+            remember_identity(ctx, &app, &target, &resolved)?;
+            WaitCondition::State {
+                target: resolved,
+                state,
+            }
+        }
     };
+    let failure = failure(&failure_spec, ctx);
     let result = ctx.engine.wait(&app, &condition, ctx.deadline);
     let outcome = ctx.result(result, Some(&app))?;
     if !outcome.met {
@@ -60,6 +65,33 @@ pub fn execute(ctx: &mut VerbContext<'_>, spec: WaitSpec) -> Result<Reply, VerbE
         arguments,
         notes: header::render_notes(&ctx.session.notes()),
     })))
+}
+
+fn remember_identity(
+    ctx: &mut VerbContext<'_>,
+    app: &crate::AppId,
+    spec: &TargetSpec,
+    resolved: &Target,
+) -> Result<(), VerbError> {
+    let TargetSpec::Ref(text) = spec else {
+        return Ok(());
+    };
+    let Some(number) = crate::RefNumber::parse(text) else {
+        return Ok(());
+    };
+    if ctx.session.ref_identity(number).is_some() {
+        return Ok(());
+    }
+    let Target::Id { id } = resolved else {
+        return Ok(());
+    };
+    let result = ctx.engine.model(app, None, ctx.deadline);
+    let model = ctx.result(result, Some(app))?;
+    if let Some(control) = model_target::control_at(&model, *id) {
+        ctx.session
+            .remember_ref_identity(number, token::identity(control, Some(number)));
+    }
+    Ok(())
 }
 
 fn arguments(spec: &WaitSpec) -> String {

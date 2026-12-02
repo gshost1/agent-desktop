@@ -1,1 +1,1 @@
-error wait_timeout: e1 was not enabled after 5s
+error wait_timeout: [e1 button Save] was not enabled after 5s
