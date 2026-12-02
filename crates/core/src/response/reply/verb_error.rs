@@ -3,10 +3,10 @@ use serde_json::{Value, json};
 use crate::{
     AppId, AppModel, EngineError, Item, NodeId, RefOwner, RefusalCode, SessionError, SessionState,
     Target,
-    response::reply::menu_path_error,
+    response::reply::{menu_path_error, refusal_parts::RefusalParts, refusal_text},
     view::render::{
         error::{candidate_exists, candidate_token},
-        literal, token,
+        token,
     },
 };
 
@@ -85,6 +85,12 @@ impl VerbError {
         if self.code == "usage" { 2 } else { 1 }
     }
 
+    pub(crate) fn pin_to_verb(&mut self, verb: &str) {
+        if self.code == "platform_not_supported" {
+            self.message = format!("{verb} needs macOS");
+        }
+    }
+
     pub fn json(&self) -> Value {
         json!({"code": self.code, "message": self.message, "hint": self.hint, "details": self.details})
     }
@@ -145,6 +151,7 @@ impl VerbError {
     ) -> Self {
         let code = error.code;
         let node = refusal_node(&error, target);
+        let candidate_count = error.candidates.len();
         let mut candidates = error.candidates;
         if node.is_some() && candidates.len() == 1 && node == candidates.first().copied() {
             candidates.clear();
@@ -164,115 +171,34 @@ impl VerbError {
             }
             (control.clone(), number)
         });
-        let mut result = Self::refusal(code, error.message.clone());
+        let stale_number = target
+            .and_then(|target| match target {
+                Target::Id { id } => Some(*id),
+                _ => None,
+            })
+            .and_then(|id| {
+                app.and_then(|app| {
+                    state.existing(&RefOwner {
+                        app: app.clone(),
+                        id,
+                    })
+                })
+            });
+        let parts = RefusalParts {
+            raw: &error.message,
+            app,
+            target,
+            details: error.details.as_ref(),
+            control: target_token
+                .as_ref()
+                .map(|(control, number)| (control, *number)),
+            candidates: candidate_count,
+            stale_number,
+        };
+        let mut result = Self::refusal(code, refusal_text::message(code, &parts));
         let menu_message = menu_path_error::message(error.details.as_ref());
         if let Some(message) = &menu_message {
             result.message = message.clone();
-        }
-        if let (Some(app), Some((control, number))) = (app, target_token.as_ref()) {
-            let identity = token::identity(control, *number);
-            let delta = token::delta(control, *number);
-            let operation = error
-                .details
-                .as_ref()
-                .and_then(|details| details.get("operation"))
-                .and_then(Value::as_str)
-                .unwrap_or("action");
-            match code {
-                RefusalCode::ElementDisabled => {
-                    result.message = format!("{delta} is disabled");
-                }
-                RefusalCode::ElementReadonly => {
-                    let mut stateless = (*control).clone();
-                    stateless.value = None;
-                    result.message = format!("{} is read-only", token::delta(&stateless, *number));
-                }
-                RefusalCode::ElementHidden => {
-                    result.message = format!("{identity} is not visible");
-                }
-                RefusalCode::ElementZeroSize => {
-                    result.message = format!("{identity} has no size on screen");
-                }
-                RefusalCode::ElementNotPressable => {
-                    result.message = format!("{identity} takes no input");
-                }
-                RefusalCode::NotEditable => {
-                    result.message = format!("{identity} takes no text");
-                }
-                RefusalCode::ActionNotSupported => {
-                    result.message = format!("{identity} takes no {operation}");
-                }
-                RefusalCode::ActionFailed => {
-                    result.message = format!("{} refused the {operation} on {identity}", app.name);
-                }
-                RefusalCode::OptionUnavailable => {
-                    let option = error
-                        .details
-                        .as_ref()
-                        .and_then(|details| details.get("option"))
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| error.message.clone());
-                    let options = error
-                        .details
-                        .as_ref()
-                        .and_then(|details| details.get("options"))
-                        .and_then(Value::as_array)
-                        .map(|options| {
-                            options
-                                .iter()
-                                .filter_map(Value::as_str)
-                                .map(str::to_owned)
-                                .collect::<Vec<_>>()
-                        })
-                        .or_else(|| control.state.options.clone())
-                        .unwrap_or_default();
-                    let options = options
-                        .iter()
-                        .map(|option| literal::option(option))
-                        .collect::<Vec<_>>()
-                        .join(" | ");
-                    result.message = format!(
-                        "{identity} has no option {}; options: {options}",
-                        literal::quote(&literal::one_line(&option))
-                    );
-                }
-                RefusalCode::OptionAmbiguous => {
-                    let option = error
-                        .details
-                        .as_ref()
-                        .and_then(|details| details.get("option"))
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| error.message.clone());
-                    let matches = error
-                        .details
-                        .as_ref()
-                        .and_then(|details| details.get("matches"))
-                        .and_then(Value::as_array)
-                        .map(|matches| {
-                            matches
-                                .iter()
-                                .filter_map(Value::as_str)
-                                .map(literal::option)
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        })
-                        .filter(|matches| !matches.is_empty())
-                        .unwrap_or_else(|| error.message.clone());
-                    let count = error
-                        .details
-                        .as_ref()
-                        .and_then(|details| details.get("matches"))
-                        .and_then(Value::as_array)
-                        .map_or(0, Vec::len);
-                    result.message = format!(
-                        "{count} options of {identity} match {}: {matches}",
-                        literal::quote(&literal::one_line(&option))
-                    );
-                }
-                _ => {}
-            }
         }
         if code == RefusalCode::PolicyDenied && needs_pointer(error.details.as_ref()) {
             result.hint = Some(POINTER_HINT.into());
@@ -393,3 +319,7 @@ impl From<SessionError> for VerbError {
 #[cfg(test)]
 #[path = "verb_error_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "verb_error_surface_tests.rs"]
+mod surface_tests;

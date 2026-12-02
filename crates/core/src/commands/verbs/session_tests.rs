@@ -350,7 +350,7 @@ fn an_engine_stale_ref_tail_moves_the_cursor_without_changing_the_app() {
     .execute(&mut ctx)
     .unwrap_err();
     assert_eq!(error.code, "stale_ref");
-    assert_eq!(error.message, "the element is gone (was [e1 button Save])");
+    assert_eq!(error.message, "e1 is gone (was [e1 button Save])");
     let text = error.text();
     assert!(text.contains("app \"Editor\" window \"Window\""), "{text}");
     assert!(text.contains("[e2 button Open]"), "{text}");

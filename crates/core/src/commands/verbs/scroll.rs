@@ -163,7 +163,8 @@ fn perform(
         let mut error = super::action_error::refusal_context(error, target, action);
         error.candidates.clear();
         let ambiguous = error.code == RefusalCode::LocateAmbiguous;
-        let mut refusal = VerbError::engine_with_model(error, ctx.session, Some(app), before);
+        let mut refusal =
+            VerbError::engine_for_target(error, ctx.session, Some(app), before, Some(target));
         if ambiguous {
             refusal.hint = Some("scroll down <ref of a control inside it>".into());
         }

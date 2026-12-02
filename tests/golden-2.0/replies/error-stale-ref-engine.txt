@@ -1,4 +1,4 @@
-error stale_ref: the element is gone (was [e1 button Save])
+error stale_ref: e1 is gone (was [e1 button Save])
 app "Editor" window "Report"
 [e2 button Open]
 -- 1 line, 17 chars, all shown

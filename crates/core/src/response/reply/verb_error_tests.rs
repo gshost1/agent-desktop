@@ -109,8 +109,19 @@ fn non_control_candidates_print_without_refs_or_numbers() {
         candidates: vec![NodeId(30), NodeId(31), NodeId(32)],
         details: None,
     };
+    let target = crate::Target::Locate {
+        locator: crate::EngineLocator::Match {
+            name: Some("Edit".into()),
+            role: None,
+            text: None,
+            within: None,
+            nth: None,
+            after: None,
+        },
+    };
     let mut state = MemorySessionState::new();
-    let error = VerbError::engine_with_model(error, &mut state, Some(&app), Some(&model));
+    let error =
+        VerbError::engine_for_target(error, &mut state, Some(&app), Some(&model), Some(&target));
     assert_eq!(
         error.message,
         "3 controls match \"Edit\": [list Files], \"anchor\", [e1 button Save]"
@@ -349,8 +360,19 @@ fn only_printed_candidates_take_ref_numbers() {
         candidates: (21..=25).map(NodeId).collect(),
         details: None,
     };
+    let target = crate::Target::Locate {
+        locator: crate::EngineLocator::Match {
+            name: Some("Edit".into()),
+            role: None,
+            text: None,
+            within: None,
+            nth: None,
+            after: None,
+        },
+    };
     let mut state = MemorySessionState::new();
-    let error = VerbError::engine_with_model(error, &mut state, Some(&app), Some(&model));
+    let error =
+        VerbError::engine_for_target(error, &mut state, Some(&app), Some(&model), Some(&target));
     assert_eq!(
         error.message,
         "5 controls match \"Edit\": [e1 button Edit 21], [e2 button Edit 22], [e3 button Edit 23], … 2 more"

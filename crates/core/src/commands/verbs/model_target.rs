@@ -71,7 +71,10 @@ fn locate_one(
         EngineLocator::MenuPath { segments } => (segments.join(" > "), None),
     };
     let result = ctx.engine.locate(app, &locator, ctx.deadline);
-    let ids = ctx.result(result, Some(app))?;
+    let target = Target::Locate {
+        locator: locator.clone(),
+    };
+    let ids = ctx.result_for_target(result, Some(app), Some(&target))?;
     match ids.as_slice() {
         [] => Err(VerbError::new(
             "locate_not_found",

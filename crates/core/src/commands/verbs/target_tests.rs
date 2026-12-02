@@ -174,7 +174,7 @@ fn menu_paths_stay_live_and_engine_codes_use_the_wire_name() {
     assert_eq!(json!(error.code), json!(code));
     assert_eq!(
         error.message,
-        "not unique: [e1 button One], [e2 button Two]"
+        "2 controls match \"File > Export > PDF\": [e1 button One], [e2 button Two]"
     );
     assert_eq!(engine.remaining(), 0);
 }

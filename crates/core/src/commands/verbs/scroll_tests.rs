@@ -145,10 +145,7 @@ fn scroll_until_fails_retryably_when_search_stays_truncated_to_the_deadline() {
     let error = scroll_until(&engine, &app, &deadline).unwrap_err();
 
     assert_eq!(error.code, "timeout");
-    assert_eq!(
-        error.message,
-        "CoreGraphics window inventory stalled before the query could rule out a match"
-    );
+    assert_eq!(error.message, "the time limit ran out while reading Editor");
     assert_eq!(
         error.details,
         Some(json!({
@@ -209,10 +206,7 @@ fn scroll_until_reports_the_observed_incomplete_read_reason() {
     let error = scroll_until(&engine, &app, &deadline).unwrap_err();
 
     assert_eq!(error.code, "timeout");
-    assert_eq!(
-        error.message,
-        "The query deadline expired while the read was incomplete: snapshot_incomplete"
-    );
+    assert_eq!(error.message, "the time limit ran out while reading Editor");
     assert_eq!(
         error.details,
         Some(json!({
@@ -237,7 +231,7 @@ fn scroll_until_reports_a_plain_deadline_when_no_search_ran() {
     let error = scroll_until(&engine, &app, &deadline).unwrap_err();
 
     assert_eq!(error.code, "timeout");
-    assert_eq!(error.message, "Operation exceeded its deadline");
+    assert_eq!(error.message, "the time limit ran out while reading Editor");
     let details = error.details.unwrap();
     assert_eq!(details["kind"], "deadline");
     assert_eq!(details["timeout_ms"], 110);

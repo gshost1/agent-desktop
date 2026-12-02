@@ -83,6 +83,7 @@ impl Verb {
     }
 
     pub fn execute(self, ctx: &mut VerbContext<'_>) -> Result<Reply, VerbError> {
+        let verb_name = self.name();
         let result = match self {
             Self::Open { name, window } => open::execute(ctx, name.as_deref(), window),
             Self::Snap(options) => snap::execute(ctx, options),
@@ -112,6 +113,7 @@ impl Verb {
             Self::Drag { from, to } => drag::execute(ctx, &from, &to),
         };
         result.map_err(|mut error| {
+            error.pin_to_verb(verb_name);
             error.set_notes(header::render_notes(&ctx.session.notes()));
             error
         })
