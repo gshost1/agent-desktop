@@ -6,6 +6,46 @@ use agent_desktop_core::SessionState;
 use serde::Deserialize;
 use serde_json::Value;
 
+const REQUIRED_CASES: &[&str] = &[
+    "action-app-quit",
+    "action-cap-12",
+    "action-cap-13",
+    "action-cap-800",
+    "action-click",
+    "action-closed-window-full",
+    "action-delta-records",
+    "action-first-look",
+    "action-opened-menu",
+    "action-opened-sheet",
+    "action-receipts",
+    "action-reorder-outside-cap",
+    "action-settle-cap",
+    "action-too-many-changes",
+    "action-view-unavailable",
+    "do-fails-mid-batch",
+    "do-notes",
+    "do-success",
+    "error-app-not-found",
+    "error-element-disabled",
+    "error-internal",
+    "error-locate-ambiguous",
+    "error-locate-not-found",
+    "error-menu-path-not-found",
+    "error-platform-not-supported",
+    "error-policy-pointer",
+    "error-ref-other-app",
+    "error-stale-ref",
+    "error-target-kind-check-button",
+    "error-target-kind-select-button",
+    "error-timeout",
+    "target-kind-fill-menu",
+    "wait-met",
+    "wait-timeout-gone",
+    "wait-timeout-state",
+    "wait-timeout-text",
+    "wait-timeout-window",
+];
+
 #[derive(Deserialize)]
 struct ReplyFixture {
     command: Vec<String>,
@@ -95,7 +135,7 @@ fn run(path: &Path) -> (Output, Option<i32>) {
 #[test]
 fn reply_goldens_match_process_stdout_byte_for_byte() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/golden-2.0/replies");
-    let mut paths: Vec<_> = std::fs::read_dir(folder)
+    let mut paths: Vec<_> = std::fs::read_dir(&folder)
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|path| {
@@ -104,16 +144,25 @@ fn reply_goldens_match_process_stdout_byte_for_byte() {
         })
         .collect();
     paths.sort_unstable();
+    let update = std::env::var_os("UPDATE_REPLY_GOLDENS").is_some();
+    for required in REQUIRED_CASES {
+        let missing = folder.join(format!("{required}.json"));
+        assert!(missing.exists(), "required golden {required} is absent");
+    }
     assert!(!paths.is_empty());
     for path in paths {
         let (output, exit) = run(&path);
-        assert_eq!(output.status.code(), exit.or(Some(0)), "{}", path.display());
-        assert_eq!(
-            output.stdout,
-            std::fs::read(path.with_extension("txt")).unwrap(),
-            "{}",
-            path.display()
-        );
+        if update {
+            std::fs::write(path.with_extension("txt"), &output.stdout).unwrap();
+        } else {
+            assert_eq!(output.status.code(), exit.or(Some(0)), "{}", path.display());
+            assert_eq!(
+                output.stdout,
+                std::fs::read(path.with_extension("txt")).unwrap(),
+                "{}",
+                path.display()
+            );
+        }
         assert!(output.stderr.is_empty(), "{}", path.display());
     }
 }

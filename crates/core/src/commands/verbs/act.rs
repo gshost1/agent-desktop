@@ -103,7 +103,11 @@ pub(crate) fn reply(
                 full = Some("too many changes: full view");
             }
         }
-    } else if !quit && changes.overflow {
+    } else if !quit
+        && outcomes
+            .iter()
+            .any(|outcome| !matches!(outcome.delivery, crate::Delivery::NotDelivered { .. }))
+    {
         full = Some("page changed: view unavailable");
     }
     if quit {
@@ -174,3 +178,7 @@ fn closed_current(before: Option<&AppModel>, after: &AppModel, changes: &ChangeS
             .iter()
             .any(|record| matches!(record, Change::WindowClosed { id } if *id == window.id))
 }
+
+#[cfg(test)]
+#[path = "act_tests.rs"]
+mod tests;

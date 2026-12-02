@@ -70,7 +70,7 @@ pub(crate) fn render(
     reply.effects = if picture.quit {
         "page changed: app quit\n".into()
     } else if let Some(reason) = picture.full {
-        format!("{}{reason}\n", delta.closes(picture.changes))
+        format!("{}{reason}\n", delta.outside_cap(picture.changes))
     } else {
         delta.render(picture.changes)
     };
@@ -161,3 +161,7 @@ pub(crate) fn settle_line(settle: Settle, caller_deadline: bool) -> &'static str
 pub(crate) fn current_window(model: &AppModel) -> Option<(usize, &crate::WindowModel)> {
     header::window(model, Options::default())
 }
+
+#[cfg(test)]
+#[path = "action_tests.rs"]
+mod tests;

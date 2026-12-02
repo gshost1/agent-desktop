@@ -1,0 +1,5 @@
+ok note (1 of 5)
+ok click [e1 button Save]
+notes: one
+no visible page change
+ok note (0 of 5)

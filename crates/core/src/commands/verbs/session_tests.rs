@@ -114,6 +114,19 @@ fn snapshot_refs_are_session_wide_and_move_the_action_cursor() {
             8,
             None,
         ),
+        record(
+            EngineCall::Observe {
+                app: first.clone(),
+                window: None,
+                since: Some(7),
+            },
+            {
+                let mut observation =
+                    observation(&first, vec![control(12, "Save", RoleWord::Button)]);
+                observation.model.version = 8;
+                observation
+            },
+        ),
         observed(&other, None, vec![control(12, "Do", RoleWord::Button)]),
         observed(&other, None, vec![control(12, "Do", RoleWord::Button)]),
     ]);

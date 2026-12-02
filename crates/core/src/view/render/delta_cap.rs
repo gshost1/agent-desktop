@@ -10,8 +10,8 @@ pub(super) struct DeltaCap {
 
 impl DeltaCap {
     pub(super) fn accept(&mut self, text: &str, counts: [usize; 5]) -> bool {
-        let lines = 1;
-        let chars = text.lines().next().map_or(0, literal::width);
+        let lines = text.lines().count();
+        let chars = literal::width(text);
         if self.cut || self.lines + lines > 12 || self.chars + chars > 800 {
             self.cut = true;
             for (total, count) in self.omitted.iter_mut().zip(counts) {

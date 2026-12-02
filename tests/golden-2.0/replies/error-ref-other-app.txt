@@ -1,0 +1,2 @@
+error ref_other_app: e1 belongs to app "Finder", not "Editor"
+hint: deskref open "Finder"

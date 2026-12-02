@@ -8,6 +8,7 @@ pub(crate) mod fill;
 pub(crate) mod find;
 pub(crate) mod focus;
 pub(crate) mod hover;
+pub(crate) mod kind_check;
 pub(crate) mod model_target;
 pub(crate) mod note;
 pub(crate) mod open;

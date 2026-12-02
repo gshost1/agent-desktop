@@ -105,6 +105,9 @@ impl VerbError {
         if code == RefusalCode::DeadlineBeforeSend {
             result.hint = Some("raise --timeout".into());
         }
+        if code == RefusalCode::LocateAmbiguous {
+            result.hint = Some("add nth N or in \"<text near it>\"".into());
+        }
         result.details = error.details;
         if let Some(app) = app {
             result.add_candidates(state, app, candidates, model);

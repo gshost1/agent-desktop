@@ -1,0 +1,2 @@
+error locate_ambiguous: 2 controls match "Edit": [e1 button Save], [e2 button Save draft]
+hint: add nth N or in "<text near it>"

@@ -22,8 +22,13 @@ pub(super) struct Delta<'a, 's> {
 }
 
 impl<'a> Delta<'a, '_> {
-    pub(super) fn closes(&self, changes: &ChangeSet) -> String {
+    pub(super) fn outside_cap(&mut self, changes: &'a ChangeSet) -> String {
         let mut out = String::new();
+        for record in &changes.records {
+            if let Some(line) = self.opened(record) {
+                let _ = writeln!(out, "{line}");
+            }
+        }
         for record in &changes.records {
             if let Some(line) = self.closed(record) {
                 let _ = writeln!(out, "{line}");

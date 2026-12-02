@@ -29,29 +29,39 @@ fn check_uses_expand_for_disclosure_and_row_but_not_checkbox() {
             EngineAction::Expand { expanded: false },
         ),
     ];
-    let engine = replay(
-        pairs
-            .iter()
-            .map(|(_, role, kind)| {
-                action(
-                    &app,
-                    Target::Locate {
-                        locator: EngineLocator::Match {
-                            name: Some("Option".into()),
-                            role: Some((*role).into()),
-                            text: None,
-                            within: None,
-                            nth: None,
-                            after: None,
-                        },
-                    },
-                    kind.clone(),
-                    8,
-                    None,
-                )
-            })
-            .collect(),
-    );
+    let mut calls = Vec::new();
+    for (index, (control_role, role, kind)) in pairs.iter().enumerate() {
+        let locator = EngineLocator::Match {
+            name: Some("Option".into()),
+            role: Some((*role).into()),
+            text: None,
+            within: None,
+            nth: None,
+            after: None,
+        };
+        calls.push(record(
+            EngineCall::Locate {
+                app: app.clone(),
+                locator,
+            },
+            vec![NodeId(12)],
+        ));
+        calls.push(record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(&app, vec![control(12, "Option", *control_role)]).model,
+        ));
+        calls.push(action(
+            &app,
+            Target::Id { id: NodeId(12) },
+            kind.clone(),
+            8 + index as u64,
+            None,
+        ));
+    }
+    let engine = replay(calls);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
     let deadline = Deadline::standard().unwrap();
@@ -168,6 +178,13 @@ fn scroll_stops_when_visible_immobile_or_at_end() {
 fn scroll_run(until: Option<&str>, count: u64, readback: impl Fn(u64, u64) -> (bool, bool, bool)) {
     let app = app(1, "Editor");
     let mut calls = vec![windows(&app)];
+    calls.push(record(
+        EngineCall::Model {
+            app: app.clone(),
+            window: None,
+        },
+        observation(&app, vec![]).model,
+    ));
     for step in 1..=count {
         let (moved, at_end, visible) = readback(step, count);
         calls.push(action(
@@ -183,6 +200,16 @@ fn scroll_run(until: Option<&str>, count: u64, readback: impl Fn(u64, u64) -> (b
             calls.push(search(&app, text, vec![hit(Some(44), visible)]));
         }
     }
+    let mut final_observation = observation(&app, vec![]);
+    final_observation.model.version = count;
+    calls.push(record(
+        EngineCall::Observe {
+            app: app.clone(),
+            window: None,
+            since: None,
+        },
+        final_observation,
+    ));
     let engine = replay(calls);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);

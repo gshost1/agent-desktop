@@ -1,0 +1,1 @@
+{"command":["deskref","--app","Missing","snap"],"session":{"current_app":{"pid":42,"name":"Editor","started_ms":1700000000000},"refs":[],"notes":[],"cursor":7},"recording":{"contract_version":18,"calls":[{"call":{"method":"apps"},"result":"ok","value":[{"pid":42,"name":"Editor","started_ms":1700000000000},{"pid":43,"name":"Finder","started_ms":1700000000000}]}]},"exit":1}

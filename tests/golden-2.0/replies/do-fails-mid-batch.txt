@@ -1,0 +1,4 @@
+ok click [e1 button Save]
+no visible page change
+error stale_ref: e2 is gone
+1 step after it did not run
