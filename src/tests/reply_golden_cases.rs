@@ -54,6 +54,7 @@ const REQUIRED_CASES: &[&str] = &[
     "error-policy-pointer",
     "error-ref-other-app",
     "error-stale-ref",
+    "error-stale-ref-engine",
     "action-history-gone",
     "error-deadline-before-send",
     "error-element-hidden",
@@ -74,6 +75,7 @@ const REQUIRED_CASES: &[&str] = &[
     "note-eviction",
     "target-kind-fill-menu",
     "wait-met",
+    "wait-opened-records",
     "wait-overflow",
     "wait-met-delta",
     "wait-timeout-gone",
@@ -95,10 +97,18 @@ struct ReplyFixture {
 }
 
 #[derive(Deserialize)]
+struct ReplyRef {
+    #[serde(flatten)]
+    owner: agent_desktop_core::RefOwner,
+    #[serde(default)]
+    identity: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct ReplySession {
     current_app: Option<agent_desktop_core::AppId>,
     #[serde(default)]
-    refs: Vec<agent_desktop_core::RefOwner>,
+    refs: Vec<ReplyRef>,
     #[serde(default)]
     models: Vec<agent_desktop_core::AppModel>,
     #[serde(default)]
@@ -137,8 +147,11 @@ fn run(path: &Path) -> (Output, Option<i32>) {
                 session.set_cursor(app, cursor);
             }
         }
-        for owner in &fixture.session.refs {
-            session.number(owner);
+        for reference in &fixture.session.refs {
+            let number = session.number(&reference.owner);
+            if let Some(identity) = &reference.identity {
+                session.remember_ref_identity(number, identity.clone());
+            }
         }
         for model in &fixture.session.models {
             session.remember_model(model);
