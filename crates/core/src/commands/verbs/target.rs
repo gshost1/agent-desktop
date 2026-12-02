@@ -37,7 +37,17 @@ fn picture(ctx: &mut VerbContext<'_>, error: &mut VerbError) {
     let Ok(observation) = ctx.engine.observe(&app, None, cursor, ctx.deadline) else {
         return;
     };
-    let effects = observation_effects(ctx.session, &app, &observation, cursor);
+    let effects = if error.code == "stale_ref" {
+        crate::view::render::picture::render(
+            &observation.model,
+            ctx.session,
+            &[],
+            crate::view::render::options::Options::default(),
+        )
+        .0
+    } else {
+        observation_effects(ctx.session, &app, &observation, cursor)
+    };
     ctx.session.set_cursor(&app, observation.model.version);
     error.set_tail(Some(effects));
 }

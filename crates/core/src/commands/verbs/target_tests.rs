@@ -1,9 +1,9 @@
 use serde_json::json;
 
 use crate::{
-    Anchor, Deadline, EngineAction, EngineCall, EngineError, EngineLocator, MemorySessionState,
-    NodeId, PointerButton, RecordedCall, RecordedResult, RefusalCode, RoleWord, SessionState,
-    Target,
+    Anchor, ChangeSet, ChangesSince, Deadline, EngineAction, EngineCall, EngineError,
+    EngineLocator, MemorySessionState, NodeId, PointerButton, RecordedCall, RecordedResult,
+    RefusalCode, RoleWord, SessionState, Target,
 };
 
 use super::{qualifier::Qualifier, target_spec::TargetSpec, test_support::*, verb::Verb};
@@ -261,5 +261,43 @@ fn read_resolves_names_through_the_engines_locate() {
         .execute(&mut ctx)
         .unwrap();
     assert_eq!(reply.data()["text"], "second");
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn a_stale_ref_with_a_cursor_and_no_visible_changes_attaches_the_current_view() {
+    let app = app(1, "Editor");
+    let mut seen = observation(&app, vec![control(12, "Save", RoleWord::Button)]);
+    seen.model.version = 8;
+    seen.changes = Some(ChangesSince::Changes(ChangeSet {
+        from: 7,
+        to: 8,
+        records: vec![],
+        churn: vec![],
+        overflow: false,
+    }));
+    let engine = replay(vec![record(
+        EngineCall::Observe {
+            app: app.clone(),
+            window: None,
+            since: Some(7),
+        },
+        seen,
+    )]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.set_cursor(&app, 7);
+    let deadline = Deadline::standard().unwrap();
+    let error = click(TargetSpec::Ref("e9".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap_err();
+    let text = error.text();
+    assert!(text.starts_with("error stale_ref: e9 is gone\n"), "{text}");
+    assert!(
+        text.contains("app \"Editor\" window \"Window\"\n"),
+        "{text}"
+    );
+    assert!(text.contains("[e1 button Save]"), "{text}");
+    assert!(!text.contains("no visible page change"), "{text}");
     assert_eq!(engine.remaining(), 0);
 }
