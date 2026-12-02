@@ -79,20 +79,44 @@ fn commits_refs_printed_by_locate_ambiguous_errors() {
     };
     let mut session = RecordingSession::default();
     session.set_current_app(&app);
-    let engine = ReplayEngine::new(Recording::new(vec![RecordedCall {
-        call: EngineCall::Read {
-            app: app.clone(),
-            scope: None,
-        },
-        result: RecordedResult::Err {
-            error: EngineError {
-                code: RefusalCode::LocateAmbiguous,
-                message: "choose a control".into(),
-                candidates: vec![NodeId(10), NodeId(20)],
-                details: None,
+    let control = |id: u64, name: &str| {
+        json!({
+            "type": "control", "id": id, "stable": {"key": format!("k{id}")},
+            "role": "button", "name": name, "state": {"visible": true}
+        })
+    };
+    let engine = ReplayEngine::new(Recording::new(vec![
+        RecordedCall {
+            call: EngineCall::Read {
+                app: app.clone(),
+                scope: None,
+            },
+            result: RecordedResult::Err {
+                error: EngineError {
+                    code: RefusalCode::LocateAmbiguous,
+                    message: "choose a control".into(),
+                    candidates: vec![NodeId(10), NodeId(20)],
+                    details: None,
+                },
             },
         },
-    }]));
+        RecordedCall {
+            call: EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            result: RecordedResult::Ok {
+                value: json!({
+                    "app": app,
+                    "version": 7,
+                    "windows": [{
+                        "id": 1, "kind": "window", "title": "Window", "on_screen": true,
+                        "body": {"id": 2, "kind": "group", "items": [control(10, "One"), control(20, "Two")]}
+                    }]
+                }),
+            },
+        },
+    ]));
     let deadline = Deadline::standard().unwrap();
     let mut context = VerbContext {
         engine: &engine,
