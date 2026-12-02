@@ -4,8 +4,8 @@ use crate::engine::legacy::fake_adapter::FakeAdapter;
 use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::wait::deadline::{VirtualClock, sleep};
 use crate::{
-    AdapterError, Deadline, DeliverySemantics, Engine, EngineAction, EngineLocator, PointerButton,
-    RefusalCode, RendererKind, Target,
+    ActionResult, AdapterError, Deadline, DeliverySemantics, Engine, EngineAction, EngineLocator,
+    PointerButton, RefusalCode, RendererKind, Target,
 };
 use std::time::Duration;
 
@@ -323,9 +323,47 @@ fn slow_settle_polls_cap_each_poll_read() {
 }
 
 #[test]
-fn no_fallible_step_follows_input_dispatch_before_the_outcome() {
-    let source = include_str!("act.rs");
-    let start = source.find("input_sent = true;").unwrap();
-    let end = source[start..].find("Ok(ActionOutcome").unwrap();
-    assert!(!source[start..start + end].contains('?'));
+fn a_plain_timeout_in_post_dispatch_verification_stays_uncertain() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app) = fixture();
+    let deadline = Deadline::standard().unwrap();
+    {
+        let mut trees = engine.adapter.trees.lock().unwrap();
+        let field = &mut trees.get_mut("w-1").unwrap().children[0].children[1];
+        field.role = "textfield".into();
+        field.identity.value = Some(String::new());
+        field.presentation.available_actions = vec![crate::actions::capability::SET_VALUE.into()];
+    }
+    *engine.adapter.next_action.lock().unwrap() =
+        Some(Ok(ActionResult::delivered_unverified("set value")));
+    engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .post_dispatch_live_error = Some(AdapterError::timeout(
+        "post-dispatch verification timed out",
+    ));
+
+    let outcome = engine
+        .act(
+            &app,
+            &click_run().0,
+            &EngineAction::Fill {
+                text: "hello".into(),
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert_eq!(engine.adapter.actions.lock().unwrap().len(), 1);
+    assert!(matches!(
+        outcome.delivery,
+        crate::Delivery::Uncertain {
+            code: RefusalCode::Timeout,
+            ..
+        }
+    ));
 }

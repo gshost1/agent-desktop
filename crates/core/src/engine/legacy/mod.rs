@@ -19,6 +19,8 @@ pub(crate) mod fake_adapter;
 #[cfg(test)]
 mod fake_ax_inventory;
 #[cfg(test)]
+mod fake_live;
+#[cfg(test)]
 mod fake_menubar_read;
 #[cfg(test)]
 mod fake_read_effects;

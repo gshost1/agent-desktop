@@ -7,9 +7,9 @@ use crate::adapter::{
 use crate::locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree};
 use crate::{
     AccessibilityNode, ActionRequest, ActionResult, AdapterError, AppInfo, Deadline,
-    DeliverySemantics, ElementState, IdentifierEvidence, InteractionLease, LiveElement,
-    LiveIdentity, LocatorField, NativeHandle, ProcessId, ProcessIdentity, Rect, RefEntry,
-    RendererKind, SnapshotSurface, SurfaceInfo, WindowFilter, WindowInfo, WindowState,
+    DeliverySemantics, InteractionLease, LiveElement, NativeHandle, ProcessId, ProcessIdentity,
+    Rect, RefEntry, RendererKind, SnapshotSurface, SurfaceInfo, WindowFilter, WindowInfo,
+    WindowState,
 };
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -222,29 +222,7 @@ impl ObservationOps for FakeAdapter {
         handle: &NativeHandle,
         _deadline: Deadline,
     ) -> Result<LiveElement, AdapterError> {
-        let entry = handle.downcast_ref::<RefEntry>().unwrap();
-        let mut identifiers = IdentifierEvidence::absent();
-        if let Some(token) = &entry.identity.retained_object {
-            identifiers = identifiers.with_retained_object(token.clone());
-        }
-        Ok(LiveElement {
-            identity: LiveIdentity {
-                name: field(entry.identity.name.clone()),
-                description: field(entry.identity.description.clone()),
-                identifiers,
-            },
-            state: ElementState {
-                role: entry.identity.role.clone(),
-                states: entry.capabilities.states.clone(),
-                value: entry.identity.value.clone(),
-                enabled: Some(true),
-                hidden: Some(false),
-                offscreen: Some(false),
-            },
-            states_complete: true,
-            bounds: entry.geometry.bounds,
-            available_actions: entry.capabilities.available_actions.clone(),
-        })
+        super::fake_live::read(self, handle)
     }
 
     fn hit_test(
@@ -255,10 +233,6 @@ impl ObservationOps for FakeAdapter {
     ) -> Result<crate::adapter::hit_test::HitTestResult, AdapterError> {
         Ok(crate::adapter::hit_test::HitTestResult::ReachesTarget)
     }
-}
-
-fn field(value: Option<String>) -> LocatorField<String> {
-    value.map_or(LocatorField::Absent, LocatorField::Known)
 }
 
 impl ActionOps for FakeAdapter {
