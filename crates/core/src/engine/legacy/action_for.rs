@@ -1,4 +1,4 @@
-use super::{app_state::LegacyAppState, legacy_engine::refusal, locate, model_walk};
+use super::{app_state::LegacyAppState, legacy_engine::refusal, locate, model_walk, option_match};
 use crate::{
     Action, AppModel, Deadline, Direction, DragParams, EngineAction, EngineError, KeyCombo,
     Modifier, NodeId, PlatformAdapter, Point, PointerButton, RefEntry, RefusalCode, ScrollTo,
@@ -28,8 +28,8 @@ pub(super) fn action(
         EngineAction::Fill { text } => Action::SetValue(text.clone()),
         EngineAction::Type { text } => Action::TypeText(text.clone()),
         EngineAction::Select { option } => {
-            validate_option(model, id, option, request)?;
-            Action::Select(option.clone())
+            let selected = validate_option(model, id, option, request)?;
+            Action::Select(selected)
         }
         EngineAction::SetChecked { checked: true } => Action::Check,
         EngineAction::SetChecked { checked: false } => Action::Uncheck,
@@ -87,20 +87,16 @@ fn validate_option(
     id: NodeId,
     option: &str,
     request: &EngineAction,
-) -> Result<(), EngineError> {
+) -> Result<String, EngineError> {
     let Some(control) = model_walk::control(model, id) else {
-        return Ok(());
+        return Ok(option.to_owned());
     };
     let Some(options) = control.state.options.as_ref() else {
-        return Ok(());
+        return Ok(option.to_owned());
     };
-    let matches: Vec<_> = options
-        .iter()
-        .filter(|candidate| candidate.as_str() == option)
-        .cloned()
-        .collect();
-    if matches.len() == 1 {
-        return Ok(());
+    let matches = option_match::matching(options, option);
+    if let [selected] = matches.as_slice() {
+        return Ok(selected.clone());
     }
     let (code, details) = if matches.is_empty() {
         (

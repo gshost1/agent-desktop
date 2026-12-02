@@ -66,6 +66,13 @@ fn select_refuses_a_missing_or_duplicated_option_before_dispatch() {
             "matches",
             2,
         ),
+        (
+            vec!["S", "M", "M/L"],
+            "M",
+            RefusalCode::OptionAmbiguous,
+            "matches",
+            2,
+        ),
     ] {
         let (engine, app, deadline) = fixture();
         let id = sized_select(&engine, &app, &deadline, options.clone());

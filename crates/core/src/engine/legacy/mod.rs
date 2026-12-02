@@ -46,6 +46,7 @@ pub(crate) mod menu_path_error;
 pub(crate) mod merge_refs;
 pub(crate) mod model_walk;
 pub(crate) mod name_match;
+mod option_match;
 mod press;
 pub(crate) mod query;
 mod read_menubar;

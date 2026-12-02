@@ -1,1 +1,1 @@
-error app_not_found: no app named "Missing"; running: Editor, Finder
+error app_not_found: no app named "Txt Edit"; running: TextEdit, Finder
