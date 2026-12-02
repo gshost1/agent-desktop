@@ -228,7 +228,7 @@ impl VerbError {
                         .iter()
                         .map(|option| literal::option(option))
                         .collect::<Vec<_>>()
-                        .join(" \\| ");
+                        .join(" | ");
                     result.message = format!(
                         "{identity} has no option {}; options: {options}",
                         literal::quote(&literal::one_line(&option))

@@ -214,3 +214,50 @@ fn a_single_action_refusal_candidate_can_supply_the_target_identity() {
         VerbError::engine_for_target(error, &mut state, Some(&app), Some(&model), Some(&target));
     assert_eq!(error.message, "[e1 button Save] takes no action");
 }
+
+#[test]
+fn unavailable_options_use_control_token_separators() {
+    let app = crate::AppId {
+        pid: 1,
+        name: "Editor".into(),
+        bundle_id: None,
+        started_ms: 1,
+    };
+    let model: AppModel = serde_json::from_value(json!({
+        "app": app,
+        "version": 7,
+        "windows": [{
+            "id": 10,
+            "kind": "window",
+            "title": "Window",
+            "on_screen": true,
+            "body": {"id": 11, "kind": "group", "label": null, "rows_below": null, "items": [
+                {"type": "control", "id": 32, "stable": {"key": "size", "ambiguous": false},
+                 "name": "Size", "role": "select", "value": "S", "rebound": false,
+                 "state": {"states": [], "options": ["S", "M", "L"], "actions": [], "visible": true}}
+            ]}
+        }],
+        "menubar": null,
+        "focused": null,
+        "truncated": null
+    }))
+    .unwrap();
+    let error = EngineError {
+        code: RefusalCode::OptionUnavailable,
+        message: "the requested option is not a single available choice".into(),
+        candidates: vec![NodeId(32)],
+        details: Some(json!({"option": "XL", "options": ["S", "M", "L"]})),
+    };
+    let mut state = MemorySessionState::new();
+    let error = VerbError::engine_for_target(
+        error,
+        &mut state,
+        Some(&app),
+        Some(&model),
+        Some(&crate::Target::Id { id: NodeId(32) }),
+    );
+    assert_eq!(
+        error.message,
+        "[e1 select Size] has no option \"XL\"; options: S | M | L"
+    );
+}
