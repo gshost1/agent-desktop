@@ -151,6 +151,10 @@ impl ObservationOps for FakeAdapter {
                 self.reads.lock().unwrap().push(window.id.clone());
                 let (on_read, fail, error) = {
                     let effects = &mut self.seams.lock().unwrap().effects;
+                    effects
+                        .reads
+                        .window_budgets
+                        .push(request.deadline.remaining_ms());
                     (
                         effects.on_read,
                         effects.fail_reads,
@@ -189,6 +193,7 @@ impl ObservationOps for FakeAdapter {
                     let mut seams = self.seams.lock().unwrap();
                     let reads = &mut seams.effects.reads;
                     reads.menubar.count += 1;
+                    reads.menubar.budgets.push(request.deadline.remaining_ms());
                     if let Some(error) = reads
                         .menubar
                         .errors

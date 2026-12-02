@@ -1,7 +1,7 @@
 use super::{
-    action_for, action_settle::ActionSettle, app_state::LegacyAppState, degraded_inventory,
-    delivery_for, legacy_engine::LegacyEngine, live_app::LiveApp, locate, locate_read, model_walk,
-    press, read_window, scroll_target, window_inventory,
+    act_target, action_for, action_settle::ActionSettle, degraded_inventory, delivery_for,
+    legacy_engine::LegacyEngine, live_app::LiveApp, locate, model_walk, press, read_window,
+    scroll_target, window_inventory,
 };
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::tree::state::{SECURE, SECURE_VALUE_MASK, has_state};
@@ -9,7 +9,7 @@ use crate::wait::deadline::enter_scope;
 use crate::{
     Action, ActionOutcome, ActionRequest, ActionResult, AdapterError, AppId, AppModel,
     CommandContext, Deadline, Delivery, DeliverySemantics, EngineAction, EngineError,
-    EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback, RefusalCode,
+    EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback,
     SCROLL_ACTION_UNAVAILABLE_KIND, ScrollTo, Target,
 };
 
@@ -52,7 +52,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 read_window::refresh_with_focus(&self.adapter, live, state, None, deadline)?
             } else {
                 (
-                    refresh_target(&self.adapter, live, state, target, deadline)?,
+                    act_target::refresh_target(&self.adapter, live, state, target, deadline)?,
                     None,
                 )
             };
@@ -109,7 +109,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 let dispatch = if window_scroll {
                     scroll_target::main_area(&before, state, id)?
                 } else if block_target {
-                    block_dispatch(&before, state, id, action)?
+                    act_target::block_dispatch(&before, state, id, action)?
                 } else {
                     id
                 };
@@ -225,74 +225,6 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     }
 }
 
-fn refresh_target(
-    adapter: &dyn PlatformAdapter,
-    live: &LiveApp,
-    state: &mut LegacyAppState,
-    target: &Target,
-    deadline: Deadline,
-) -> Result<AppModel, EngineError> {
-    match target {
-        Target::Id { id } => {
-            if !state.table.knows(*id) {
-                return Err(locate::stale());
-            }
-            let window = state.window_for_node(*id);
-            read_window::refresh(adapter, live, state, window, deadline).map_err(|error| {
-                if error.code == RefusalCode::WindowNotFound {
-                    locate::stale()
-                } else {
-                    error
-                }
-            })
-        }
-        Target::Locate { locator } => locate_read::refresh(adapter, live, state, locator, deadline),
-        Target::Block { .. } => {
-            let window = state
-                .history
-                .latest()
-                .and_then(|model| locate::window_hint(model, &state.descriptions, target));
-            read_window::refresh_or_default(adapter, live, state, window, deadline)
-        }
-    }
-}
-
-fn block_dispatch(
-    model: &AppModel,
-    state: &LegacyAppState,
-    id: NodeId,
-    action: &EngineAction,
-) -> Result<NodeId, EngineError> {
-    match action {
-        EngineAction::Scroll {
-            to: ScrollTo::Into { id: child },
-        } => {
-            if model_walk::inside(model, id, *child) {
-                Ok(*child)
-            } else {
-                Err(action_for::unsupported(
-                    "Scroll destination is outside the target block",
-                ))
-            }
-        }
-        EngineAction::Scroll { .. } if state.entry(id).is_some() => Ok(id),
-        EngineAction::Scroll { .. } => {
-            let mut first = None;
-            model_walk::visit(model, |_, path, node| {
-                if first.is_none() && path.contains(&id) && state.entry(node.id()).is_some() {
-                    first = Some(node.id());
-                }
-            });
-            first.ok_or_else(|| {
-                action_for::unsupported("Scrollable block has no actionable descendant")
-            })
-        }
-        _ => Err(action_for::unsupported(
-            "Action requires an actionable element",
-        )),
-    }
-}
-
 fn scroll_block(
     adapter: &dyn PlatformAdapter,
     live: &LiveApp,
@@ -377,6 +309,10 @@ fn readback(model: &AppModel, id: NodeId, action: &EngineAction) -> Option<Readb
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "act_deadline_tests.rs"]
+mod deadline_tests;
 
 #[cfg(test)]
 #[path = "act_tests.rs"]

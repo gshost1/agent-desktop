@@ -29,15 +29,15 @@ pub(super) fn refresh_locator(
             && let Some(Anchor::Id { id }) = within.as_ref().or(after.as_ref())
             && let Some(window) = state.window_for_node(*id)
         {
-            return refresh_or_default(adapter, app, state, Some(window), deadline);
+            return refresh_action_or_default(adapter, app, state, Some(window), deadline);
         }
-        return refresh_on_screen(adapter, app, state, deadline);
+        return read(adapter, app, state, WindowRead::OnScreen, deadline).map(|(model, _)| model);
     }
     let window = state
         .history
         .latest()
         .and_then(|model| locate::locator_window_hint(model, &state.descriptions, locator));
-    refresh_or_default(adapter, app, state, window, deadline)
+    refresh_action_or_default(adapter, app, state, window, deadline)
 }
 
 pub(super) fn refresh_or_default(
@@ -62,7 +62,42 @@ pub(super) fn refresh(
     window: Option<NodeId>,
     deadline: Deadline,
 ) -> Result<AppModel, EngineError> {
-    refresh_with_focus(adapter, app, state, window, deadline).map(|(model, _)| model)
+    read(adapter, app, state, WindowRead::One(window), deadline).map(|(model, _)| model)
+}
+
+pub(super) fn refresh_for_action(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    window: Option<NodeId>,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    read(
+        adapter,
+        app,
+        state,
+        WindowRead::ForAction {
+            window,
+            needs_menubar: false,
+        },
+        deadline,
+    )
+    .map(|(model, _)| model)
+}
+
+pub(super) fn refresh_action_or_default(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    window: Option<NodeId>,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    match refresh_for_action(adapter, app, state, window, deadline) {
+        Err(error) if window.is_some() && error.code == RefusalCode::WindowNotFound => {
+            refresh_for_action(adapter, app, state, None, deadline)
+        }
+        result => result,
+    }
 }
 
 pub(super) fn refresh_with_focus(
@@ -72,7 +107,16 @@ pub(super) fn refresh_with_focus(
     window: Option<NodeId>,
     deadline: Deadline,
 ) -> Result<(AppModel, Option<NodeId>), EngineError> {
-    read(adapter, app, state, WindowRead::One(window), deadline)
+    read(
+        adapter,
+        app,
+        state,
+        WindowRead::ForAction {
+            window,
+            needs_menubar: true,
+        },
+        deadline,
+    )
 }
 
 pub(super) fn refresh_on_screen(
@@ -205,7 +249,7 @@ impl WindowReader<'_> {
             selection,
             deadline,
         } = *self;
-        let refresh_menubar = !matches!(selection, WindowRead::AfterAction { .. });
+        let refresh_menubar = selection.needs_menubar();
         let force_renderer_accessibility = state.renderer.request_accessibility(
             adapter,
             app,
@@ -241,7 +285,9 @@ impl WindowReader<'_> {
             return Ok((model, focused));
         }
         let menubar = if refresh_menubar {
-            read_menubar::read(adapter, app, deadline, force_renderer_accessibility).ok()
+            let remaining = deadline.remaining();
+            let menubar_deadline = deadline.capped(Duration::from_millis(400).min(remaining / 2));
+            read_menubar::read(adapter, app, menubar_deadline, force_renderer_accessibility).ok()
         } else {
             None
         };
@@ -255,7 +301,10 @@ impl WindowReader<'_> {
                 .collect(),
         );
         let query_windows = (inventory.accessibility_only
-            && matches!(selection, WindowRead::One(_) | WindowRead::OnScreen))
+            && matches!(
+                selection,
+                WindowRead::One(_) | WindowRead::ForAction { .. } | WindowRead::OnScreen
+            ))
         .then(|| {
             snapshots
                 .captured

@@ -224,7 +224,7 @@ fn acting_on_an_older_control_requires_a_fresh_read_of_its_unfocused_window() {
         .act(&app, &target, &action, &Deadline::after(200).unwrap())
         .unwrap_err();
     assert_eq!(error.code, RefusalCode::AppUnresponsive);
-    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-2", "w-2"]);
+    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-2"]);
     assert!(engine.adapter.actions.lock().unwrap().is_empty());
 
     engine

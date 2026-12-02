@@ -1,0 +1,83 @@
+use super::LegacyEngine;
+use crate::adapter::minimal_accessibility_node;
+use crate::engine::legacy::fake_adapter::FakeAdapter;
+use crate::engine::legacy::legacy_home::LegacyHome;
+use crate::wait::deadline::{VirtualClock, sleep};
+use crate::{Deadline, Engine, EngineAction, EngineLocator, PointerButton, Target};
+use std::time::Duration;
+
+fn fixture() -> (LegacyEngine<FakeAdapter>, crate::AppId) {
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    (engine, app)
+}
+
+fn click_run() -> (Target, EngineAction) {
+    (
+        Target::Locate {
+            locator: EngineLocator::Match {
+                name: Some("Run".into()),
+                role: None,
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
+        },
+        EngineAction::Click {
+            count: 1,
+            button: PointerButton::Left,
+        },
+    )
+}
+
+#[test]
+fn a_pre_action_read_keeps_the_return_reserve_and_still_delivers() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app) = fixture();
+    let deadline = Deadline::after(15_000).unwrap();
+    engine.adapter.seams.lock().unwrap().effects.on_read = Some(|adapter| {
+        if adapter.reads.lock().unwrap().len() != 1 {
+            return;
+        }
+        let budget = {
+            let mut seams = adapter.seams.lock().unwrap();
+            seams.effects.on_read = None;
+            *seams.effects.reads.window_budgets.last().unwrap()
+        };
+        assert!(budget <= 14_750);
+        sleep(Duration::from_millis(budget));
+    });
+    let (target, action) = click_run();
+
+    let outcome = engine.act(&app, &target, &action, &deadline).unwrap();
+
+    assert_eq!(engine.adapter.actions.lock().unwrap().len(), 1);
+    assert_eq!(outcome.delivery, crate::Delivery::Delivered);
+}
+
+#[test]
+fn a_non_menu_action_pre_read_does_not_read_the_menubar() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app) = fixture();
+    let deadline = Deadline::standard().unwrap();
+    let mut menubar = minimal_accessibility_node("menubar", "Menu bar");
+    menubar
+        .children
+        .push(minimal_accessibility_node("menuitem", "File"));
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("menubar".into(), menubar);
+    let (target, action) = click_run();
+
+    engine.act(&app, &target, &action, &deadline).unwrap();
+
+    let seams = engine.adapter.seams.lock().unwrap();
+    assert_eq!(seams.effects.reads.menubar.count, 0);
+}

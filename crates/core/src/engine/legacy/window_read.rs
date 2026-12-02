@@ -4,6 +4,10 @@ use crate::{AppModel, EngineError, NodeId, WindowSummary};
 #[derive(Clone, Copy)]
 pub(super) enum WindowRead<'a> {
     One(Option<NodeId>),
+    ForAction {
+        window: Option<NodeId>,
+        needs_menubar: bool,
+    },
     Observation(Option<NodeId>),
     OnScreen,
     AfterAction {
@@ -24,6 +28,9 @@ impl WindowRead<'_> {
                     .into_iter()
                     .collect())
             }
+            Self::ForAction { window, .. } => Ok(window_inventory::select(summaries, window)?
+                .into_iter()
+                .collect()),
             Self::OnScreen => Ok(summaries
                 .iter()
                 .filter(|summary| summary.on_screen)
@@ -41,6 +48,16 @@ impl WindowRead<'_> {
                     })
                     .collect())
             }
+        }
+    }
+}
+
+impl WindowRead<'_> {
+    pub(super) fn needs_menubar(self) -> bool {
+        match self {
+            Self::Observation(_) => true,
+            Self::ForAction { needs_menubar, .. } => needs_menubar,
+            Self::One(_) | Self::OnScreen | Self::AfterAction { .. } => false,
         }
     }
 }
