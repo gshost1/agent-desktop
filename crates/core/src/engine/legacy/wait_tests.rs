@@ -1,3 +1,4 @@
+use crate::adapter::minimal_accessibility_node as node;
 use crate::engine::legacy::legacy_home::LegacyHome;
 use crate::engine::legacy::{
     fake_adapter::{FakeAdapter, tree, window},
@@ -139,6 +140,46 @@ fn text_wait_reads_an_unfocused_on_screen_window_again() {
     assert!(found.met);
     assert_eq!(found.elapsed_ms, 0);
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1", "w-2"]);
+}
+
+#[test]
+fn a_text_wait_observes_a_newly_opened_menu() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    engine.model(&app, None, &deadline).unwrap();
+    let mut menubar = node("menubar", "Menu bar");
+    menubar.children.push(node("menuitem", "File"));
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("menubar".into(), menubar);
+
+    let found = engine
+        .wait(
+            &app,
+            &WaitCondition::Text {
+                text: "File".into(),
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert!(found.met);
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .menubar
+            .count,
+        1
+    );
 }
 
 #[test]

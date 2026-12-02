@@ -66,9 +66,9 @@ impl WindowRead<'_> {
 
     pub(super) fn needs_menubar(self) -> bool {
         match self {
-            Self::Observation(_) => true,
+            Self::Observation(_) | Self::One(_) | Self::OnScreen => true,
             Self::ForAction { needs_menubar, .. } => needs_menubar,
-            Self::One(_) | Self::OnScreen | Self::AfterAction { .. } => false,
+            Self::AfterAction { .. } => false,
         }
     }
 }
