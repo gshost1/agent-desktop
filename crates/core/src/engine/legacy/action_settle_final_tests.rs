@@ -6,7 +6,8 @@ use crate::engine::legacy::{
 };
 use crate::wait::deadline::VirtualClock;
 use crate::{
-    ActionOutcome, ActionResult, Engine, EngineAction, EngineLocator, PointerButton, Target,
+    ActionOutcome, ActionResult, Change, Engine, EngineAction, EngineLocator, Item, PointerButton,
+    Target,
 };
 
 fn row(name: &str) -> crate::AccessibilityNode {
@@ -164,4 +165,61 @@ fn a_failed_final_read_keeps_the_last_committed_poll_model() {
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn a_truncated_before_model_marks_completed_post_action_additions_as_overflow() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    let id = engine
+        .locate(
+            &app,
+            &EngineLocator::Match {
+                name: Some("Run".into()),
+                role: None,
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
+            &deadline,
+        )
+        .unwrap()[0];
+    truncate_table(&engine.adapter);
+    let before = engine.model(&app, None, &deadline).unwrap();
+    assert!(before.truncated.is_some());
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), table_window("Row 1"));
+    engine.adapter.reads.lock().unwrap().clear();
+    verify_click(&engine);
+
+    let outcome = engine
+        .act(
+            &app,
+            &Target::Id { id },
+            &EngineAction::Click {
+                count: 1,
+                button: PointerButton::Left,
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert_eq!(
+        engine.adapter.seams.lock().unwrap().effects.reads_at_action,
+        Some(0)
+    );
+    assert!(outcome.changes.records.iter().any(|change| matches!(
+        change,
+        Change::Added {
+            item: Item::Block(block),
+            ..
+        } if block.label.as_deref() == Some("Row 1")
+    )));
+    assert!(outcome.changes.overflow);
 }

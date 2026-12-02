@@ -125,7 +125,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             && state.save(file).is_ok()
         {
             let mut changes = net_changes(state, request.before, &model);
-            changes.overflow |= loop_failed
+            changes.overflow |= request.before.truncated.is_some()
+                || loop_failed
                 || final_read_failed
                 || cg_stalled
                 || state.observation_busy

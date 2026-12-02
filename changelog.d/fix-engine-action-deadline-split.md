@@ -9,3 +9,4 @@
 * Renderer accessibility activation no longer depends on whether an action needs the menubar.
 * Drag actions refresh their endpoints before delivery so moved controls cannot use stale screen coordinates.
 * Wait and read refreshes still observe newly opened menus while action-only reads skip the menubar.
+* A completed read after an action that started from a truncated model marks the change set as overflow instead of presenting unread pre-existing nodes as action-caused additions.
