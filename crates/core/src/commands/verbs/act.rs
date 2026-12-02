@@ -1,6 +1,6 @@
 use crate::{
-    ActionOutcome, AppId, AppModel, Change, ChangeSet, ChangesSince, EngineAction, RefusalCode,
-    Reply, Target, VerbError,
+    ActionOutcome, AppId, AppModel, Change, ChangeSet, ChangesSince, EngineAction, RefOwner,
+    RefusalCode, Reply, Target, VerbError,
     view::render::action::{self, Picture},
 };
 
@@ -60,7 +60,26 @@ pub(crate) fn perform(
     action: &EngineAction,
 ) -> Result<ActionOutcome, VerbError> {
     let result = ctx.engine.act(app, target, action, ctx.deadline);
-    ctx.result(result, Some(app))
+    let error = match result {
+        Ok(outcome) => return Ok(outcome),
+        Err(error) => error,
+    };
+    let hidden = (error.code == RefusalCode::ElementHidden)
+        .then(|| match target {
+            Target::Id { id } => ctx.session.existing(&RefOwner {
+                app: app.clone(),
+                id: *id,
+            }),
+            _ => None,
+        })
+        .flatten();
+    let mut converted = ctx.result(Err::<ActionOutcome, _>(error), Some(app));
+    if let (Some(number), Err(error)) = (hidden, &mut converted) {
+        error
+            .hint
+            .get_or_insert_with(|| format!("deskref do scroll {number}"));
+    }
+    converted
 }
 
 pub(crate) fn before(ctx: &VerbContext<'_>, app: &AppId) -> Option<AppModel> {
