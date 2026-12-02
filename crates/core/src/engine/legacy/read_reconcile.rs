@@ -44,6 +44,7 @@ pub(super) fn reconcile(
     let mut descriptions = BTreeMap::new();
     let mut observed = BTreeMap::new();
     let mut refreshed: HashSet<_> = snapshots.inaccessible.iter().copied().collect();
+    let mut incomplete_roots = HashSet::new();
     let mut nodes_read = 0u32;
     let mut incomplete = false;
     let previous = state.history.latest();
@@ -92,7 +93,10 @@ pub(super) fn reconcile(
             &mut bindings,
             &mut descriptions,
         );
-        incomplete |= !snapshot.complete;
+        if !snapshot.complete {
+            incomplete = true;
+            incomplete_roots.insert(summary.id);
+        }
         nodes_read =
             nodes_read.saturating_add(u32::try_from(snapshot.nodes_observed).unwrap_or(u32::MAX));
         refreshed.insert(summary.id);
@@ -221,7 +225,11 @@ pub(super) fn reconcile(
         .into_iter()
         .map(|(id, description)| (renames.get(&id).copied().unwrap_or(id), description))
         .collect();
-    super::merge_refs::update(state, &model, &refreshed, bindings, descriptions);
+    let roots = super::merge_refs::RootFreshness {
+        refreshed,
+        incomplete: incomplete_roots,
+    };
+    super::merge_refs::update(state, &model, &roots, bindings, descriptions);
     if state.history.latest() != Some(&model) {
         model.version = version
             .checked_add(1)

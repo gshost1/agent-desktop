@@ -5,10 +5,15 @@ use super::{
 use crate::{AppModel, Item, NodeId};
 use std::collections::{BTreeMap, HashSet};
 
+pub(super) struct RootFreshness {
+    pub(super) refreshed: HashSet<NodeId>,
+    pub(super) incomplete: HashSet<NodeId>,
+}
+
 pub(super) fn update(
     state: &mut LegacyAppState,
     model: &AppModel,
-    refreshed_roots: &HashSet<NodeId>,
+    roots: &RootFreshness,
     refs: Vec<RefBinding>,
     descriptions: BTreeMap<NodeId, LocatorDescription>,
 ) {
@@ -17,7 +22,7 @@ pub(super) fn update(
     model_walk::visit(model, |window, _, node| {
         if window
             .or(menubar)
-            .is_some_and(|id| !refreshed_roots.contains(&id))
+            .is_some_and(|id| !roots.refreshed.contains(&id))
         {
             cached.insert(node.id());
         }
@@ -26,15 +31,38 @@ pub(super) fn update(
         .windows
         .iter()
         .filter(|binding| {
-            !refreshed_roots.contains(&binding.id)
+            !roots.refreshed.contains(&binding.id)
                 && model.windows.iter().any(|window| window.id == binding.id)
         })
         .map(|binding| binding.window_id.as_str())
+        .collect();
+    let incomplete_windows: HashSet<_> = state
+        .windows
+        .iter()
+        .filter(|binding| roots.incomplete.contains(&binding.id))
+        .map(|binding| binding.window_id.as_str())
+        .collect();
+    let incomplete_nodes: HashSet<_> = state
+        .refs
+        .iter()
+        .filter(|binding| {
+            binding
+                .entry
+                .source
+                .source_window_id
+                .as_deref()
+                .is_some_and(|key| incomplete_windows.contains(key))
+                || state
+                    .window_for_node(binding.id)
+                    .is_some_and(|window| roots.incomplete.contains(&window))
+        })
+        .map(|binding| binding.id)
         .collect();
     let refreshed: HashSet<_> = refs.iter().map(|binding| binding.id).collect();
     state.refs.retain(|binding| {
         !refreshed.contains(&binding.id)
             && (cached.contains(&binding.id)
+                || incomplete_nodes.contains(&binding.id)
                 || binding
                     .entry
                     .source
@@ -43,7 +71,9 @@ pub(super) fn update(
                     .is_some_and(|key| unread_windows.contains(key)))
     });
     state.refs.extend(refs);
-    state.descriptions.retain(|id, _| cached.contains(id));
+    state
+        .descriptions
+        .retain(|id, _| cached.contains(id) || incomplete_nodes.contains(id));
     state.descriptions.extend(descriptions);
 }
 
@@ -56,3 +86,7 @@ pub(super) fn preserve_rebound(items: &mut [Item], rebound: &HashSet<NodeId>) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "merge_refs_tests.rs"]
+mod tests;
