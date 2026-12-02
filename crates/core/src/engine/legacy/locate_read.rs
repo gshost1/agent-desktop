@@ -1,5 +1,10 @@
-use super::{app_state::LegacyAppState, live_app::LiveApp, locate, read_window};
-use crate::{AppModel, Deadline, EngineError, EngineLocator, PlatformAdapter, RefusalCode};
+use super::{
+    app_state::LegacyAppState, degraded_inventory, live_app::LiveApp, locate, read_window,
+    read_window_refresh, window_read::WindowRead,
+};
+use crate::{
+    AdapterError, AppModel, Deadline, EngineError, EngineLocator, PlatformAdapter, RefusalCode,
+};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const STARTUP_MS: u128 = 2_000;
@@ -11,15 +16,85 @@ pub(super) fn refresh(
     locator: &EngineLocator,
     deadline: Deadline,
 ) -> Result<AppModel, EngineError> {
-    let model = read_window::refresh_locator(adapter, app, state, locator, deadline)?;
-    if !deadline.is_expired()
+    let model = read_window_refresh::refresh_locator(adapter, app, state, locator, deadline)?;
+    let model = if deadline.remaining() >= std::time::Duration::from_millis(250)
         && may_be_incomplete(&model)
         && locate::candidates(&model, &state.descriptions, locator)
             .is_err_and(|error| error.code == RefusalCode::LocateNotFound)
     {
-        return read_window::refresh_locator(adapter, app, state, locator, deadline);
+        read_window_refresh::refresh_locator(adapter, app, state, locator, deadline)?
+    } else {
+        model
+    };
+    ensure_exhaustive(&model)?;
+    Ok(model)
+}
+
+pub(super) fn ensure_exhaustive(model: &AppModel) -> Result<(), EngineError> {
+    if model.truncated.is_none() {
+        return Ok(());
+    }
+    Err(incomplete_evidence(model))
+}
+
+pub(super) fn incomplete_evidence(model: &AppModel) -> EngineError {
+    if degraded_inventory::cg_truncated(model) {
+        return degraded_inventory::incomplete_query();
+    }
+    AdapterError::timeout("The window read ended before locator evidence was complete")
+        .with_details(serde_json::json!({
+            "kind": "locator_incomplete",
+            "retryable": true,
+        }))
+        .into()
+}
+
+pub(super) fn refresh_action(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    locator: &EngineLocator,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    let model = refresh_action_once(adapter, app, state, locator, deadline)?;
+    if deadline.remaining() >= std::time::Duration::from_millis(250)
+        && may_be_incomplete(&model)
+        && locate::candidates(&model, &state.descriptions, locator)
+            .is_err_and(|error| error.code == RefusalCode::LocateNotFound)
+    {
+        return refresh_action_once(adapter, app, state, locator, deadline);
     }
     Ok(model)
+}
+
+fn refresh_action_once(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    locator: &EngineLocator,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    if state.observation_busy {
+        if let EngineLocator::Match { within, after, .. } = locator
+            && let Some(crate::Anchor::Id { id }) = within.as_ref().or(after.as_ref())
+            && let Some(window) = state.window_for_node(*id)
+        {
+            return read_window_refresh::refresh_action_or_default(
+                adapter,
+                app,
+                state,
+                Some(window),
+                deadline,
+            );
+        }
+        return read_window::read(adapter, app, state, WindowRead::OnScreenForAction, deadline)
+            .map(|(model, _)| model);
+    }
+    let window = state
+        .history
+        .latest()
+        .and_then(|model| locate::locator_window_hint(model, &state.descriptions, locator));
+    read_window_refresh::refresh_action_or_default(adapter, app, state, window, deadline)
 }
 
 fn may_be_incomplete(model: &AppModel) -> bool {
@@ -32,9 +107,12 @@ fn may_be_incomplete(model: &AppModel) -> bool {
         })
         .is_some_and(|age| age <= STARTUP_MS);
     recently_started
-        || model.truncated.is_some()
         || model
             .windows
             .iter()
             .all(|window| window.body.items.is_empty())
 }
+
+#[cfg(test)]
+#[path = "locate_read_tests.rs"]
+mod tests;

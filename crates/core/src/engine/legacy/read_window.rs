@@ -2,88 +2,16 @@ use super::{
     app_state::LegacyAppState,
     degraded_inventory, inventory_model,
     live_app::{LiveApp, before_verification},
-    locate, read_menubar, read_reconcile, read_retry, read_snapshots,
+    read_menubar, read_reconcile, read_retry, read_snapshots,
     window_inventory::{self, WindowInventory},
     window_read::WindowRead,
 };
 use crate::engine::identity::read_scope::ReadScope;
-use crate::{
-    Anchor, AppModel, Deadline, EngineError, EngineLocator, NodeId, PlatformAdapter, RefusalCode,
-};
+use crate::{AppModel, Deadline, EngineError, NodeId, PlatformAdapter, RefusalCode};
 use std::collections::HashSet;
 use std::time::Duration;
-
 const MAX_STALE_READS: u32 = 3;
 const FINAL_AX_READ_RESERVE: Duration = Duration::from_millis(150);
-
-pub(super) fn refresh_locator(
-    adapter: &dyn PlatformAdapter,
-    app: &LiveApp,
-    state: &mut LegacyAppState,
-    locator: &EngineLocator,
-    deadline: Deadline,
-) -> Result<AppModel, EngineError> {
-    locate::ensure_supported(locator)?;
-    if state.observation_busy {
-        if let EngineLocator::Match { within, after, .. } = locator
-            && let Some(Anchor::Id { id }) = within.as_ref().or(after.as_ref())
-            && let Some(window) = state.window_for_node(*id)
-        {
-            return refresh_or_default(adapter, app, state, Some(window), deadline);
-        }
-        return refresh_on_screen(adapter, app, state, deadline);
-    }
-    let window = state
-        .history
-        .latest()
-        .and_then(|model| locate::locator_window_hint(model, &state.descriptions, locator));
-    refresh_or_default(adapter, app, state, window, deadline)
-}
-
-pub(super) fn refresh_or_default(
-    adapter: &dyn PlatformAdapter,
-    app: &LiveApp,
-    state: &mut LegacyAppState,
-    window: Option<NodeId>,
-    deadline: Deadline,
-) -> Result<AppModel, EngineError> {
-    match refresh(adapter, app, state, window, deadline) {
-        Err(error) if window.is_some() && error.code == RefusalCode::WindowNotFound => {
-            refresh(adapter, app, state, None, deadline)
-        }
-        result => result,
-    }
-}
-
-pub(super) fn refresh(
-    adapter: &dyn PlatformAdapter,
-    app: &LiveApp,
-    state: &mut LegacyAppState,
-    window: Option<NodeId>,
-    deadline: Deadline,
-) -> Result<AppModel, EngineError> {
-    refresh_with_focus(adapter, app, state, window, deadline).map(|(model, _)| model)
-}
-
-pub(super) fn refresh_with_focus(
-    adapter: &dyn PlatformAdapter,
-    app: &LiveApp,
-    state: &mut LegacyAppState,
-    window: Option<NodeId>,
-    deadline: Deadline,
-) -> Result<(AppModel, Option<NodeId>), EngineError> {
-    read(adapter, app, state, WindowRead::One(window), deadline)
-}
-
-pub(super) fn refresh_on_screen(
-    adapter: &dyn PlatformAdapter,
-    app: &LiveApp,
-    state: &mut LegacyAppState,
-    deadline: Deadline,
-) -> Result<AppModel, EngineError> {
-    read(adapter, app, state, WindowRead::OnScreen, deadline).map(|(model, _)| model)
-}
-
 pub(super) fn read(
     adapter: &dyn PlatformAdapter,
     app: &LiveApp,
@@ -91,21 +19,13 @@ pub(super) fn read(
     selection: WindowRead<'_>,
     deadline: Deadline,
 ) -> Result<(AppModel, Option<NodeId>), EngineError> {
-    let reader = WindowReader {
+    WindowReader {
         adapter,
         app,
         selection,
         deadline,
-    };
-    let result = window_inventory::list_for_model(adapter, &app.info, reader.inventory_deadline())
-        .and_then(|infos| {
-            window_inventory::bind(adapter, &mut state.table, &app.info, infos, deadline)
-        })
-        .and_then(|inventory| reader.capture(state, inventory));
-    match result {
-        Err(error) if read_retry::cg_stalled(&error) => reader.read_accessibility(state, error),
-        result => result,
     }
+    .read(state)
 }
 
 struct WindowReader<'a> {
@@ -116,6 +36,28 @@ struct WindowReader<'a> {
 }
 
 impl WindowReader<'_> {
+    fn read(self, state: &mut LegacyAppState) -> Result<(AppModel, Option<NodeId>), EngineError> {
+        let result = window_inventory::list_for_model(
+            self.adapter,
+            &self.app.info,
+            self.inventory_deadline(),
+        )
+        .and_then(|infos| {
+            window_inventory::bind(
+                self.adapter,
+                &mut state.table,
+                &self.app.info,
+                infos,
+                self.deadline,
+            )
+        })
+        .and_then(|inventory| self.capture(state, inventory));
+        match result {
+            Err(error) if read_retry::cg_stalled(&error) => self.read_accessibility(state, error),
+            result => result,
+        }
+    }
+
     fn inventory_deadline(&self) -> Deadline {
         let deadline = before_verification(self.deadline);
         if !matches!(
@@ -199,17 +141,15 @@ impl WindowReader<'_> {
         state: &mut LegacyAppState,
         mut inventory: WindowInventory,
     ) -> Result<(AppModel, Option<NodeId>), EngineError> {
-        let Self {
-            adapter,
-            app,
-            selection,
-            deadline,
-        } = *self;
-        let refresh_menubar = !matches!(selection, WindowRead::AfterAction { .. });
+        let adapter = self.adapter;
+        let app = self.app;
+        let selection = self.selection;
+        let deadline = self.deadline;
+        let refresh_menubar = selection.needs_menubar();
         let force_renderer_accessibility = state.renderer.request_accessibility(
             adapter,
             app,
-            refresh_menubar && !inventory.summaries.is_empty(),
+            !inventory.summaries.is_empty(),
             deadline,
         );
         let snapshots = read_snapshots::read(
@@ -241,7 +181,9 @@ impl WindowReader<'_> {
             return Ok((model, focused));
         }
         let menubar = if refresh_menubar {
-            read_menubar::read(adapter, app, deadline, force_renderer_accessibility).ok()
+            let remaining = deadline.remaining();
+            let menubar_deadline = deadline.capped(Duration::from_millis(400).min(remaining / 2));
+            read_menubar::read(adapter, app, menubar_deadline, force_renderer_accessibility).ok()
         } else {
             None
         };
@@ -255,7 +197,13 @@ impl WindowReader<'_> {
                 .collect(),
         );
         let query_windows = (inventory.accessibility_only
-            && matches!(selection, WindowRead::One(_) | WindowRead::OnScreen))
+            && matches!(
+                selection,
+                WindowRead::One(_)
+                    | WindowRead::ForAction { .. }
+                    | WindowRead::OnScreen
+                    | WindowRead::OnScreenForAction
+            ))
         .then(|| {
             snapshots
                 .captured

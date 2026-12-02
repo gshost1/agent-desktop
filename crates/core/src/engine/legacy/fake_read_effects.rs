@@ -9,6 +9,7 @@ pub(super) struct FakeReadEffects {
     pub(super) cached_windows: Vec<WindowInfo>,
     pub(super) ax: FakeAxInventory,
     pub(super) snapshot_errors: VecDeque<AdapterError>,
+    pub(super) window_budgets: Vec<u64>,
     pub(super) menubar: FakeMenubarRead,
     pub(super) other_processes: HashMap<ProcessId, Result<Option<u64>, AdapterError>>,
 }

@@ -1,17 +1,22 @@
 use super::{
-    action_for, action_settle::ActionSettle, app_state::LegacyAppState, degraded_inventory,
-    delivery_for, legacy_engine::LegacyEngine, live_app::LiveApp, locate, locate_read, model_walk,
-    press, read_window, scroll_target, window_inventory,
+    act_target, action_for, action_settle::ActionSettle, degraded_inventory, delivery_for,
+    legacy_engine::LegacyEngine, live_app::LiveApp, locate, model_walk, press, read_window_refresh,
+    scroll_target, window_inventory,
 };
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::tree::state::{SECURE, SECURE_VALUE_MASK, has_state};
 use crate::wait::deadline::enter_scope;
+use std::time::Duration;
+
 use crate::{
     Action, ActionOutcome, ActionRequest, ActionResult, AdapterError, AppId, AppModel,
     CommandContext, Deadline, Delivery, DeliverySemantics, EngineAction, EngineError,
     EngineLocator, NodeId, PlatformAdapter, PointerButton, Readback, RefusalCode,
     SCROLL_ACTION_UNAVAILABLE_KIND, ScrollTo, Target,
 };
+
+const LOCATE_READ_CAP: Duration = Duration::from_secs(6);
+const DELIVERY_RESERVE_CAP: Duration = Duration::from_millis(1_500);
 
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     pub(super) fn act_on(
@@ -47,17 +52,29 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             }
             _ => None,
         };
+        let mut input_sent = false;
         self.with_state(app, deadline, |live, state, file| {
+            let locate_deadline = action_locate_deadline(deadline);
             let (before, focused_window) = if menu.is_some() {
-                read_window::refresh_with_focus(&self.adapter, live, state, None, deadline)?
+                read_window_refresh::refresh_with_focus(&self.adapter, live, state, None, locate_deadline)?
             } else {
                 (
-                    refresh_target(&self.adapter, live, state, target, deadline)?,
+                    act_target::refresh_target(
+                        &self.adapter,
+                        live,
+                        state,
+                        act_target::TargetRefresh {
+                            target,
+                            action,
+                            deadline: locate_deadline,
+                        },
+                    )?,
                     None,
                 )
             };
             state.save(file)?;
             let _scope = enter_scope(Some(deadline));
+            let delivery_deadline = action_delivery_deadline(deadline);
             let mut scroll_position = None;
             let (id, window, delivery) = if let Some(segments) = menu {
                 let id = before
@@ -70,20 +87,20 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     pid: live.info.pid,
                     segments: segments.clone(),
                 };
-                live.verify(&self.adapter, deadline)?;
+                live.verify(&self.adapter, delivery_deadline)?;
                 let delivery = delivery_for::result(
                     &live.info.name,
-                    self.adapter.press_menu_path(&request, deadline),
+                    self.adapter.press_menu_path(&request, delivery_deadline),
                 )?;
                 (id, None, delivery)
             } else if let EngineAction::Press { key, in_target } = action
                 && (!in_target
                     || matches!(target, Target::Id { id } if state.window_id(*id).is_some()))
             {
-                let id = locate::resolve(&before, &state.descriptions, target)?;
-                let window = model_walk::window_of(&before, id);
+                let id = act_target::resolve(&self.adapter, &before, state, target, action)?;
+                let window = act_target::window_of(&before, state, id);
                 let combo = action_for::key_combo(&self.adapter, key)?;
-                let lease = press::prepare(&self.adapter, live, deadline)?;
+                let lease = press::prepare(&self.adapter, live, delivery_deadline)?;
                 let focused = if *in_target {
                     None
                 } else {
@@ -102,14 +119,14 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 };
                 (target, settle_window, delivery)
             } else {
-                let id = locate::resolve(&before, &state.descriptions, target)?;
+                let id = act_target::resolve(&self.adapter, &before, state, target, action)?;
                 let window_scroll = state.window_id(id).is_some()
                     && matches!(action, EngineAction::Scroll { to } if !matches!(to, ScrollTo::Into { .. }));
                 let block_target = matches!(target, Target::Block { .. });
                 let dispatch = if window_scroll {
                     scroll_target::main_area(&before, state, id)?
                 } else if block_target {
-                    block_dispatch(&before, state, id, action)?
+                    act_target::block_dispatch(&before, state, id, action)?
                 } else {
                     id
                 };
@@ -127,33 +144,33 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     }
                     let handle = self
                         .adapter
-                        .resolve_element_strict(entry, deadline)
+                        .resolve_element_strict(entry, delivery_deadline)
                         .map_err(|error| delivery_for::adapter_refusal(&live.info.name, error))?;
                     let request = SelectTextRequest {
                         text: text.clone(),
                         before: prefix.clone(),
                         after: suffix.clone(),
                     };
-                    live.verify(&self.adapter, deadline)?;
+                    live.verify(&self.adapter, delivery_deadline)?;
                     let delivery = delivery_for::result(
                         &live.info.name,
-                        self.adapter.select_text(&handle, &request, deadline),
+                        self.adapter.select_text(&handle, &request, delivery_deadline),
                     )?;
-                    (model_walk::window_of(&before, id), delivery)
+                    (act_target::window_of(&before, state, id), delivery)
                 } else {
                     action_for::entry(state, dispatch)?;
                     let (dispatch_id, mapped) =
                         action_for::action(&self.adapter, &before, state, dispatch, action)?;
                     let entry = action_for::entry(state, dispatch_id)?;
-                    let window = model_walk::window_of(&before, dispatch_id);
-                    live.verify(&self.adapter, deadline)?;
+                    let window = act_target::window_of(&before, state, dispatch_id);
+                    live.verify(&self.adapter, delivery_deadline)?;
                     let mapped_is_scroll = matches!(mapped, Action::Scroll(..));
                     let scroll = (block_target || window_scroll) && mapped_is_scroll;
                     let context = CommandContext::default().with_headed(self.pointer_input);
-                    let request = action_for::request(&context, mapped, deadline);
+                    let request = action_for::request(&context, mapped, delivery_deadline);
                     let delivery = if scroll {
                         let (delivery, position) =
-                            scroll_block(&self.adapter, live, entry, request, deadline)?;
+                            scroll_block(&self.adapter, live, entry, request, delivery_deadline)?;
                         scroll_position = position;
                         delivery
                     } else {
@@ -183,6 +200,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 };
                 (id, window, delivery)
             };
+            input_sent = true;
             let verified = matches!(
                 delivery,
                 Delivery::Verified { .. } | Delivery::NotDelivered { .. }
@@ -222,75 +240,29 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 readback,
             })
         })
+        .map_err(|error| deadline_before_send(error, input_sent))
     }
 }
 
-fn refresh_target(
-    adapter: &dyn PlatformAdapter,
-    live: &LiveApp,
-    state: &mut LegacyAppState,
-    target: &Target,
-    deadline: Deadline,
-) -> Result<AppModel, EngineError> {
-    match target {
-        Target::Id { id } => {
-            if !state.table.knows(*id) {
-                return Err(locate::stale());
-            }
-            let window = state.window_for_node(*id);
-            read_window::refresh(adapter, live, state, window, deadline).map_err(|error| {
-                if error.code == RefusalCode::WindowNotFound {
-                    locate::stale()
-                } else {
-                    error
-                }
-            })
-        }
-        Target::Locate { locator } => locate_read::refresh(adapter, live, state, locator, deadline),
-        Target::Block { .. } => {
-            let window = state
-                .history
-                .latest()
-                .and_then(|model| locate::window_hint(model, &state.descriptions, target));
-            read_window::refresh_or_default(adapter, live, state, window, deadline)
-        }
+fn deadline_before_send(error: EngineError, input_sent: bool) -> EngineError {
+    if input_sent || error.code != RefusalCode::Timeout {
+        return error;
+    }
+    EngineError {
+        code: RefusalCode::DeadlineBeforeSend,
+        ..error
     }
 }
 
-fn block_dispatch(
-    model: &AppModel,
-    state: &LegacyAppState,
-    id: NodeId,
-    action: &EngineAction,
-) -> Result<NodeId, EngineError> {
-    match action {
-        EngineAction::Scroll {
-            to: ScrollTo::Into { id: child },
-        } => {
-            if model_walk::inside(model, id, *child) {
-                Ok(*child)
-            } else {
-                Err(action_for::unsupported(
-                    "Scroll destination is outside the target block",
-                ))
-            }
-        }
-        EngineAction::Scroll { .. } if state.entry(id).is_some() => Ok(id),
-        EngineAction::Scroll { .. } => {
-            let mut first = None;
-            model_walk::visit(model, |_, path, node| {
-                if first.is_none() && path.contains(&id) && state.entry(node.id()).is_some() {
-                    first = Some(node.id());
-                }
-            });
-            first.ok_or_else(|| {
-                action_for::unsupported("Scrollable block has no actionable descendant")
-            })
-        }
-        _ => Err(action_for::unsupported(
-            "Action requires an actionable element",
-        )),
-    }
+fn action_locate_deadline(deadline: Deadline) -> Deadline {
+    let remaining = deadline.remaining();
+    deadline.capped((remaining / 2).min(LOCATE_READ_CAP))
+}
+
+fn action_delivery_deadline(deadline: Deadline) -> Deadline {
+    let remaining = deadline.remaining();
+    let reserve = DELIVERY_RESERVE_CAP.min(remaining / 3);
+    deadline.capped(remaining.saturating_sub(reserve))
 }
 
 fn scroll_block(
@@ -377,6 +349,18 @@ fn readback(model: &AppModel, id: NodeId, action: &EngineAction) -> Option<Readb
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "act_deadline_tests.rs"]
+mod deadline_tests;
+
+#[cfg(test)]
+#[path = "act_truncated_tests.rs"]
+mod truncated_tests;
+
+#[cfg(test)]
+#[path = "act_drag_tests.rs"]
+mod drag_tests;
 
 #[cfg(test)]
 #[path = "act_tests.rs"]

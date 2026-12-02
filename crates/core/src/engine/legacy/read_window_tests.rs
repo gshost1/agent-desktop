@@ -194,3 +194,64 @@ fn menubar_read_failure_keeps_the_previous_menu_and_allows_window_reads() {
             .is_none()
     );
 }
+
+#[test]
+fn a_menubar_read_is_capped_so_state_can_still_be_saved() {
+    let _home = LegacyHome::new();
+    let _clock = crate::wait::deadline::VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut menubar = node("menubar", "Menu bar");
+    menubar.children.push(node("menuitem", "File"));
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("menubar".into(), menubar);
+
+    engine.model(&app, None, &deadline).unwrap();
+
+    let seams = engine.adapter.seams.lock().unwrap();
+    assert!(!seams.effects.reads.menubar.budgets.is_empty());
+    assert!(
+        seams
+            .effects
+            .reads
+            .menubar
+            .budgets
+            .iter()
+            .all(|budget| *budget <= 400)
+    );
+}
+
+#[test]
+fn an_ordinary_read_cut_inside_a_table_returns_a_truncated_partial_model() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut root = tree("Ready", "axtok1:run");
+    let mut table = node("table", "Files");
+    table.children_count = Some(1);
+    table.subtree_truncated = true;
+    root.children[0].children.push(table);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), root);
+
+    let model = engine.model(&app, None, &deadline).unwrap();
+
+    assert!(model.truncated.is_some());
+    assert!(
+        model.windows[0]
+            .body
+            .items
+            .iter()
+            .any(|item| format!("{item:?}").contains("Run"))
+    );
+}

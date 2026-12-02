@@ -28,13 +28,12 @@ pub(super) fn read<'a>(
     force_renderer_accessibility: bool,
 ) -> Result<WindowSnapshots<'a>, EngineError> {
     let allow_fallback = matches!(selection, WindowRead::Observation(_));
-    let skip_inaccessible = matches!(selection, WindowRead::OnScreen);
-    let initial_deadline = if allow_fallback {
-        let remaining = deadline.remaining();
-        deadline.capped(remaining - RETURN_RESERVE.min(remaining / 4))
-    } else {
-        deadline
-    };
+    let skip_inaccessible = matches!(
+        selection,
+        WindowRead::OnScreen | WindowRead::OnScreenForAction
+    );
+    let remaining = deadline.remaining();
+    let initial_deadline = deadline.capped(remaining - RETURN_RESERVE.min(remaining / 4));
     let selected = selection.select(&inventory.summaries)?;
     let options = TreeOptions {
         include_bounds: true,
