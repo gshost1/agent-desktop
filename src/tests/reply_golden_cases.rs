@@ -44,6 +44,7 @@ const REQUIRED_CASES: &[&str] = &[
     "action-view-unavailable",
     "do-fails-mid-batch",
     "do-notes",
+    "do-removed-ref-stale",
     "do-success",
     "error-app-not-found",
     "error-element-disabled",
