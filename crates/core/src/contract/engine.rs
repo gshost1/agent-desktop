@@ -8,7 +8,8 @@ use super::engine_error::EngineError;
 use super::engine_locator::EngineLocator;
 use super::node_id::NodeId;
 use super::observation::Observation;
-use super::search_hit::SearchHit;
+use super::read_out::ReadOut;
+use super::search_out::SearchOut;
 use super::target::Target;
 use super::wait_condition::WaitCondition;
 use super::wait_outcome::WaitOutcome;
@@ -88,7 +89,7 @@ pub trait Engine: Send + Sync {
         _text: &str,
         _role: Option<&str>,
         _deadline: &Deadline,
-    ) -> Result<Vec<SearchHit>, EngineError> {
+    ) -> Result<SearchOut, EngineError> {
         Err(EngineError::not_supported("search"))
     }
 
@@ -97,7 +98,7 @@ pub trait Engine: Send + Sync {
         _app: &AppId,
         _scope: Option<NodeId>,
         _deadline: &Deadline,
-    ) -> Result<String, EngineError> {
+    ) -> Result<ReadOut, EngineError> {
         Err(EngineError::not_supported("read"))
     }
 

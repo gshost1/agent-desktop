@@ -1,4 +1,4 @@
-use crate::{Reply, RoleWord, VerbError};
+use crate::{Reply, RoleWord, VerbError, view::render::header};
 
 use super::{
     check, click, context::VerbContext, do_steps, drag, fill, find, focus, hover, note, open,
@@ -83,7 +83,7 @@ impl Verb {
     }
 
     pub fn execute(self, ctx: &mut VerbContext<'_>) -> Result<Reply, VerbError> {
-        match self {
+        let result = match self {
             Self::Open { name, window } => open::execute(ctx, name.as_deref(), window),
             Self::Snap(options) => snap::execute(ctx, options),
             Self::Click {
@@ -110,6 +110,10 @@ impl Verb {
             Self::Hover(target) => hover::execute(ctx, &target),
             Self::Focus(target) => focus::execute(ctx, &target),
             Self::Drag { from, to } => drag::execute(ctx, &from, &to),
-        }
+        };
+        result.map_err(|mut error| {
+            error.set_notes(header::render_notes(&ctx.session.notes()));
+            error
+        })
     }
 }

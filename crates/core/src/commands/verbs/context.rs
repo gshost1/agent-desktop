@@ -54,17 +54,12 @@ impl VerbContext<'_> {
             let picture = (error.code == RefusalCode::StaleRef
                 || (error.code == RefusalCode::LocateNotFound && error.candidates.is_empty()))
             .then(|| {
-                let cursor = self.session.cursor(app?);
-                let observation = self
-                    .engine
-                    .observe(app?, None, cursor, self.deadline)
-                    .ok()?;
-                Some(observation_effects(
-                    self.session,
-                    app?,
-                    &observation,
-                    cursor,
-                ))
+                let app = app?;
+                let cursor = self.session.cursor(app);
+                let observation = self.engine.observe(app, None, cursor, self.deadline).ok()?;
+                let effects = observation_effects(self.session, app, &observation, cursor);
+                self.session.set_cursor(app, observation.model.version);
+                Some(effects)
             })
             .flatten();
             let model = (!error.candidates.is_empty())

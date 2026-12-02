@@ -333,6 +333,13 @@ fn wait_timeout_preserves_wait_details() {
             met: false,
             version: 9,
             elapsed_ms: 150,
+            changes: crate::ChangeSet {
+                from: 9,
+                to: 9,
+                records: Vec::new(),
+                churn: Vec::new(),
+                overflow: false,
+            },
         },
     )]);
     let mut state = MemorySessionState::new();

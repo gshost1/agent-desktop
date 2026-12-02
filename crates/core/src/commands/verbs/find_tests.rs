@@ -1,6 +1,8 @@
 use serde_json::Value;
 
-use crate::{Deadline, EngineCall, Item, MemorySessionState, RefOwner, RoleWord, SessionState};
+use crate::{
+    Deadline, EngineCall, Item, MemorySessionState, RefOwner, RoleWord, SessionState, Truncation,
+};
 
 use super::super::{test_support::*, verb::Verb};
 
@@ -57,4 +59,44 @@ fn find_json_carries_the_exact_ref_printed_for_each_displayed_hit() {
     assert_eq!(hits[0]["ref"], "e1");
     assert_eq!(hits[1]["ref"], "e2");
     assert!(hits[2..].iter().all(|hit| hit.get("ref").is_none()));
+    assert!(envelope["data"].get("truncated").is_none());
+    assert!(!text.contains("not read:"));
+}
+
+#[test]
+fn a_truncated_empty_find_prints_the_reason_and_carries_it_in_json() {
+    let app = app(1, "Editor");
+    let truncated = Truncation {
+        nodes_read: 37,
+        reason: "core_graphics_window_inventory_stalled".into(),
+    };
+    let engine = replay(vec![
+        truncated_search(&app, "absent", vec![], truncated.clone()),
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(&app, vec![]).model,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    let deadline = Deadline::standard().unwrap();
+    let reply = Verb::Find {
+        text: "absent".into(),
+        role: None,
+    }
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap();
+
+    assert_eq!(engine.remaining(), 0);
+    assert_eq!(
+        reply.text().as_deref(),
+        Some(
+            "no match for \"absent\"\nnot read: core_graphics_window_inventory_stalled (37 nodes read)\n"
+        )
+    );
+    let data = reply.data();
+    assert_eq!(data["truncated"], serde_json::to_value(truncated).unwrap());
 }

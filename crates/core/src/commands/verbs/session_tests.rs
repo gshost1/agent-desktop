@@ -249,3 +249,102 @@ fn open_lists_other_apps_when_one_window_lookup_fails() {
     }
     assert_eq!(engine.remaining(), 0);
 }
+
+#[test]
+fn a_surface_stale_ref_tail_moves_the_cursor_without_changing_the_app() {
+    let app = app(1, "Editor");
+    let mut tail = observation(&app, vec![control(12, "Save", RoleWord::Button)]);
+    tail.model.version = 9;
+    tail.changes = Some(crate::ChangesSince::Gone);
+    let engine = replay(vec![record(
+        EngineCall::Observe {
+            app: app.clone(),
+            window: None,
+            since: Some(7),
+        },
+        tail,
+    )]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.set_cursor(&app, 7);
+    let deadline = Deadline::standard().unwrap();
+    let mut ctx = context(&engine, &mut state, &deadline);
+    let error = Verb::Click {
+        target: TargetSpec::Ref("e1".into()),
+        double: false,
+        right: false,
+    }
+    .execute(&mut ctx)
+    .unwrap_err();
+    assert_eq!(error.code, "stale_ref");
+    assert!(error.text().contains("page changed: full view"));
+    assert_eq!(ctx.session.cursor(&app), Some(9));
+    assert_eq!(ctx.session.current_app(), Some(app));
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn an_engine_stale_ref_tail_moves_the_cursor_without_changing_the_app() {
+    let app = app(1, "Editor");
+    let target = Target::Id { id: NodeId(12) };
+    let click = EngineAction::Click {
+        count: 1,
+        button: PointerButton::Left,
+    };
+    let mut tail = observation(&app, vec![control(12, "Save", RoleWord::Button)]);
+    tail.model.version = 9;
+    tail.changes = Some(crate::ChangesSince::Gone);
+    let engine = replay(vec![
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(&app, vec![control(12, "Save", RoleWord::Button)]).model,
+        ),
+        RecordedCall {
+            call: EngineCall::Act {
+                app: app.clone(),
+                target: target.clone(),
+                action: click,
+            },
+            result: RecordedResult::Err {
+                error: EngineError {
+                    code: RefusalCode::StaleRef,
+                    message: "the element is gone".into(),
+                    candidates: vec![],
+                    details: None,
+                },
+            },
+        },
+        record(
+            EngineCall::Observe {
+                app: app.clone(),
+                window: None,
+                since: Some(7),
+            },
+            tail,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.set_cursor(&app, 7);
+    state.number(&crate::RefOwner {
+        app: app.clone(),
+        id: NodeId(12),
+    });
+    let deadline = Deadline::standard().unwrap();
+    let mut ctx = context(&engine, &mut state, &deadline);
+    let error = Verb::Click {
+        target: TargetSpec::Ref("e1".into()),
+        double: false,
+        right: false,
+    }
+    .execute(&mut ctx)
+    .unwrap_err();
+    assert_eq!(error.code, "stale_ref");
+    assert!(error.text().contains("page changed: full view"));
+    assert_eq!(ctx.session.cursor(&app), Some(9));
+    assert_eq!(ctx.session.current_app(), Some(app));
+    assert_eq!(engine.remaining(), 0);
+}

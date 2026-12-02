@@ -10,7 +10,6 @@ pub struct ActionReply {
     pub(crate) notes: String,
     pub(crate) effects: String,
     pub(crate) view: Option<AppModel>,
-    pub(crate) timeout_ms: Option<u64>,
 }
 
 impl ActionReply {
@@ -20,7 +19,7 @@ impl ActionReply {
             .last()
             .map_or("", |outcome| match outcome.settle {
                 Settle::Quiet { .. } => "",
-                settle => settle_line(settle, self.timeout_ms),
+                settle => settle_line(settle),
             });
         format!("{}\n{settle}{}{}", self.receipt, self.notes, self.effects)
     }

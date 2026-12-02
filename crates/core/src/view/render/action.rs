@@ -150,13 +150,11 @@ fn receipt_control(outcome: &ActionOutcome, delta: &Delta<'_, '_>) -> Option<cra
     Some(control)
 }
 
-pub(crate) fn settle_line(settle: Settle, timeout_ms: Option<u64>) -> &'static str {
+pub(crate) fn settle_line(settle: Settle) -> &'static str {
     match settle {
         Settle::Quiet { .. } => "",
-        Settle::Capped { ms: 5_000 } if timeout_ms.is_none_or(|timeout| timeout > 5_000) => {
-            "settle: cap 5s, still changing\n"
-        }
-        Settle::Capped { .. } => "settle: deadline, still changing\n",
+        Settle::Capped { .. } => "settle: cap 5s, still changing\n",
+        Settle::Deadline { .. } => "settle: deadline, still changing\n",
     }
 }
 

@@ -1,1 +1,1 @@
-{"command":["deskref","click","e9"],"session":{"current_app":{"pid":42,"name":"Editor","started_ms":1700000000000},"refs":[{"app":{"pid":42,"name":"Editor","started_ms":1700000000000},"id":12}],"notes":[],"cursor":7},"recording":{"contract_version":18,"calls":[]},"exit":1}
+{"command":["deskref","click","e9"],"session":{"current_app":{"pid":42,"name":"Editor","started_ms":1700000000000},"refs":[{"app":{"pid":42,"name":"Editor","started_ms":1700000000000},"id":12}],"notes":[],"cursor":7},"recording":{"contract_version":19,"calls":[]},"exit":1}

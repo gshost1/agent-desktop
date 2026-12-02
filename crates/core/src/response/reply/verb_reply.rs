@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use serde_json::{Value, json};
 
 use crate::{
-    RefNumber, SearchHit,
+    RefNumber, SearchHit, Truncation,
     view::render::{apps, read},
 };
 
@@ -16,8 +16,13 @@ use super::{
 pub enum Reply {
     View(Box<ViewReply>),
     Action(Box<ActionReply>),
-    Find(Vec<SearchHit>, String, Vec<Option<RefNumber>>),
-    Read(String),
+    Find(
+        Vec<SearchHit>,
+        String,
+        Vec<Option<RefNumber>>,
+        Option<Truncation>,
+    ),
+    Read(String, Option<Truncation>),
     Apps(Vec<AppWindows>),
     Wait(Box<WaitReply>),
     Note(NoteReply),
@@ -25,20 +30,6 @@ pub enum Reply {
 }
 
 impl Reply {
-    pub fn set_timeout_ms(&mut self, timeout_ms: Option<u64>) {
-        match self {
-            Self::Action(action) => action.timeout_ms = timeout_ms,
-            Self::Steps(steps) => {
-                for step in steps {
-                    if let Ok(reply) = &mut step.result {
-                        reply.set_timeout_ms(timeout_ms);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
     pub fn envelope(&self, command: &str) -> Value {
         if let Some(error) = self.error() {
             let mut envelope = Self::error_envelope(command, error);
@@ -89,8 +80,8 @@ impl Reply {
     pub fn text(&self) -> Option<Cow<'_, str>> {
         match self {
             Self::View(view) => Some(Cow::Borrowed(&view.text)),
-            Self::Find(_, text, _) => Some(Cow::Borrowed(text)),
-            Self::Read(text) => Some(Cow::Owned(read::render(text))),
+            Self::Find(_, text, ..) => Some(Cow::Borrowed(text)),
+            Self::Read(text, truncated) => Some(Cow::Owned(read::render(text, truncated.as_ref()))),
             Self::Apps(entries) => Some(Cow::Owned(apps::render(entries))),
             Self::Action(action) => Some(Cow::Owned(action.text())),
             Self::Wait(wait) => Some(Cow::Owned(wait.text())),
@@ -149,7 +140,7 @@ impl Reply {
                 action.refs.annotate(&mut data);
                 data
             }
-            Self::Find(hits, _, refs) => {
+            Self::Find(hits, _, refs, truncated) => {
                 let hits: Vec<_> = hits
                     .iter()
                     .enumerate()
@@ -161,9 +152,19 @@ impl Reply {
                         hit
                     })
                     .collect();
-                json!({"hits": hits})
+                let mut data = json!({"hits": hits});
+                if let Some(truncated) = truncated {
+                    data["truncated"] = json!(truncated);
+                }
+                data
             }
-            Self::Read(text) => json!({"text": text}),
+            Self::Read(text, truncated) => {
+                let mut data = json!({"text": text});
+                if let Some(truncated) = truncated {
+                    data["truncated"] = json!(truncated);
+                }
+                data
+            }
             Self::Apps(apps) => json!({"apps": apps}),
             Self::Wait(wait) => json!({"outcome": wait.outcome}),
             Self::Note(note) => json!(note),

@@ -37,12 +37,9 @@ fn picture(ctx: &mut VerbContext<'_>, error: &mut VerbError) {
     let Ok(observation) = ctx.engine.observe(&app, None, cursor, ctx.deadline) else {
         return;
     };
-    error.set_tail(Some(observation_effects(
-        ctx.session,
-        &app,
-        &observation,
-        cursor,
-    )));
+    let effects = observation_effects(ctx.session, &app, &observation, cursor);
+    ctx.session.set_cursor(&app, observation.model.version);
+    error.set_tail(Some(effects));
 }
 
 fn ref_number(text: &str) -> Result<RefNumber, VerbError> {

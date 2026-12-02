@@ -7,8 +7,8 @@ use super::{
 };
 use crate::{
     ActionOutcome, AppId, AppModel, ChangesSince, Deadline, Delivery, Engine, EngineAction,
-    EngineError, EngineLocator, NodeId, Observation, PlatformAdapter, RefusalCode, SearchHit,
-    Target, WaitCondition, WaitOutcome, WindowSummary,
+    EngineError, EngineLocator, NodeId, Observation, PlatformAdapter, ReadOut, RefusalCode,
+    SearchOut, Target, WaitCondition, WaitOutcome, WindowSummary,
 };
 
 impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
@@ -141,15 +141,14 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         text: &str,
         role: Option<&str>,
         deadline: &Deadline,
-    ) -> Result<Vec<SearchHit>, EngineError> {
+    ) -> Result<SearchOut, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
             let model = read_window::refresh_on_screen(&self.adapter, live, state, *deadline)?;
             state.save(file)?;
-            let hits = query::search(&model, text, role);
-            if hits.is_empty() && degraded_inventory::cg_truncated(&model) {
-                return Err(degraded_inventory::incomplete_query());
-            }
-            Ok(hits)
+            Ok(SearchOut {
+                hits: query::search(&model, text, role),
+                truncated: model.truncated.clone(),
+            })
         })
     }
 
@@ -158,12 +157,15 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         app: &AppId,
         scope: Option<NodeId>,
         deadline: &Deadline,
-    ) -> Result<String, EngineError> {
+    ) -> Result<ReadOut, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
             let window = scope.and_then(|id| state.window_for_node(id));
             let model = read_window::refresh(&self.adapter, live, state, window, *deadline)?;
             state.save(file)?;
-            query::read(&model, scope)
+            Ok(ReadOut {
+                text: query::read(&model, scope)?,
+                truncated: model.truncated.clone(),
+            })
         })
     }
 
@@ -218,3 +220,7 @@ mod tests;
 #[cfg(test)]
 #[path = "engine_impl_busy_tests.rs"]
 mod busy_tests;
+
+#[cfg(test)]
+#[path = "engine_impl_out_tests.rs"]
+mod out_tests;

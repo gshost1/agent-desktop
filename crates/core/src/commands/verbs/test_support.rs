@@ -4,8 +4,8 @@ use serde_json::to_value;
 use crate::{
     ActionOutcome, AppId, AppModel, Block, BlockKind, ChangeSet, Control, ControlState, Deadline,
     Delivery, EngineAction, EngineCall, Item, MemorySessionState, NodeId, Observation, Readback,
-    RecordedCall, RecordedResult, Recording, ReplayEngine, RoleWord, SearchHit, Settle, StableKey,
-    Target, WindowKind, WindowModel, WindowSummary,
+    RecordedCall, RecordedResult, Recording, ReplayEngine, RoleWord, SearchHit, SearchOut, Settle,
+    StableKey, Target, Truncation, WindowKind, WindowModel, WindowSummary,
 };
 
 use super::context::VerbContext;
@@ -126,13 +126,40 @@ pub(super) fn hit(id: Option<u64>, visible: bool) -> SearchHit {
 }
 
 pub(super) fn search(app: &AppId, text: &str, hits: Vec<SearchHit>) -> RecordedCall {
+    search_out(
+        app,
+        text,
+        SearchOut {
+            hits,
+            truncated: None,
+        },
+    )
+}
+
+pub(super) fn truncated_search(
+    app: &AppId,
+    text: &str,
+    hits: Vec<SearchHit>,
+    truncated: Truncation,
+) -> RecordedCall {
+    search_out(
+        app,
+        text,
+        SearchOut {
+            hits,
+            truncated: Some(truncated),
+        },
+    )
+}
+
+fn search_out(app: &AppId, text: &str, out: SearchOut) -> RecordedCall {
     record(
         EngineCall::Search {
             app: app.clone(),
             text: text.into(),
             role: None,
         },
-        hits,
+        out,
     )
 }
 

@@ -67,7 +67,9 @@ fn view_token_and_find_read_costs_on_the_r1_mac_captures() {
                     text: text.clone(),
                     role: None,
                 },
-                result: RecordedResult::Ok { value: json!([]) },
+                result: RecordedResult::Ok {
+                    value: json!({ "hits": [] }),
+                },
             },
             RecordedCall {
                 call: EngineCall::Model {

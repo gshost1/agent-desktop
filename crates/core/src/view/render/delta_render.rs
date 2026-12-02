@@ -1,8 +1,41 @@
 use std::{collections::HashSet, fmt::Write};
 
-use crate::{Change, ChangeSet};
+use crate::{AppId, AppModel, Change, ChangeSet, SessionState};
 
-use super::{delta::Delta, delta_cap::DeltaCap, literal};
+use super::{
+    delta::Delta,
+    delta_cap::DeltaCap,
+    delta_model::DeltaModel,
+    literal,
+    numbers::{Numbers, assign},
+};
+
+pub(crate) fn effects(
+    session: &mut dyn SessionState,
+    app: &AppId,
+    model: Option<&AppModel>,
+    changes: &ChangeSet,
+) -> String {
+    let mut delta = Delta {
+        numbers: Numbers::new(session, app),
+        before: DeltaModel(None),
+        after: DeltaModel(model),
+        target: None,
+        identities: Vec::new(),
+    };
+    let out = delta.render(changes);
+    let identities = delta.identities;
+    let mut ordered: Vec<_> = delta.numbers.refs.into_iter().collect();
+    ordered.sort_unstable_by_key(|(_, number)| *number);
+    let ids: Vec<_> = ordered.iter().map(|(id, _)| *id).collect();
+    let refs = assign(session, app, &ids);
+    for (id, identity) in identities {
+        if let Some(number) = refs.0.get(&id) {
+            session.remember_ref_identity(*number, identity);
+        }
+    }
+    out
+}
 
 impl<'a> Delta<'a, '_> {
     pub(super) fn render(&mut self, changes: &'a ChangeSet) -> String {

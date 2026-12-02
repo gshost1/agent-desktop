@@ -211,6 +211,7 @@ fn ax_snapshot_roles_preserve_dialog_and_sheet_kinds() {
         !engine
             .search(&app, "Ready", None, &deadline)
             .unwrap()
+            .hits
             .is_empty()
     );
     engine

@@ -278,3 +278,23 @@ fn pre_resolution_ambiguity_prints_candidates_as_control_tokens() {
     );
     assert_eq!(engine.remaining(), 0);
 }
+
+#[test]
+fn a_surface_target_kind_error_prints_the_pinned_notes() {
+    let engine = replay(vec![]);
+    let mut state = MemorySessionState::new();
+    state.add_note("order 4411").unwrap();
+    let deadline = Deadline::standard().unwrap();
+    let error = Verb::Check(TargetSpec::Name {
+        name: "Save".into(),
+        role: Some(RoleWord::Button),
+        qualifier: None,
+    })
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap_err();
+    assert_eq!(error.code, "target_kind");
+    assert_eq!(
+        error.text(),
+        "error target_kind: check takes a checkbox, switch, menu item, disclosure or row, not a button\nnotes: order 4411\n"
+    );
+}

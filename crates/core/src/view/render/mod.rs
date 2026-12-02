@@ -6,7 +6,7 @@ mod delta;
 mod delta_cap;
 mod delta_model;
 mod delta_move;
-mod delta_render;
+pub(crate) mod delta_render;
 pub(crate) mod error;
 pub(crate) mod find;
 pub(crate) mod header;
@@ -24,6 +24,7 @@ mod receipt;
 mod row_items;
 mod rows;
 pub(crate) mod token;
+mod truncation;
 
 #[cfg(test)]
 #[path = "measurement_tests.rs"]
