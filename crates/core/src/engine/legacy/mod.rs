@@ -55,6 +55,7 @@ mod scroll_target;
 mod state_lock;
 mod state_prune;
 mod state_root;
+mod unread_rows;
 pub(crate) mod wait;
 pub(crate) mod window_binding;
 pub(crate) mod window_ids;

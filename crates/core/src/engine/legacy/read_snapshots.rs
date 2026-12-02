@@ -21,6 +21,7 @@ pub(super) struct WindowSnapshots<'a> {
     pub(super) captured: Vec<(&'a WindowSummary, &'a str, SnapshotResult)>,
     pub(super) inaccessible: Vec<NodeId>,
     pub(super) truncated: Option<Truncation>,
+    pub(super) leave_rows_unread: bool,
 }
 
 pub(super) fn read<'a>(
@@ -34,8 +35,9 @@ pub(super) fn read<'a>(
     let skip_inaccessible = matches!(selection, WindowRead::OnScreen);
     let remaining = deadline.remaining();
     let initial_deadline = deadline.capped(remaining - RETURN_RESERVE.min(remaining / 4));
+    let leave_rows_unread = selection.leaves_rows_unread();
     let rows_adapter = RowsUnreadAdapter { inner: adapter };
-    let adapter = if selection.leaves_rows_unread() {
+    let adapter = if leave_rows_unread {
         &rows_adapter as &dyn PlatformAdapter
     } else {
         adapter
@@ -142,6 +144,7 @@ pub(super) fn read<'a>(
         captured,
         inaccessible,
         truncated,
+        leave_rows_unread,
     })
 }
 

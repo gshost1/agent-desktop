@@ -5,6 +5,7 @@ use super::{
     locator_description, model_walk,
     read_snapshots::WindowSnapshots,
     ref_binding::RefBinding,
+    unread_rows,
     window_ids::WindowIds,
     window_inventory::{WindowInventory, kind_from_role},
 };
@@ -217,10 +218,34 @@ pub(super) fn reconcile(
     for binding in &mut bindings {
         binding.id = renames.get(&binding.id).copied().unwrap_or(binding.id);
     }
-    let descriptions = descriptions
+    let mut descriptions: BTreeMap<_, _> = descriptions
         .into_iter()
         .map(|(id, description)| (renames.get(&id).copied().unwrap_or(id), description))
         .collect();
+    if snapshots.leave_rows_unread
+        && let Some(before) = previous
+    {
+        let preserved = unread_rows::preserve(before, &mut model);
+        if !preserved.is_empty() {
+            let fresh: HashSet<_> = bindings.iter().map(|binding| binding.id).collect();
+            bindings.extend(
+                state
+                    .refs
+                    .iter()
+                    .filter(|binding| {
+                        preserved.contains(&binding.id) && !fresh.contains(&binding.id)
+                    })
+                    .cloned(),
+            );
+            for id in preserved {
+                if let Some(description) = state.descriptions.get(&id) {
+                    descriptions
+                        .entry(id)
+                        .or_insert_with(|| description.clone());
+                }
+            }
+        }
+    }
     super::merge_refs::update(state, &model, &refreshed, bindings, descriptions);
     if state.history.latest() != Some(&model) {
         model.version = version

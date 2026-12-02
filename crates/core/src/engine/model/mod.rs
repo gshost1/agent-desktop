@@ -16,7 +16,7 @@ pub(crate) mod longest_increasing;
 pub(crate) mod model_history;
 pub(crate) mod model_index;
 #[cfg(test)]
-mod model_test_support;
+pub(crate) mod model_test_support;
 pub(crate) mod node_text;
 pub(crate) mod project;
 pub(crate) mod project_request;

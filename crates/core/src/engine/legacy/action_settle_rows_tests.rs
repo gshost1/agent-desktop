@@ -40,6 +40,7 @@ fn rows_read_before_an_action_are_not_reported_removed_by_a_rowless_settle_read(
         .lock()
         .unwrap()
         .insert("w-1".into(), root);
+    let before = engine.model(&app, None, &deadline).unwrap();
     engine.adapter.seams.lock().unwrap().effects.on_action = Some(rowless_after_action);
 
     let outcome = engine
@@ -72,4 +73,12 @@ fn rows_read_before_an_action_are_not_reported_removed_by_a_rowless_settle_read(
         "records: {:?}",
         outcome.changes.records
     );
+    let after = engine
+        .with_state(&app, deadline, |_, state, _| {
+            Ok(state.history.latest().cloned().unwrap())
+        })
+        .unwrap();
+    let replayed =
+        crate::engine::model::apply(&before, &outcome.changes.records, outcome.changes.to).unwrap();
+    assert_eq!(replayed, after);
 }
