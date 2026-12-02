@@ -164,3 +164,85 @@ fn scroll_until_prints_the_net_change_not_every_step() {
     assert_eq!(text.matches("textbox Level").count(), 1, "{text}");
     assert_eq!(engine.remaining(), 0);
 }
+
+#[test]
+fn a_cursor_before_the_pre_action_read_falls_back_to_the_full_view() {
+    let app = app(1, "Editor");
+    let click = crate::EngineAction::Click {
+        count: 1,
+        button: crate::PointerButton::Left,
+    };
+    let mut before = observation(&app, vec![control(12, "Save", RoleWord::Button)]);
+    before.model.version = 8;
+    let mut after = observation(&app, vec![]);
+    after.model.version = 9;
+    after.changes = Some(ChangesSince::Changes(ChangeSet {
+        from: 7,
+        to: 9,
+        records: vec![Change::Replaced {
+            id: NodeId(23),
+            item: control(23, "Following", RoleWord::Button),
+        }],
+        churn: vec![],
+        overflow: false,
+    }));
+    let mut outcome = match action(&app, Target::Id { id: NodeId(12) }, click.clone(), 9, None) {
+        RecordedCall {
+            result: RecordedResult::Ok { value },
+            ..
+        } => serde_json::from_value::<crate::ActionOutcome>(value).unwrap(),
+        _ => unreachable!(),
+    };
+    outcome.changes = ChangeSet {
+        from: 8,
+        to: 9,
+        records: vec![],
+        churn: vec![],
+        overflow: false,
+    };
+    let engine = replay(vec![
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            before.model,
+        ),
+        record(
+            EngineCall::Act {
+                app: app.clone(),
+                target: Target::Id { id: NodeId(12) },
+                action: click,
+            },
+            outcome,
+        ),
+        record(
+            EngineCall::Observe {
+                app: app.clone(),
+                window: None,
+                since: Some(7),
+            },
+            after,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.set_cursor(&app, 7);
+    state.number(&RefOwner {
+        app,
+        id: NodeId(12),
+    });
+    let deadline = Deadline::standard().unwrap();
+    let reply = Verb::Click {
+        target: TargetSpec::Ref("e1".into()),
+        double: false,
+        right: false,
+    }
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap();
+    let text = reply.text().unwrap();
+    assert!(text.contains("page changed: full view\n"), "{text}");
+    assert!(text.contains("app \"Editor\" window"), "{text}");
+    assert!(!text.contains("~ [e2 button Following]"), "{text}");
+    assert_eq!(engine.remaining(), 0);
+}

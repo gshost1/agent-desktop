@@ -104,6 +104,7 @@ pub(crate) fn reply(
             !matches!(outcome.delivery, crate::Delivery::NotDelivered { .. })
         });
     let after = observation.ok();
+    let before = before.as_ref();
     let mut full = None;
     if let Some(observation) = &after {
         if cursor.is_none() {
@@ -114,10 +115,13 @@ pub(crate) fn reply(
             if let Some(ChangesSince::Changes(since)) = &observation.changes {
                 changes = since.clone();
             }
-            if closed_current(before.as_ref(), &observation.model, &changes) {
+            let exact_before = before.filter(|model| model.version == changes.from);
+            if closed_current(exact_before, &observation.model, &changes) {
                 full = Some("page changed: full view");
             } else if changes.overflow {
                 full = Some("too many changes: full view");
+            } else if exact_before.is_none() && !changes.records.is_empty() {
+                full = Some("page changed: full view");
             }
         }
     } else if !quit
@@ -140,9 +144,7 @@ pub(crate) fn reply(
                 .map_or(changes.to, |after| after.model.version),
         );
     }
-    let before = before
-        .as_ref()
-        .filter(|model| model.version == changes.from);
+    let before = before.filter(|model| model.version == changes.from);
     Reply::Action(Box::new(action::render(
         ctx.session,
         app,
