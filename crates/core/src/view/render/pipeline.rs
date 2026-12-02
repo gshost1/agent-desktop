@@ -43,6 +43,14 @@ pub(crate) struct PipelineInput<'a> {
     pub notes: &'a [String],
 }
 
+struct UnobservedInput<'a> {
+    app: &'a AppId,
+    changes: &'a ChangeSet,
+    live_before: Option<&'a AppModel>,
+    target: Option<NodeId>,
+    empty_line: Option<&'static str>,
+}
+
 #[derive(Default)]
 pub(crate) struct PipelineOutput {
     pub effects: String,
@@ -55,11 +63,27 @@ pub(crate) fn render_tail(
     session: &mut dyn SessionState,
     input: PipelineInput<'_>,
 ) -> PipelineOutput {
+    let empty_on_failure = match &input.mode {
+        TailMode::Delta { empty_line, .. } => *empty_line,
+        TailMode::ForceFullView => None,
+    };
     let observation = match input.observation {
         Ok(observation) => observation,
         Err(error) => {
             if !input.action.delivered {
-                return PipelineOutput::default();
+                return match input.changes.authoritative_changes {
+                    Some(changes) => unobserved_tail(
+                        session,
+                        UnobservedInput {
+                            app: input.app,
+                            changes,
+                            live_before: input.changes.live_before,
+                            target: input.action.target,
+                            empty_line: empty_on_failure,
+                        },
+                    ),
+                    None => PipelineOutput::default(),
+                };
             }
             if error.code == RefusalCode::AppNotFound {
                 if session.current_app().as_ref() == Some(input.app) {
@@ -193,6 +217,49 @@ pub(crate) fn render_tail(
         session.record_view(&model);
     }
     output
+}
+
+fn unobserved_tail(session: &mut dyn SessionState, input: UnobservedInput<'_>) -> PipelineOutput {
+    let start_model = session.model(input.app, input.changes.from).or_else(|| {
+        input
+            .live_before
+            .filter(|model| model.version == input.changes.from)
+            .cloned()
+    });
+    let outcome_model = start_model.as_ref().and_then(|model| {
+        (!input.changes.overflow)
+            .then(|| {
+                crate::engine::model::apply(model, &input.changes.records, input.changes.to).ok()
+            })
+            .flatten()
+    });
+    let reconstructable = start_model.is_some() && outcome_model.is_some();
+    let mut delta = Delta {
+        numbers: Numbers::new(session, input.app),
+        before: DeltaModel(start_model.as_ref()),
+        after: DeltaModel(outcome_model.as_ref()),
+        target: input.target,
+        identities: Vec::new(),
+    };
+    let mut effects = if reconstructable {
+        delta.render(input.changes)
+    } else {
+        let mut effects = delta.outside_cap(input.changes);
+        effects.push_str("page changed: view unavailable\n");
+        effects
+    };
+    if effects == "no visible page change\n" {
+        effects = input
+            .empty_line
+            .map_or_else(String::new, |line| line.into());
+    }
+    let identities = delta.identities;
+    let printed = delta.numbers.refs;
+    PipelineOutput {
+        effects,
+        refs: finish(session, input.app, printed, identities),
+        ..PipelineOutput::default()
+    }
 }
 
 fn closed_current(

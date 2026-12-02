@@ -214,3 +214,7 @@ fn seconds(ms: u64) -> String {
 #[cfg(test)]
 #[path = "wait_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "wait_fallback_tests.rs"]
+mod fallback_tests;
