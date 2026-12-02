@@ -98,7 +98,10 @@ fn the_second_change_from_a_node_is_ignored_even_after_a_quiet_poll() {
 
 #[test]
 fn never_quiet_caps_at_the_sooner_of_five_seconds_and_deadline() {
-    for (deadline, cap) in [(3800u64, 3800), (6000, 5000)] {
+    for (deadline, cap, bound) in [
+        (3800u64, 3800, Settle::Deadline { ms: 3800 }),
+        (6000, 5000, Settle::Capped { ms: 5000 }),
+    ] {
         let mut machine =
             SettleMachine::new(Duration::from_millis(500), Duration::from_millis(deadline));
         for ms in (0..cap).step_by(100) {
@@ -113,7 +116,7 @@ fn never_quiet_caps_at_the_sooner_of_five_seconds_and_deadline() {
         }
         assert_eq!(
             machine.observe(Duration::from_millis(cap), HashSet::new(), false),
-            Some(Settle::Capped { ms: cap })
+            Some(bound)
         );
     }
 }

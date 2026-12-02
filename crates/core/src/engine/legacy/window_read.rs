@@ -1,13 +1,20 @@
 use super::window_inventory;
 use crate::{AppModel, EngineError, NodeId, WindowSummary};
 
+#[derive(Clone, Copy)]
 pub(super) enum WindowRead<'a> {
     One(Option<NodeId>),
+    ForAction {
+        window: Option<NodeId>,
+        needs_menubar: bool,
+    },
     Observation(Option<NodeId>),
     OnScreen,
+    OnScreenForAction,
     AfterAction {
         target: Option<NodeId>,
         before: &'a AppModel,
+        final_read: bool,
     },
 }
 
@@ -22,11 +29,14 @@ impl WindowRead<'_> {
                     .into_iter()
                     .collect())
             }
-            Self::OnScreen => Ok(summaries
+            Self::ForAction { window, .. } => Ok(window_inventory::select(summaries, window)?
+                .into_iter()
+                .collect()),
+            Self::OnScreen | Self::OnScreenForAction => Ok(summaries
                 .iter()
                 .filter(|summary| summary.on_screen)
                 .collect()),
-            Self::AfterAction { target, before } => {
+            Self::AfterAction { target, before, .. } => {
                 let target = target.filter(|id| summaries.iter().any(|summary| summary.id == *id));
                 let primary =
                     window_inventory::select(summaries, target)?.map(|summary| summary.id);
@@ -39,6 +49,17 @@ impl WindowRead<'_> {
                     })
                     .collect())
             }
+        }
+    }
+}
+
+impl WindowRead<'_> {
+    pub(super) fn needs_menubar(self) -> bool {
+        match self {
+            Self::Observation(_) | Self::One(_) | Self::OnScreen => true,
+            Self::OnScreenForAction => false,
+            Self::ForAction { needs_menubar, .. } => needs_menubar,
+            Self::AfterAction { .. } => false,
         }
     }
 }

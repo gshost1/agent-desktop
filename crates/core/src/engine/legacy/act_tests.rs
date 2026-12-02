@@ -192,7 +192,8 @@ fn menu_press_uses_the_menubar_id_when_available() {
         .unwrap()
         .effects
         .reads
-        .menubar_reads = 0;
+        .menubar
+        .count = 0;
     assert_eq!(
         engine
             .act(&app, &target, &click(), &deadline)
@@ -208,7 +209,8 @@ fn menu_press_uses_the_menubar_id_when_available() {
             .unwrap()
             .effects
             .reads
-            .menubar_reads,
+            .menubar
+            .count,
         1
     );
     assert!(engine.adapter.reads.lock().unwrap().len() > 2);

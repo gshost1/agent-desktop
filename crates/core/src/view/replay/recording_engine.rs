@@ -18,7 +18,8 @@ use crate::contract::engine_error::EngineError;
 use crate::contract::engine_locator::EngineLocator;
 use crate::contract::node_id::NodeId;
 use crate::contract::observation::Observation;
-use crate::contract::search_hit::SearchHit;
+use crate::contract::read_out::ReadOut;
+use crate::contract::search_out::SearchOut;
 use crate::contract::target::Target;
 use crate::contract::wait_condition::WaitCondition;
 use crate::contract::wait_outcome::WaitOutcome;
@@ -163,7 +164,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         text: &str,
         role: Option<&str>,
         deadline: &Deadline,
-    ) -> Result<Vec<SearchHit>, EngineError> {
+    ) -> Result<SearchOut, EngineError> {
         let result = self.inner.search(app, text, role, deadline);
         let call = EngineCall::Search {
             app: app.clone(),
@@ -178,7 +179,7 @@ impl<E: Engine> Engine for RecordingEngine<E> {
         app: &AppId,
         scope: Option<NodeId>,
         deadline: &Deadline,
-    ) -> Result<String, EngineError> {
+    ) -> Result<ReadOut, EngineError> {
         let result = self.inner.read(app, scope, deadline);
         let call = EngineCall::Read {
             app: app.clone(),

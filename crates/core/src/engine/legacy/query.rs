@@ -1,6 +1,6 @@
 use super::{
     legacy_engine::refusal,
-    locate,
+    locate, locate_read,
     model_walk::{self, ModelNode},
 };
 use crate::actions::capability::{EXPAND, contains};
@@ -99,6 +99,9 @@ pub(super) fn read(model: &AppModel, scope: Option<NodeId>) -> Result<String, En
         }
     });
     if !found {
+        if model.truncated.is_some() {
+            return Err(locate_read::incomplete_evidence(model));
+        }
         return Err(refusal(
             RefusalCode::StaleRef,
             "Read scope is no longer available",

@@ -135,6 +135,7 @@ fn the_engine_reads_types_and_reports_the_change_with_stable_ids() {
         !engine
             .search(&app, "delta", None, &deadline())
             .unwrap()
+            .hits
             .is_empty()
     );
 }

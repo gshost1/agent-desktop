@@ -1,9 +1,12 @@
 use super::locator_description::LocatorDescription;
-use super::{legacy_engine::LegacyEngine, locate, model_walk, read_window};
+use super::{
+    action_settle::net_changes, legacy_engine::LegacyEngine, locate, model_walk,
+    read_window_refresh,
+};
 use crate::wait::deadline::{now, sleep};
 use crate::{
-    AppId, AppModel, Deadline, EngineError, PlatformAdapter, RefusalCode, Target, WaitCondition,
-    WaitOutcome,
+    AppId, AppModel, ChangeSet, Deadline, EngineError, PlatformAdapter, RefusalCode, Target,
+    WaitCondition, WaitOutcome,
 };
 use std::time::Duration;
 
@@ -39,14 +42,20 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 Err(locate::stale())
             })?;
             if let Some(version) = gone_at {
-                return Ok(outcome(true, version, started));
+                return Ok(outcome(true, version, started, unchanged(version)));
             }
         }
         let mut version = 0;
+        let mut start: Option<AppModel> = None;
+        let mut changes: Option<ChangeSet> = None;
+        let mut overflow = false;
         while !deadline.is_expired() {
             let model = self.with_state(app, deadline, |live, state, file| {
                 let previous = state.history.latest();
                 version = previous.map_or(version, |model| model.version);
+                if start.is_none() {
+                    start = previous.cloned();
+                }
                 let window = match condition {
                     WaitCondition::Gone {
                         target: Target::Id { id },
@@ -65,16 +74,30 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     _ => None,
                 };
                 let model = if matches!(condition, WaitCondition::Text { .. }) {
-                    read_window::refresh_on_screen(&self.adapter, live, state, deadline)?
+                    read_window_refresh::refresh_on_screen(&self.adapter, live, state, deadline)?
                 } else {
-                    read_window::refresh_or_default(&self.adapter, live, state, window, deadline)?
+                    read_window_refresh::refresh_or_default(
+                        &self.adapter,
+                        live,
+                        state,
+                        window,
+                        deadline,
+                    )?
                 };
                 state.save(file)?;
                 version = model.version;
+                let base = start.get_or_insert_with(|| model.clone());
+                overflow |= state.observation_busy || model.truncated.is_some();
+                let mut current = net_changes(state, base, &model);
+                current.overflow |= overflow;
+                changes = Some(current);
                 met(&model, &state.descriptions, condition)
             });
             match model {
-                Ok(true) => return Ok(outcome(true, version, started)),
+                Ok(true) => {
+                    let changes = changes.unwrap_or_else(|| unchanged(version));
+                    return Ok(outcome(true, version, started, changes));
+                }
                 Ok(false) => {}
                 Err(error) if error.code == RefusalCode::Timeout => {
                     if deadline.is_expired() {
@@ -85,7 +108,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             }
             sleep(deadline.remaining().min(Duration::from_millis(100)));
         }
-        Ok(outcome(false, version, started))
+        let changes = changes.unwrap_or_else(|| unchanged(version));
+        Ok(outcome(false, version, started, changes))
     }
 }
 
@@ -114,7 +138,9 @@ fn met(
             });
             found
         }
-        WaitCondition::Gone { target } => resolve(model, descriptions, target)?.is_none(),
+        WaitCondition::Gone { target } => {
+            model.truncated.is_none() && resolve(model, descriptions, target)?.is_none()
+        }
         WaitCondition::Window { title, kind } => model.windows.iter().any(|window| {
             title
                 .as_ref()
@@ -122,12 +148,21 @@ fn met(
                 && kind.is_none_or(|kind| window.kind == kind)
         }),
         WaitCondition::Focus { target } => {
-            resolve(model, descriptions, target)?.is_some_and(|id| model.focused == Some(id))
+            let id = resolve(model, descriptions, target)?;
+            exact_or_complete(model, target) && id.is_some_and(|id| model.focused == Some(id))
         }
-        WaitCondition::State { target, state } => resolve(model, descriptions, target)?
-            .and_then(|id| model_walk::control(model, id))
-            .is_some_and(|control| control.state.states.contains(state)),
+        WaitCondition::State { target, state } => {
+            let id = resolve(model, descriptions, target)?;
+            exact_or_complete(model, target)
+                && id
+                    .and_then(|id| model_walk::control(model, id))
+                    .is_some_and(|control| control.state.states.contains(state))
+        }
     })
+}
+
+fn exact_or_complete(model: &AppModel, target: &Target) -> bool {
+    model.truncated.is_none() || matches!(target, Target::Id { .. })
 }
 
 fn resolve(
@@ -141,7 +176,11 @@ fn resolve(
             if matches!(
                 error.code,
                 RefusalCode::StaleRef | RefusalCode::LocateNotFound
-            ) =>
+            ) || (model.truncated.is_some()
+                && matches!(
+                    error.code,
+                    RefusalCode::LocateScopeNotFound | RefusalCode::LocateNthOutOfRange
+                )) =>
         {
             Ok(None)
         }
@@ -149,13 +188,29 @@ fn resolve(
     }
 }
 
-fn outcome(met: bool, version: u64, started: std::time::Instant) -> WaitOutcome {
+fn outcome(
+    met: bool,
+    version: u64,
+    started: std::time::Instant,
+    changes: ChangeSet,
+) -> WaitOutcome {
     let elapsed_ms =
         u64::try_from(now().saturating_duration_since(started).as_millis()).unwrap_or(u64::MAX);
     WaitOutcome {
         met,
         version,
         elapsed_ms,
+        changes,
+    }
+}
+
+fn unchanged(version: u64) -> ChangeSet {
+    ChangeSet {
+        from: version,
+        to: version,
+        records: Vec::new(),
+        churn: Vec::new(),
+        overflow: false,
     }
 }
 

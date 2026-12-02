@@ -6,7 +6,6 @@ use crate::{
 use std::time::Duration;
 
 pub(super) const RETRY_INTERVAL: Duration = Duration::from_millis(150);
-const CG_WORKER_SOURCE: &str = "core_graphics_worker";
 
 pub(super) fn until<T>(
     deadline: Deadline,
@@ -67,7 +66,7 @@ pub(super) fn timeout_kind(error: &AdapterError) -> Option<&str> {
 }
 
 pub(super) fn cg_stalled(error: &EngineError) -> bool {
-    error.code == RefusalCode::Timeout && cg_worker_details(error.details.as_ref())
+    error.code == RefusalCode::Timeout && cg_inventory_details(error.details.as_ref())
 }
 
 pub(super) fn stop_on_cg_stall(budget: Deadline, error: &AdapterError) -> Deadline {
@@ -79,13 +78,11 @@ pub(super) fn stop_on_cg_stall(budget: Deadline, error: &AdapterError) -> Deadli
 }
 
 pub(super) fn cg_stalled_adapter(error: &AdapterError) -> bool {
-    error.code == ErrorCode::Timeout && cg_worker_details(error.details.as_ref())
+    timeout_kind(error) == Some(WINDOW_INVENTORY_TIMEOUT_KIND)
 }
 
-fn cg_worker_details(details: Option<&serde_json::Value>) -> bool {
-    details.is_some_and(|details| {
-        details["kind"] == WINDOW_INVENTORY_TIMEOUT_KIND && details["source"] == CG_WORKER_SOURCE
-    })
+fn cg_inventory_details(details: Option<&serde_json::Value>) -> bool {
+    details.is_some_and(|details| details["kind"] == WINDOW_INVENTORY_TIMEOUT_KIND)
 }
 
 #[cfg(test)]

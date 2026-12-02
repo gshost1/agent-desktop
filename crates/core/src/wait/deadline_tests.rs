@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::{VirtualClock, now, sleep};
+use super::{VirtualClock, contention_pause, now, sleep};
 use crate::{Deadline, ErrorCode};
 
 #[test]
@@ -162,4 +162,13 @@ fn dropping_the_clock_restores_real_time() {
 
     assert!(resumed >= before);
     assert!(resumed.saturating_duration_since(before) < Duration::from_secs(1800));
+}
+
+#[test]
+fn a_contention_pause_moves_a_frozen_clock_and_real_time_alike() {
+    let clock = VirtualClock::freeze();
+    let started = std::time::Instant::now();
+    contention_pause(Duration::from_millis(20));
+    assert_eq!(clock.elapsed(), Duration::from_millis(20));
+    assert!(started.elapsed() >= Duration::from_millis(20));
 }

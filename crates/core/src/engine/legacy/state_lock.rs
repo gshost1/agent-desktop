@@ -2,7 +2,7 @@
 //! State operations hold the directory lock only while opening and trying the app lock.
 
 use crate::storage::{private_file::open_private_lock, state_io_error::state_io_error};
-use crate::wait::deadline::sleep;
+use crate::wait::deadline::contention_pause;
 use crate::{AdapterError, Deadline};
 use std::fs::{File, TryLockError};
 use std::path::Path;
@@ -22,7 +22,7 @@ pub(super) fn acquire(
             return Ok(lock);
         }
         contention_count = contention_count.saturating_add(1);
-        sleep(deadline.remaining().min(LOCK_POLL_INTERVAL));
+        contention_pause(deadline.remaining().min(LOCK_POLL_INTERVAL));
     }
     Err(deadline.timeout_error().with_details(serde_json::json!({
         "kind": "lock_timeout",
@@ -56,3 +56,7 @@ pub(super) fn try_prune_lock(root: &Path) -> Option<File> {
     gate.try_lock().ok()?;
     Some(gate)
 }
+
+#[cfg(test)]
+#[path = "state_lock_tests.rs"]
+mod tests;

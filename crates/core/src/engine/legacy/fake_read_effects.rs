@@ -1,3 +1,4 @@
+use super::{fake_ax_inventory::FakeAxInventory, fake_menubar_read::FakeMenubarRead};
 use crate::{AdapterError, Deadline, ErrorCode, ProcessId, WindowInfo};
 use std::collections::{HashMap, VecDeque};
 
@@ -6,12 +7,10 @@ pub(super) struct FakeReadEffects {
     pub(super) inventory_errors: VecDeque<(AdapterError, bool)>,
     pub(super) inventory_reads: usize,
     pub(super) cached_windows: Vec<WindowInfo>,
-    pub(super) accessibility_windows: Vec<WindowInfo>,
-    pub(super) accessibility_read_time: std::time::Duration,
+    pub(super) ax: FakeAxInventory,
     pub(super) snapshot_errors: VecDeque<AdapterError>,
-    pub(super) menubar_errors: VecDeque<AdapterError>,
-    pub(super) menubar_error: Option<AdapterError>,
-    pub(super) menubar_reads: usize,
+    pub(super) window_budgets: Vec<u64>,
+    pub(super) menubar: FakeMenubarRead,
     pub(super) other_processes: HashMap<ProcessId, Result<Option<u64>, AdapterError>>,
 }
 

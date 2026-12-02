@@ -81,6 +81,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_snapshot_of_an_ax_dialog_window_reports_dialog() {
+        use agent_desktop_core::{
+            AppInfo, LocatorStats, ObservationSource, ObservedSubtree, ObservedTree,
+            SnapshotSurface,
+        };
+
+        let app = AppInfo {
+            pid: 7.into(),
+            name: "Fixture".into(),
+            bundle_id: None,
+            process_instance: Some("fixture".into()),
+            presentation: None,
+        };
+        for (subrole, expected) in [
+            ("AXDialog", "dialog"),
+            ("AXSheet", "window"),
+            ("AXPopover", "window"),
+        ] {
+            let mut evidence = super::super::node_evidence::unknown();
+            evidence.role = role_field(
+                Some("AXWindow"),
+                Some(subrole),
+                &NodeAttributeStatus::default(),
+            );
+            let root = ObservedSubtree::new(evidence, Vec::new(), true, Some(0));
+            let snapshot = ObservedTree::from_roots(
+                vec![root],
+                ObservationSource::Application {
+                    app: app.clone(),
+                    surface: SnapshotSurface::Window,
+                },
+                LocatorStats::default(),
+                true,
+            )
+            .unwrap()
+            .into_accessibility_tree()
+            .unwrap();
+            assert_eq!(snapshot.role, expected);
+        }
+    }
+
+    #[test]
     fn failed_subrole_read_cannot_prove_a_canonical_role_or_state() {
         let mut status = NodeAttributeStatus::default();
         status.record_slot_error(

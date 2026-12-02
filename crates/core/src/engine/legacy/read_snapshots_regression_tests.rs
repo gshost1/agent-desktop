@@ -1,5 +1,6 @@
 use crate::engine::legacy::{
-    fake_adapter::FakeAdapter, legacy_engine::LegacyEngine, legacy_home::LegacyHome, read_window,
+    fake_adapter::FakeAdapter, legacy_engine::LegacyEngine, legacy_home::LegacyHome,
+    read_window_refresh,
 };
 use crate::wait::deadline::{VirtualClock, sleep};
 use crate::{
@@ -36,7 +37,7 @@ fn search_and_text_wait_skip_windows_without_ax_and_clear_their_old_bodies() {
     };
 
     fail_next();
-    let hits = engine.search(&app, "Other", None, &deadline).unwrap();
+    let hits = engine.search(&app, "Other", None, &deadline).unwrap().hits;
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].text, "Other");
     let model = engine
@@ -69,7 +70,7 @@ fn search_and_text_wait_skip_windows_without_ax_and_clear_their_old_bodies() {
     fail_next();
     let none_readable = engine
         .with_state(&app, deadline, |live, state, _| {
-            read_window::refresh_on_screen(&engine.adapter, live, state, deadline)
+            read_window_refresh::refresh_on_screen(&engine.adapter, live, state, deadline)
         })
         .unwrap_err();
     assert_eq!(none_readable.code, RefusalCode::ActionNotSupported);

@@ -22,7 +22,7 @@
     ]
   },
   "recording": {
-    "contract_version": 18,
+    "contract_version": 19,
     "calls": [
       {
         "call": {
@@ -36,54 +36,56 @@
           "role": null
         },
         "result": "ok",
-        "value": [
-          {
-            "id": 7,
-            "text": "econ.EM (Econometrics)",
-            "visible": false,
-            "path": [
-              2,
-              3
-            ],
-            "expander": 4
-          },
-          {
-            "id": 6,
-            "text": "See econ.EM for methods.",
-            "visible": true,
-            "path": [
-              2,
-              5
-            ]
-          },
-          {
-            "id": 8,
-            "text": "econ.HE (History)",
-            "visible": false,
-            "path": [
-              2,
-              3
-            ]
-          },
-          {
-            "id": 9,
-            "text": "econ.GN (General Economics)",
-            "visible": false,
-            "path": [
-              2,
-              3
-            ]
-          },
-          {
-            "id": 10,
-            "text": "econ.TH (Theory)",
-            "visible": false,
-            "path": [
-              2,
-              999
-            ]
-          }
-        ]
+        "value": {
+          "hits": [
+            {
+              "id": 7,
+              "text": "econ.EM (Econometrics)",
+              "visible": false,
+              "path": [
+                2,
+                3
+              ],
+              "expander": 4
+            },
+            {
+              "id": 6,
+              "text": "See econ.EM for methods.",
+              "visible": true,
+              "path": [
+                2,
+                5
+              ]
+            },
+            {
+              "id": 8,
+              "text": "econ.HE (History)",
+              "visible": false,
+              "path": [
+                2,
+                3
+              ]
+            },
+            {
+              "id": 9,
+              "text": "econ.GN (General Economics)",
+              "visible": false,
+              "path": [
+                2,
+                3
+              ]
+            },
+            {
+              "id": 10,
+              "text": "econ.TH (Theory)",
+              "visible": false,
+              "path": [
+                2,
+                999
+              ]
+            }
+          ]
+        }
       },
       {
         "call": {

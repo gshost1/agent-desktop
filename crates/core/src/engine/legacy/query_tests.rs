@@ -169,7 +169,7 @@ fn search_reports_block_ancestors_and_the_collapsed_disclosure_for_a_hidden_hit(
     let Item::Control(hidden) = &outline.items[1] else {
         panic!("expected a hidden control");
     };
-    let hits = engine.search(&app, "MATCH", None, &deadline).unwrap();
+    let hits = engine.search(&app, "MATCH", None, &deadline).unwrap().hits;
     assert_eq!(hits.len(), 2);
     assert_eq!(hits[0].id, Some(hidden.id));
     assert_eq!(hits[0].path, [window.id, outline.id]);
@@ -189,6 +189,6 @@ fn search_reports_block_ancestors_and_the_collapsed_disclosure_for_a_hidden_hit(
         .presentation
         .states
         .push(EXPANDED.into());
-    let hits = engine.search(&app, "match", None, &deadline).unwrap();
+    let hits = engine.search(&app, "match", None, &deadline).unwrap().hits;
     assert_eq!(hits[0].expander, None);
 }

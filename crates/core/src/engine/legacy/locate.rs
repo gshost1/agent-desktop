@@ -34,9 +34,10 @@ pub(super) fn window_hint(
     match target {
         Target::Id { id } => model_walk::window_of(model, *id),
         Target::Locate { locator } => locator_window_hint(model, descriptions, locator),
-        Target::Block { label } => block(model, label)
+        Target::Block { label } if model.truncated.is_none() => block(model, label)
             .ok()
             .and_then(|id| model_walk::window_of(model, id)),
+        Target::Block { .. } => None,
     }
 }
 
@@ -52,12 +53,15 @@ pub(super) fn locator_window_hint(
         .as_ref()
         .or(after.as_ref())
         .and_then(|scope| locate_scope::resolve(model, scope).ok())
-        .or_else(
-            || match candidates(model, descriptions, locator).ok()?.as_slice() {
+        .or_else(|| {
+            if model.truncated.is_some() {
+                return None;
+            }
+            match candidates(model, descriptions, locator).ok()?.as_slice() {
                 [id] => Some(*id),
                 _ => None,
-            },
-        )?;
+            }
+        })?;
     model_walk::window_of(model, anchor)
 }
 

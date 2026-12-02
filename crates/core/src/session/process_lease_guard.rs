@@ -28,7 +28,7 @@ impl ProcessLeaseGuard {
             if remaining.is_zero() {
                 return Err(timeout(deadline, contention_count));
             }
-            crate::wait::deadline::sleep(remaining.min(Duration::from_millis(1)));
+            crate::wait::deadline::contention_pause(remaining.min(Duration::from_millis(1)));
         }
     }
 

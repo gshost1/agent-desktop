@@ -22,7 +22,7 @@
     ]
   },
   "recording": {
-    "contract_version": 18,
+    "contract_version": 19,
     "calls": [
       {
         "call": {
@@ -35,7 +35,9 @@
           "scope": 3
         },
         "result": "ok",
-        "value": "Details\nA short description\nFirst\nSecond"
+        "value": {
+          "text": "Details\nA short description\nFirst\nSecond"
+        }
       }
     ]
   }

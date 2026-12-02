@@ -1,11 +1,18 @@
 use crate::{
-    ActionOutcome, ActionReply, AppId, EngineAction, Readback, RefusalCode, Reply, ReplyRefs,
-    ScrollTo, Target, VerbError,
+    ActionOutcome, ActionReply, AdapterError, AppId, EngineAction, EngineError, Readback,
+    RefusalCode, Reply, ReplyRefs, ScrollTo, Target, Truncation, VerbError,
+    WINDOW_INVENTORY_TIMEOUT_KIND,
 };
+
+use std::time::Duration;
 
 use super::{
     act, context::VerbContext, model_target, scroll_direction::ScrollDirection, target, window,
 };
+
+const TRUNCATED_SEARCH_RETRY: Duration = Duration::from_millis(50);
+const CG_STALL_REASON: &str = "core_graphics_window_inventory_stalled";
+const INCOMPLETE_READ_DEADLINE_KIND: &str = "incomplete_read_deadline";
 
 pub fn execute(
     ctx: &mut VerbContext<'_>,
@@ -59,9 +66,7 @@ pub fn execute(
         let moved = matches!(outcome.readback, Some(Readback::Scroll { moved: true, .. }));
         act::record(ctx, &app, &mut reply, outcome);
         let stop = if let Some(text) = until {
-            let result = ctx.engine.search(&app, text, None, ctx.deadline);
-            let hits = ctx.result(result, Some(&app))?;
-            hits.iter().any(|hit| hit.visible) || !moved
+            search_until_conclusive(ctx, &app, text)? || !moved
         } else {
             to_end && end
         };
@@ -76,6 +81,57 @@ fn window_target(ctx: &mut VerbContext<'_>, app: &AppId) -> Result<Target, VerbE
     Ok(Target::Id {
         id: window::select_window(ctx, app, None)?,
     })
+}
+
+fn search_until_conclusive(
+    ctx: &mut VerbContext<'_>,
+    app: &AppId,
+    text: &str,
+) -> Result<bool, VerbError> {
+    let mut incomplete = None;
+    loop {
+        if ctx.deadline.is_expired() {
+            return Err(incomplete_query(ctx, app, incomplete.as_ref()));
+        }
+        let result = ctx.engine.search(app, text, None, ctx.deadline);
+        let hits = ctx.result(result, Some(app))?;
+        let visible = hits.hits.iter().any(|hit| hit.visible);
+        if !hits.hits.is_empty() || hits.truncated.is_none() {
+            return Ok(visible);
+        }
+        incomplete = hits.truncated;
+        crate::wait::deadline::sleep(ctx.deadline.remaining().min(TRUNCATED_SEARCH_RETRY));
+    }
+}
+
+fn incomplete_query(
+    ctx: &mut VerbContext<'_>,
+    app: &AppId,
+    truncated: Option<&Truncation>,
+) -> VerbError {
+    let error: EngineError = match truncated {
+        Some(truncated) if truncated.reason == CG_STALL_REASON => AdapterError::timeout(
+            "CoreGraphics window inventory stalled before the query could rule out a match",
+        )
+        .with_details(serde_json::json!({
+            "kind": WINDOW_INVENTORY_TIMEOUT_KIND,
+            "retryable": true,
+        }))
+        .into(),
+        Some(truncated) => AdapterError::timeout(format!(
+            "The query deadline expired while the read was incomplete: {}",
+            truncated.reason
+        ))
+        .with_details(serde_json::json!({
+            "kind": INCOMPLETE_READ_DEADLINE_KIND,
+            "reason": truncated.reason.as_str(),
+            "nodes_read": truncated.nodes_read,
+            "retryable": true,
+        }))
+        .into(),
+        None => ctx.deadline.timeout_error().into(),
+    };
+    VerbError::engine(error, ctx.session, Some(app))
 }
 
 /// A block takes no ref (§A2), so a refusal naming several blocks with the label lists none: numbering them would
@@ -100,3 +156,7 @@ fn perform(
         refusal
     })
 }
+
+#[cfg(test)]
+#[path = "scroll_tests.rs"]
+mod tests;
