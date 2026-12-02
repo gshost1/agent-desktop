@@ -14,8 +14,8 @@ pub fn execute(
     let app = ctx.current_app()?;
     let role = role.and_then(role_name);
     let result = ctx.engine.search(&app, text, role.as_deref(), ctx.deadline);
-    let hits = ctx.result(result, Some(&app))?.hits;
+    let out = ctx.result(result, Some(&app))?;
     let model = ctx.engine.model(&app, None, ctx.deadline).ok();
-    let (output, refs) = find::render(text, &app, &hits, model.as_ref(), ctx.session);
-    Ok(Reply::Find(hits, output, refs))
+    let (output, refs) = find::render(text, &app, &out, model.as_ref(), ctx.session);
+    Ok(Reply::Find(out.hits, output, refs, out.truncated))
 }

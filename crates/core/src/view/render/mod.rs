@@ -16,6 +16,7 @@ pub(crate) mod read;
 mod row_items;
 mod rows;
 mod token;
+mod truncation;
 
 #[cfg(test)]
 #[path = "measurement_tests.rs"]
