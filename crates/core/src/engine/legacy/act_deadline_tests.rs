@@ -321,3 +321,11 @@ fn slow_settle_polls_cap_each_poll_read() {
         "settle read budgets: {budgets:?}"
     );
 }
+
+#[test]
+fn no_fallible_step_follows_input_dispatch_before_the_outcome() {
+    let source = include_str!("act.rs");
+    let start = source.find("input_sent = true;").unwrap();
+    let end = source[start..].find("Ok(ActionOutcome").unwrap();
+    assert!(!source[start..start + end].contains('?'));
+}
