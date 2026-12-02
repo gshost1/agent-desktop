@@ -372,5 +372,10 @@ fn wait_returns_met_or_a_normal_timeout() {
         .unwrap();
     assert!(!timeout.met);
     assert_eq!(timeout.version, reached.version);
-    assert_eq!(timeout.elapsed_ms, 225);
+    assert!(timeout.elapsed_ms <= 169, "elapsed {}", timeout.elapsed_ms);
+    assert!(
+        deadline.remaining() >= std::time::Duration::from_millis(50),
+        "remaining {:?}",
+        deadline.remaining()
+    );
 }

@@ -235,3 +235,7 @@ fn unchanged(version: u64) -> ChangeSet {
 #[cfg(test)]
 #[path = "wait_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "wait_deadline_tests.rs"]
+mod deadline_tests;
