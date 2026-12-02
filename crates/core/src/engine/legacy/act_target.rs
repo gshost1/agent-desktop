@@ -64,14 +64,26 @@ pub(super) fn refresh_target(
                 return state.history.latest().cloned().ok_or_else(locate::stale);
             }
             let window = state.window_for_node(*id);
-            read_window_refresh::refresh_for_action(adapter, live, state, window, refresh.deadline)
-                .map_err(|error| {
-                    if error.code == RefusalCode::WindowNotFound {
-                        locate::stale()
-                    } else {
-                        error
-                    }
-                })
+            let model = read_window_refresh::refresh_for_action(
+                adapter,
+                live,
+                state,
+                window,
+                refresh.deadline,
+            )
+            .map_err(|error| {
+                if error.code == RefusalCode::WindowNotFound {
+                    locate::stale()
+                } else {
+                    error
+                }
+            })?;
+            if let EngineAction::Drag { to } = refresh.action
+                && matches!(to, Target::Locate { .. } | Target::Block { .. })
+            {
+                ensure_action_evidence(&model, &state.descriptions, to)?;
+            }
+            Ok(model)
         }
         Target::Locate { locator } => {
             let model =

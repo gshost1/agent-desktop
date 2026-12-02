@@ -1,7 +1,7 @@
 use super::locator_description::LocatorDescription;
 use super::{
-    action_settle::net_changes, degraded_inventory, legacy_engine::LegacyEngine, locate,
-    model_walk, read_window_refresh,
+    action_settle::net_changes, legacy_engine::LegacyEngine, locate, model_walk,
+    read_window_refresh,
 };
 use crate::wait::deadline::{now, sleep};
 use crate::{
@@ -87,7 +87,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 state.save(file)?;
                 version = model.version;
                 let base = start.get_or_insert_with(|| model.clone());
-                overflow |= state.observation_busy || degraded_inventory::cg_truncated(&model);
+                overflow |= state.observation_busy || model.truncated.is_some();
                 let mut current = net_changes(state, base, &model);
                 current.overflow |= overflow;
                 changes = Some(current);
@@ -139,8 +139,7 @@ fn met(
             found
         }
         WaitCondition::Gone { target } => {
-            !degraded_inventory::cg_truncated(model)
-                && resolve(model, descriptions, target)?.is_none()
+            model.truncated.is_none() && resolve(model, descriptions, target)?.is_none()
         }
         WaitCondition::Window { title, kind } => model.windows.iter().any(|window| {
             title
@@ -149,12 +148,21 @@ fn met(
                 && kind.is_none_or(|kind| window.kind == kind)
         }),
         WaitCondition::Focus { target } => {
-            resolve(model, descriptions, target)?.is_some_and(|id| model.focused == Some(id))
+            let id = resolve(model, descriptions, target)?;
+            exact_or_complete(model, target) && id.is_some_and(|id| model.focused == Some(id))
         }
-        WaitCondition::State { target, state } => resolve(model, descriptions, target)?
-            .and_then(|id| model_walk::control(model, id))
-            .is_some_and(|control| control.state.states.contains(state)),
+        WaitCondition::State { target, state } => {
+            let id = resolve(model, descriptions, target)?;
+            exact_or_complete(model, target)
+                && id
+                    .and_then(|id| model_walk::control(model, id))
+                    .is_some_and(|control| control.state.states.contains(state))
+        }
     })
+}
+
+fn exact_or_complete(model: &AppModel, target: &Target) -> bool {
+    model.truncated.is_none() || matches!(target, Target::Id { .. })
 }
 
 fn resolve(
@@ -168,7 +176,11 @@ fn resolve(
             if matches!(
                 error.code,
                 RefusalCode::StaleRef | RefusalCode::LocateNotFound
-            ) =>
+            ) || (model.truncated.is_some()
+                && matches!(
+                    error.code,
+                    RefusalCode::LocateScopeNotFound | RefusalCode::LocateNthOutOfRange
+                )) =>
         {
             Ok(None)
         }

@@ -6,9 +6,20 @@ use crate::engine::legacy::{
 };
 use crate::wait::deadline::VirtualClock;
 use crate::{
-    AdapterError, AppId, Deadline, Engine, NodeId, RefusalCode, Target,
+    AdapterError, AppId, Deadline, Engine, EngineLocator, NodeId, RefusalCode, Target,
     WINDOW_INVENTORY_TIMEOUT_KIND, WaitCondition,
 };
+
+fn named(name: &str) -> EngineLocator {
+    EngineLocator::Match {
+        name: Some(name.into()),
+        role: None,
+        text: None,
+        within: None,
+        nth: None,
+        after: None,
+    }
+}
 
 fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -65,6 +76,80 @@ fn a_known_id_that_disappears_still_satisfies_gone() {
         )
         .unwrap();
     assert!(outcome.met);
+}
+
+fn truncated_without_run() -> crate::AccessibilityNode {
+    let mut root = tree("Ready", "axtok1:run");
+    let group = &mut root.children[0];
+    group.children.remove(1);
+    group.children_count = Some(3);
+    group.subtree_truncated = true;
+    root
+}
+
+#[test]
+fn a_gone_wait_never_trusts_a_target_missing_from_a_truncated_read() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    let id = engine.locate(&app, &named("Run"), &deadline).unwrap()[0];
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), truncated_without_run());
+
+    let outcome = engine
+        .wait(
+            &app,
+            &WaitCondition::Gone {
+                target: Target::Id { id },
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert!(!outcome.met);
+    assert!(outcome.changes.overflow);
+}
+
+fn truncated_with_run() -> crate::AccessibilityNode {
+    let mut root = tree("Ready", "axtok1:run");
+    let group = &mut root.children[0];
+    group.children[1].presentation.states = vec!["enabled".into()];
+    group.children_count = Some(3);
+    group.subtree_truncated = true;
+    root
+}
+
+#[test]
+fn a_state_wait_never_trusts_a_unique_locator_match_inside_a_truncated_read() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), truncated_with_run());
+
+    let outcome = engine
+        .wait(
+            &app,
+            &WaitCondition::State {
+                target: Target::Locate {
+                    locator: named("Run"),
+                },
+                state: "enabled".into(),
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert!(!outcome.met);
+    assert!(outcome.changes.overflow);
 }
 
 #[test]
