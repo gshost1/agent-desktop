@@ -19,13 +19,8 @@ pub(crate) fn validate_ref(
 }
 
 pub(crate) fn stale(ctx: &mut VerbContext<'_>, number: RefNumber) -> VerbError {
-    let mut message = format!("{number} is gone");
-    if let Some(identity) = ctx.session.ref_identity(number) {
-        message.push_str(&format!(" (was {identity})"));
-    }
-    let mut error = VerbError::new("stale_ref", message);
-    picture(ctx, &mut error);
-    error
+    let error = VerbError::new("stale_ref", format!("{number} is gone"));
+    ctx.stale_ref(error, None, Some(number))
 }
 
 fn picture(ctx: &mut VerbContext<'_>, error: &mut VerbError) {
@@ -37,17 +32,7 @@ fn picture(ctx: &mut VerbContext<'_>, error: &mut VerbError) {
     let Ok(observation) = ctx.engine.observe(&app, None, cursor, ctx.deadline) else {
         return;
     };
-    let effects = if error.code == "stale_ref" {
-        crate::view::render::picture::render(
-            &observation.model,
-            ctx.session,
-            &[],
-            crate::view::render::options::Options::default(),
-        )
-        .0
-    } else {
-        observation_effects(ctx.session, &app, &observation, cursor)
-    };
+    let effects = observation_effects(ctx.session, &app, &observation, cursor);
     ctx.session.remember_model(&observation.model);
     ctx.session.set_cursor(&app, observation.model.version);
     error.set_tail(Some(effects));

@@ -73,7 +73,8 @@ pub(crate) fn perform(
             _ => None,
         })
         .flatten();
-    let mut converted = ctx.result(Err::<ActionOutcome, _>(error), Some(app));
+    let mut converted =
+        ctx.result_for_target(Err::<ActionOutcome, _>(error), Some(app), Some(target));
     if let (Some(number), Err(error)) = (hidden, &mut converted) {
         error
             .hint

@@ -291,9 +291,15 @@ fn an_engine_stale_ref_tail_moves_the_cursor_without_changing_the_app() {
         count: 1,
         button: PointerButton::Left,
     };
-    let mut tail = observation(&app, vec![control(12, "Save", RoleWord::Button)]);
+    let mut tail = observation(&app, vec![control(13, "Open", RoleWord::Button)]);
     tail.model.version = 9;
-    tail.changes = Some(crate::ChangesSince::Gone);
+    tail.changes = Some(crate::ChangesSince::Changes(crate::ChangeSet {
+        from: 7,
+        to: 9,
+        records: vec![],
+        churn: vec![],
+        overflow: false,
+    }));
     let engine = replay(vec![
         record(
             EngineCall::Model {
@@ -329,10 +335,11 @@ fn an_engine_stale_ref_tail_moves_the_cursor_without_changing_the_app() {
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
     state.set_cursor(&app, 7);
-    state.number(&crate::RefOwner {
+    let number = state.number(&crate::RefOwner {
         app: app.clone(),
         id: NodeId(12),
     });
+    state.remember_ref_identity(number, "[e1 button Save]".into());
     let deadline = Deadline::standard().unwrap();
     let mut ctx = context(&engine, &mut state, &deadline);
     let error = Verb::Click {
@@ -343,7 +350,11 @@ fn an_engine_stale_ref_tail_moves_the_cursor_without_changing_the_app() {
     .execute(&mut ctx)
     .unwrap_err();
     assert_eq!(error.code, "stale_ref");
-    assert!(error.text().contains("page changed: full view"));
+    assert_eq!(error.message, "the element is gone (was [e1 button Save])");
+    let text = error.text();
+    assert!(text.contains("app \"Editor\" window \"Window\""), "{text}");
+    assert!(text.contains("[e2 button Open]"), "{text}");
+    assert!(!text.contains("no visible page change"), "{text}");
     assert_eq!(ctx.session.cursor(&app), Some(9));
     assert_eq!(ctx.session.current_app(), Some(app));
     assert_eq!(engine.remaining(), 0);

@@ -1,6 +1,7 @@
 use crate::{
-    AppId, Deadline, Engine, EngineError, RefusalCode, SessionState, VerbError,
-    view::render::{error::observation_effects, header},
+    AppId, Deadline, Engine, EngineError, RefNumber, RefOwner, RefusalCode, SessionState, Target,
+    VerbError,
+    view::render::{error::observation_effects, header, options::Options, picture},
 };
 
 pub struct VerbContext<'a> {
@@ -50,9 +51,33 @@ impl VerbContext<'_> {
         result: Result<T, EngineError>,
         app: Option<&AppId>,
     ) -> Result<T, VerbError> {
+        self.result_for_target(result, app, None)
+    }
+
+    pub(crate) fn result_for_target<T>(
+        &mut self,
+        result: Result<T, EngineError>,
+        app: Option<&AppId>,
+        target: Option<&Target>,
+    ) -> Result<T, VerbError> {
         result.map_err(|error| {
-            let picture = (error.code == RefusalCode::StaleRef
-                || (error.code == RefusalCode::LocateNotFound && error.candidates.is_empty()))
+            let stale = error.code == RefusalCode::StaleRef;
+            let number = target
+                .and_then(|target| match target {
+                    Target::Id { id } => Some(*id),
+                    _ => None,
+                })
+                .and_then(|id| {
+                    app.and_then(|app| {
+                        self.session.existing(&RefOwner {
+                            app: app.clone(),
+                            id,
+                        })
+                    })
+                });
+            let tail = (!stale
+                && error.code == RefusalCode::LocateNotFound
+                && error.candidates.is_empty())
             .then(|| {
                 let app = app?;
                 let cursor = self.session.cursor(app);
@@ -68,8 +93,42 @@ impl VerbContext<'_> {
                 .flatten();
             let mut error = VerbError::engine_with_model(error, self.session, app, model.as_ref());
             error.set_notes(header::render_notes(&self.session.notes()));
-            error.set_tail(picture);
+            if stale {
+                return self.stale_ref(error, app, number);
+            }
+            error.set_tail(tail);
             error
         })
+    }
+
+    pub(crate) fn stale_ref(
+        &mut self,
+        mut error: VerbError,
+        app: Option<&AppId>,
+        number: Option<RefNumber>,
+    ) -> VerbError {
+        if let Some(number) = number
+            && let Some(identity) = self.session.ref_identity(number)
+        {
+            let suffix = format!(" (was {identity})");
+            if !error.message.contains(&suffix) {
+                error.message.push_str(&suffix);
+            }
+        }
+        error.set_notes(header::render_notes(&self.session.notes()));
+        let app = app.cloned().or_else(|| self.session.current_app());
+        let Some(app) = app else {
+            return error;
+        };
+        let cursor = self.session.cursor(&app);
+        let Ok(observation) = self.engine.observe(&app, None, cursor, self.deadline) else {
+            return error;
+        };
+        let (effects, _) =
+            picture::render(&observation.model, self.session, &[], Options::default());
+        self.session.remember_model(&observation.model);
+        self.session.set_cursor(&app, observation.model.version);
+        error.set_tail(Some(effects));
+        error
     }
 }
