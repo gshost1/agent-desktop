@@ -225,3 +225,17 @@ fn a_menubar_read_is_capped_so_state_can_still_be_saved() {
             .all(|budget| *budget <= 400)
     );
 }
+
+#[test]
+fn poll_reads_group_their_ephemeral_probe_state() {
+    let source = include_str!("read_window.rs");
+    let start = source.find("pub(super) fn read_poll").unwrap();
+    let end = source[start..]
+        .find('{')
+        .map(|index| start + index)
+        .unwrap();
+    let signature = &source[start..end];
+    assert!(signature.contains("poll: WindowPoll"));
+    assert!(!signature.contains("probe_table"));
+    assert!(!source.contains("fn read_inner("));
+}
