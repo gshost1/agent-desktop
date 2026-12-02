@@ -41,7 +41,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     ) -> (Settle, ChangeSet, Option<AppModel>) {
         let started = now();
         let reserve = final_read_reserve(request.deadline);
-        let deadline_bound = request.deadline.remaining() < HARD_CAP;
+        let deadline_bound = request.deadline.remaining() <= HARD_CAP;
         let deadline = settle_deadline(request.deadline, reserve);
         let timing = EngineTiming::start("settle", deadline);
         let mut machine = SettleMachine::new(
@@ -151,9 +151,12 @@ fn final_read_reserve(deadline: Deadline) -> Duration {
 }
 
 fn settle_deadline(deadline: Deadline, reserve: Duration) -> Deadline {
-    deadline
-        .capped(deadline.remaining().saturating_sub(reserve))
-        .capped(HARD_CAP)
+    let remaining = deadline.remaining();
+    if remaining > HARD_CAP {
+        deadline.capped(HARD_CAP)
+    } else {
+        deadline.capped(remaining.saturating_sub(reserve))
+    }
 }
 
 #[cfg(test)]

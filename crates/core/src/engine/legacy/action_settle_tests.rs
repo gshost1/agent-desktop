@@ -44,7 +44,7 @@ fn a_mid_settle_timeout_reports_overflow_even_when_the_app_goes_quiet() {
 }
 
 #[test]
-fn a_deadline_above_the_hard_cap_reports_capped_when_the_reserve_shortens_polling() {
+fn a_deadline_above_the_hard_cap_reports_capped_without_a_reserve_cut() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -75,7 +75,7 @@ fn a_deadline_above_the_hard_cap_reports_capped_when_the_reserve_shortens_pollin
             &deadline,
         )
         .unwrap();
-    assert_eq!(outcome.settle, Settle::Capped { ms: 4_500 });
+    assert_eq!(outcome.settle, Settle::Capped { ms: 5_000 });
 }
 
 fn settle_verified_click(after_dispatch: fn(&FakeAdapter)) -> (ActionOutcome, usize) {
@@ -133,14 +133,24 @@ fn settling_reserves_a_quarter_of_the_original_budget_after_dispatch() {
 }
 
 #[test]
-fn final_read_reserve_is_at_most_1500_ms() {
+fn the_final_read_reserve_does_not_shrink_the_hard_cap() {
     let _clock = VirtualClock::freeze();
     let deadline = Deadline::after(7_000).unwrap();
     sleep(Duration::from_millis(1_000));
 
     let settle = settle_deadline(deadline, final_read_reserve(deadline));
+    assert_eq!(settle.remaining_ms(), 5_000);
     sleep(settle.remaining());
-    assert_eq!(deadline.remaining_ms(), 1_500);
+    assert_eq!(deadline.remaining_ms(), 1_000);
+}
+
+#[test]
+fn the_final_read_reserve_applies_when_the_deadline_is_the_cap() {
+    let _clock = VirtualClock::freeze();
+    let deadline = Deadline::after(5_000).unwrap();
+
+    let settle = settle_deadline(deadline, final_read_reserve(deadline));
+    assert_eq!(settle.remaining_ms(), 3_750);
 }
 
 #[test]
