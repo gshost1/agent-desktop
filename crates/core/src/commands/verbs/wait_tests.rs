@@ -173,24 +173,21 @@ fn a_wait_delta_uses_the_cached_starting_model_for_old_sides() {
         "{text}"
     );
     assert!(!text.contains("page changed: full view"), "{text}");
-    assert_eq!(state.cursor(&app(1, "Editor")), Some(9));
+    assert_eq!(state.cursor(&app(1, "Editor")), Some(8));
     assert_eq!(engine.remaining(), 0);
 }
 
 #[test]
-fn a_wait_delta_without_its_starting_model_falls_back_to_the_full_view() {
+fn a_wait_delta_without_its_starting_model_prints_the_new_side_only() {
     let (text, _, engine) = wait_with_replacement(false);
-    assert!(text.contains("page changed: full view\n"), "{text}");
-    assert!(
-        text.contains("app \"Editor\" window \"Window\"\n"),
-        "{text}"
-    );
+    assert!(text.contains("~ [e1 button Following]"), "{text}");
+    assert!(!text.contains("page changed: full view\n"), "{text}");
     assert!(!text.contains("was [e1 button Follow]"), "{text}");
     assert_eq!(engine.remaining(), 0);
 }
 
 #[test]
-fn a_wait_full_view_fallback_prints_opened_and_closed_records_first() {
+fn a_wait_delta_prints_opened_and_closed_records_first() {
     let app = app(1, "Editor");
     let mut outcome = outcome(true, false);
     outcome.changes.records = vec![
@@ -232,19 +229,15 @@ fn a_wait_full_view_fallback_prints_opened_and_closed_records_first() {
     let text = reply.text().unwrap();
     let opened = text.find("opened sheet \"Save\":").unwrap();
     let closed = text.find("closed menu\n").unwrap();
-    let reason = text.find("page changed: full view\n").unwrap();
-    let view = text.find("app \"Editor\" window \"Window\"\n").unwrap();
-    assert!(
-        opened < closed && closed < reason && reason < view,
-        "{text}"
-    );
+    let text_change = text.find("~ \"3 items\" -> \"4 items\"").unwrap();
+    assert!(opened < closed && closed < text_change, "{text}");
     assert!(text.contains("[e1 button Save]"), "{text}");
-    assert!(!text.contains("~ \"3 items\" -> \"4 items\""), "{text}");
+    assert!(!text.contains("page changed: full view\n"), "{text}");
     assert_eq!(engine.remaining(), 0);
 }
 
 #[test]
-fn wait_observes_atomically_and_matches_cursor_to_rendered_model() {
+fn wait_observes_atomically_without_printing_post_wait_records() {
     let app = app(1, "Editor");
     let mut before = observation(&app, vec![control(23, "Follow", RoleWord::Button)]);
     before.model.version = 7;
@@ -282,12 +275,10 @@ fn wait_observes_atomically_and_matches_cursor_to_rendered_model() {
         .execute(&mut context(&engine, &mut state, &deadline))
         .unwrap();
     let text = reply.text().unwrap();
-    assert!(
-        text.contains("~ [e1 button Following] was [e1 button Follow]"),
-        "{text}"
-    );
-    assert_eq!(state.cursor(&app), Some(9));
-    assert_eq!(state.model(&app, 9).map(|model| model.version), Some(9));
+    assert_eq!(text, "ok wait --text \"Saved\"\n");
+    assert!(!text.contains("Following"), "{text}");
+    assert_eq!(state.cursor(&app), Some(8));
+    assert_eq!(state.model(&app, 8).map(|model| model.version), Some(8));
     assert_eq!(engine.remaining(), 0);
 }
 
