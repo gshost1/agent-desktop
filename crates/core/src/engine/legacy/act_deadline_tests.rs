@@ -83,6 +83,42 @@ fn a_non_menu_action_pre_read_does_not_read_the_menubar() {
 }
 
 #[test]
+fn a_busy_non_menu_action_pre_read_still_skips_the_menubar() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app) = fixture();
+    let deadline = Deadline::standard().unwrap();
+    let mut menubar = minimal_accessibility_node("menubar", "Menu bar");
+    menubar
+        .children
+        .push(minimal_accessibility_node("menuitem", "File"));
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("menubar".into(), menubar);
+    engine
+        .adapter
+        .windows
+        .lock()
+        .unwrap()
+        .retain(|window| window.id == "w-1");
+    engine
+        .with_state(&app, deadline, |_, state, file| {
+            state.observation_busy = true;
+            state.save(file)
+        })
+        .unwrap();
+    let (target, action) = click_run();
+
+    engine.act(&app, &target, &action, &deadline).unwrap();
+
+    let seams = engine.adapter.seams.lock().unwrap();
+    assert_eq!(seams.effects.reads.menubar.count, 0);
+}
+
+#[test]
 fn a_non_menu_action_pre_read_still_activates_renderer_accessibility() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();

@@ -10,6 +10,7 @@ pub(super) enum WindowRead<'a> {
     },
     Observation(Option<NodeId>),
     OnScreen,
+    OnScreenForAction,
     AfterAction {
         target: Option<NodeId>,
         before: &'a AppModel,
@@ -32,7 +33,7 @@ impl WindowRead<'_> {
             Self::ForAction { window, .. } => Ok(window_inventory::select(summaries, window)?
                 .into_iter()
                 .collect()),
-            Self::OnScreen => Ok(summaries
+            Self::OnScreen | Self::OnScreenForAction => Ok(summaries
                 .iter()
                 .filter(|summary| summary.on_screen)
                 .collect()),
@@ -68,6 +69,7 @@ impl WindowRead<'_> {
     pub(super) fn needs_menubar(self) -> bool {
         match self {
             Self::Observation(_) | Self::One(_) | Self::OnScreen => true,
+            Self::OnScreenForAction => false,
             Self::ForAction { needs_menubar, .. } => needs_menubar,
             Self::AfterAction { .. } => false,
         }

@@ -1,4 +1,6 @@
-use super::{app_state::LegacyAppState, live_app::LiveApp, locate, read_window};
+use super::{
+    app_state::LegacyAppState, live_app::LiveApp, locate, read_window, window_read::WindowRead,
+};
 use crate::{AppModel, Deadline, EngineError, EngineLocator, PlatformAdapter, RefusalCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -60,7 +62,8 @@ fn refresh_action_once(
                 deadline,
             );
         }
-        return read_window::refresh_on_screen(adapter, app, state, deadline);
+        return read_window::read(adapter, app, state, WindowRead::OnScreenForAction, deadline)
+            .map(|(model, _)| model);
     }
     let window = state
         .history

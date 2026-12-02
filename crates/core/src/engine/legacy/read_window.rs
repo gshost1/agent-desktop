@@ -13,10 +13,8 @@ use crate::{
 };
 use std::collections::HashSet;
 use std::time::Duration;
-
 const MAX_STALE_READS: u32 = 3;
 const FINAL_AX_READ_RESERVE: Duration = Duration::from_millis(150);
-
 pub(super) fn refresh_locator(
     adapter: &dyn PlatformAdapter,
     app: &LiveApp,
@@ -330,7 +328,10 @@ impl WindowReader<'_, '_> {
         let query_windows = (inventory.accessibility_only
             && matches!(
                 selection,
-                WindowRead::One(_) | WindowRead::ForAction { .. } | WindowRead::OnScreen
+                WindowRead::One(_)
+                    | WindowRead::ForAction { .. }
+                    | WindowRead::OnScreen
+                    | WindowRead::OnScreenForAction
             ))
         .then(|| {
             snapshots
