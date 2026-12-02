@@ -156,9 +156,7 @@ pub(crate) fn render_tail(
             reason = Some("page changed: full view");
         } else if changes.overflow {
             reason = Some("too many changes: full view");
-        } else if outcome_missing
-            || (start_model.is_none() && !changes.records.is_empty() && !authoritative)
-        {
+        } else if outcome_missing || start_model.is_none() {
             reason = Some("page changed: full view");
         }
     }

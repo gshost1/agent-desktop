@@ -147,7 +147,7 @@ fn replacement_wait() -> (
     (app, outcome, before, after)
 }
 
-fn wait_with_replacement(cached: bool) -> (String, crate::MemorySessionState, crate::ReplayEngine) {
+fn wait_with_replacement() -> (String, crate::MemorySessionState, crate::ReplayEngine) {
     let (app, outcome, before, after) = replacement_wait();
     let engine = replay(vec![
         wait_call(&app, &outcome),
@@ -155,10 +155,7 @@ fn wait_with_replacement(cached: bool) -> (String, crate::MemorySessionState, cr
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.seed_cursor(&app, 7);
-    if cached {
-        state.record_view(&before.model);
-    }
+    state.record_view(&before.model);
     let deadline = Deadline::standard().unwrap();
     let reply = Verb::Wait(WaitSpec::Text("Saved".into()))
         .execute(&mut context(&engine, &mut state, &deadline))
@@ -168,7 +165,7 @@ fn wait_with_replacement(cached: bool) -> (String, crate::MemorySessionState, cr
 
 #[test]
 fn a_wait_delta_uses_the_cached_starting_model_for_old_sides() {
-    let (text, state, engine) = wait_with_replacement(true);
+    let (text, state, engine) = wait_with_replacement();
     assert!(
         text.contains("~ [e1 button Following] was [e1 button Follow]"),
         "{text}"
@@ -179,11 +176,38 @@ fn a_wait_delta_uses_the_cached_starting_model_for_old_sides() {
 }
 
 #[test]
-fn a_wait_delta_without_its_starting_model_prints_the_new_side_only() {
-    let (text, _, engine) = wait_with_replacement(false);
-    assert!(text.contains("~ [e1 button Following]"), "{text}");
-    assert!(!text.contains("page changed: full view\n"), "{text}");
-    assert!(!text.contains("was [e1 button Follow]"), "{text}");
+fn a_wait_that_starts_after_the_last_view_without_its_model_falls_back() {
+    let (app, mut outcome, _before, mut after) = replacement_wait();
+    let mut last_seen = observation(&app, vec![control(23, "Follow", RoleWord::Button)]);
+    last_seen.model.version = 1;
+    outcome.version = 6;
+    outcome.changes.from = 5;
+    outcome.changes.to = 6;
+    after.model.version = 6;
+    let engine = replay(vec![
+        wait_call(&app, &outcome),
+        record(
+            EngineCall::Observe {
+                app: app.clone(),
+                window: None,
+                since: Some(5),
+            },
+            after,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.record_view(&last_seen.model);
+    let deadline = Deadline::standard().unwrap();
+    let reply = Verb::Wait(WaitSpec::Text("Saved".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap();
+    let text = reply.text().unwrap();
+    assert!(text.contains("page changed: full view\n"), "{text}");
+    assert!(text.contains("app \"Editor\" window \"Window\""), "{text}");
+    assert!(text.contains("[e1 button Following]"), "{text}");
+    assert!(!text.contains("~ [e1 button Following]"), "{text}");
+    assert_eq!(state.cursor(&app), Some(6));
     assert_eq!(engine.remaining(), 0);
 }
 
@@ -220,9 +244,11 @@ fn a_wait_delta_prints_opened_and_closed_records_first() {
         wait_call(&app, &outcome),
         observed_wait(&app, &outcome, model),
     ]);
+    let mut before = observation(&app, vec![]);
+    before.model.version = 7;
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    state.seed_cursor(&app, 7);
+    state.record_view(&before.model);
     let deadline = Deadline::standard().unwrap();
     let reply = Verb::Wait(WaitSpec::Text("Saved".into()))
         .execute(&mut context(&engine, &mut state, &deadline))

@@ -12,7 +12,18 @@
       "started_ms": 1700000000000
     },
     "refs": [],
-    "notes": []
+    "notes": [],
+    "models": [
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1700000000000
+        },
+        "version": 7,
+        "windows": []
+      }
+    ]
   },
   "recording": {
     "contract_version": 19,
