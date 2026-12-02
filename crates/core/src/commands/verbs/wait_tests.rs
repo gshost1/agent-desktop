@@ -1,6 +1,6 @@
 use crate::{
-    Change, ChangeSet, Deadline, EngineCall, MemorySessionState, NodeId, RoleWord, SessionState,
-    WaitCondition, WaitOutcome,
+    Block, BlockKind, Change, ChangeSet, Deadline, EngineCall, MemorySessionState, NodeId,
+    RoleWord, SessionState, WaitCondition, WaitOutcome, WindowKind, WindowModel,
 };
 
 use super::super::{test_support::*, verb::Verb, wait_spec::WaitSpec};
@@ -173,5 +173,65 @@ fn a_wait_delta_without_its_starting_model_falls_back_to_the_full_view() {
         "{text}"
     );
     assert!(!text.contains("was [e1 button Follow]"), "{text}");
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn a_wait_full_view_fallback_prints_opened_and_closed_records_first() {
+    let app = app(1, "Editor");
+    let mut outcome = outcome(true, false);
+    outcome.changes.records = vec![
+        Change::WindowOpened {
+            window: WindowModel {
+                id: NodeId(50),
+                kind: WindowKind::Sheet,
+                title: "Save".into(),
+                on_screen: true,
+                body: Block {
+                    id: NodeId(51),
+                    kind: BlockKind::Group,
+                    label: None,
+                    items: vec![control(52, "Save", RoleWord::Button)],
+                    rows_below: None,
+                },
+            },
+        },
+        Change::MenuClosed { id: NodeId(60) },
+        Change::Text {
+            id: NodeId(20),
+            old: "3 items".into(),
+            new: "4 items".into(),
+        },
+    ];
+    let mut model = observation(&app, vec![control(12, "Open", RoleWord::Button)]).model;
+    model.version = 9;
+    let engine = replay(vec![
+        wait_call(&app, &outcome),
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            &model,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.set_cursor(&app, 7);
+    let deadline = Deadline::standard().unwrap();
+    let reply = Verb::Wait(WaitSpec::Text("Saved".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap();
+    let text = reply.text().unwrap();
+    let opened = text.find("opened sheet \"Save\":").unwrap();
+    let closed = text.find("closed menu\n").unwrap();
+    let reason = text.find("page changed: full view\n").unwrap();
+    let view = text.find("app \"Editor\" window \"Window\"\n").unwrap();
+    assert!(
+        opened < closed && closed < reason && reason < view,
+        "{text}"
+    );
+    assert!(text.contains("[e1 button Save]"), "{text}");
+    assert!(!text.contains("~ \"3 items\" -> \"4 items\""), "{text}");
     assert_eq!(engine.remaining(), 0);
 }

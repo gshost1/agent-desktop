@@ -46,7 +46,11 @@ pub fn execute(ctx: &mut VerbContext<'_>, spec: WaitSpec) -> Result<Reply, VerbE
     };
     let failure = failure(&failure_spec, ctx);
     let result = ctx.engine.wait(&app, &condition, ctx.deadline);
-    let outcome = ctx.result(result, Some(&app))?;
+    let target = match &condition {
+        WaitCondition::State { target, .. } => Some(target),
+        _ => None,
+    };
+    let outcome = ctx.result_for_target(result, Some(&app), target)?;
     let (effects, refs) = effects(ctx, &app, &outcome)?;
     ctx.session.set_cursor(&app, outcome.version);
     if !outcome.met {
@@ -89,10 +93,13 @@ fn effects(
     let model = ctx.result(result, Some(app))?;
     ctx.session.remember_model(&model);
     if before.is_none() && !outcome.changes.records.is_empty() && !outcome.changes.overflow {
-        let (view, refs) = picture::render(&model, ctx.session, &[], Options::default());
+        let (outside, mut refs) =
+            delta_render::outside_cap(ctx.session, app, None, Some(&model), &outcome.changes);
+        let (view, view_refs) = picture::render(&model, ctx.session, &[], Options::default());
+        refs.0.extend(view_refs.0);
         return Ok((
             Some(format!(
-                "page changed: full view
+                "{outside}page changed: full view
 {view}"
             )),
             refs,

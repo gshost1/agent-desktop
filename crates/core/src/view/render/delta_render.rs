@@ -1,6 +1,9 @@
-use std::{collections::HashSet, fmt::Write};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt::Write,
+};
 
-use crate::{AppId, AppModel, Change, ChangeSet, ReplyRefs, SessionState};
+use crate::{AppId, AppModel, Change, ChangeSet, NodeId, RefNumber, ReplyRefs, SessionState};
 
 use super::{
     delta::Delta,
@@ -32,15 +35,8 @@ pub(crate) fn effects(
         delta.render(changes)
     };
     let identities = delta.identities;
-    let mut ordered: Vec<_> = delta.numbers.refs.into_iter().collect();
-    ordered.sort_unstable_by_key(|(_, number)| *number);
-    let ids: Vec<_> = ordered.iter().map(|(id, _)| *id).collect();
-    let mut refs = assign(session, app, &ids);
-    for (id, identity) in identities {
-        if let Some(number) = refs.0.get(&id) {
-            session.remember_ref_identity(*number, identity);
-        }
-    }
+    let printed = delta.numbers.refs;
+    let mut refs = finish(session, app, printed, identities);
     if changes.overflow {
         out.push_str("too many changes: full view\n");
         if let Some(model) = model {
@@ -50,6 +46,45 @@ pub(crate) fn effects(
         }
     }
     (out, refs)
+}
+
+pub(crate) fn outside_cap(
+    session: &mut dyn SessionState,
+    app: &AppId,
+    before_model: Option<&AppModel>,
+    model: Option<&AppModel>,
+    changes: &ChangeSet,
+) -> (String, ReplyRefs) {
+    let mut delta = Delta {
+        numbers: Numbers::new(session, app),
+        before: DeltaModel(before_model),
+        after: DeltaModel(model),
+        target: None,
+        identities: Vec::new(),
+    };
+    let out = delta.outside_cap(changes);
+    let identities = delta.identities;
+    let printed = delta.numbers.refs;
+    let refs = finish(session, app, printed, identities);
+    (out, refs)
+}
+
+fn finish(
+    session: &mut dyn SessionState,
+    app: &AppId,
+    printed: BTreeMap<NodeId, RefNumber>,
+    identities: Vec<(NodeId, String)>,
+) -> ReplyRefs {
+    let mut ordered: Vec<_> = printed.into_iter().collect();
+    ordered.sort_unstable_by_key(|(_, number)| *number);
+    let ids: Vec<_> = ordered.iter().map(|(id, _)| *id).collect();
+    let refs = assign(session, app, &ids);
+    for (id, identity) in identities {
+        if let Some(number) = refs.0.get(&id) {
+            session.remember_ref_identity(*number, identity);
+        }
+    }
+    refs
 }
 
 impl<'a> Delta<'a, '_> {
