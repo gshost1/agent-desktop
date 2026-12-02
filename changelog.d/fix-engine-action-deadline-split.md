@@ -7,3 +7,4 @@
 * Renderer accessibility activation no longer depends on whether an action needs the menubar.
 * Drag actions refresh their endpoints before delivery so moved controls cannot use stale screen coordinates.
 * Settle reads skip unread list and table rows when the acted target is outside them.
+* Browser row containers use the same settle row-reading classification as lists, tables, and outlines.

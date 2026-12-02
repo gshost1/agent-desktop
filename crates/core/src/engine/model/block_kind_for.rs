@@ -1,4 +1,4 @@
-use crate::{BlockKind, Role};
+use crate::{BlockKind, Role, tree::roles::is_row_container_role};
 
 const ELIDABLE_OTHER_ROLES: &[&str] = &[
     "generic",
@@ -46,47 +46,45 @@ pub(crate) fn is_elidable(kind: &BlockKind) -> bool {
 /// True for container and landmark roles that stay a Block when named even with zero items.
 pub(crate) fn is_container_role(role: &str) -> bool {
     let normalized = role.trim().to_ascii_lowercase();
-    matches!(
-        Role::from_token(&normalized),
-        Role::Alert
-            | Role::AlertDialog
-            | Role::Article
-            | Role::Banner
-            | Role::Complementary
-            | Role::ContentInfo
-            | Role::Dialog
-            | Role::Document
-            | Role::Drawer
-            | Role::Form
-            | Role::Grid
-            | Role::Group
-            | Role::List
-            | Role::ListBox
-            | Role::Main
-            | Role::Menu
-            | Role::Navigation
-            | Role::Outline
-            | Role::Page
-            | Role::Popover
-            | Role::RadioGroup
-            | Role::Region
-            | Role::Row
-            | Role::ScrollArea
-            | Role::Search
-            | Role::Sheet
-            | Role::TabList
-            | Role::TabPanel
-            | Role::Table
-            | Role::Toolbar
-            | Role::WebArea
-    ) || matches!(normalized.as_str(), "menubar" | "tabgroup" | "tree")
+    is_row_container_role(&normalized)
+        || matches!(
+            Role::from_token(&normalized),
+            Role::Alert
+                | Role::AlertDialog
+                | Role::Article
+                | Role::Banner
+                | Role::Complementary
+                | Role::ContentInfo
+                | Role::Dialog
+                | Role::Document
+                | Role::Drawer
+                | Role::Form
+                | Role::Grid
+                | Role::Group
+                | Role::List
+                | Role::ListBox
+                | Role::Main
+                | Role::Menu
+                | Role::Navigation
+                | Role::Outline
+                | Role::Page
+                | Role::Popover
+                | Role::RadioGroup
+                | Role::Region
+                | Role::Row
+                | Role::ScrollArea
+                | Role::Search
+                | Role::Sheet
+                | Role::TabList
+                | Role::TabPanel
+                | Role::Table
+                | Role::Toolbar
+                | Role::WebArea
+        )
+        || matches!(normalized.as_str(), "menubar" | "tabgroup" | "tree")
 }
 
 /// Interactive collection roles that project as a Block holding their interactive descendants.
 pub(crate) fn is_interactive_container_role(role: &str) -> bool {
-    let normalized = role.trim().to_ascii_lowercase();
-    matches!(
-        Role::from_token(&normalized),
-        Role::ListBox | Role::Outline | Role::Table | Role::Grid
-    ) || normalized == "tree"
+    is_row_container_role(role)
 }

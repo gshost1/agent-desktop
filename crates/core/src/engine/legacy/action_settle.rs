@@ -152,11 +152,13 @@ fn target_in_row_container(model: &AppModel, target: NodeId) -> bool {
 }
 
 fn block_has_row_target(block: &Block, target: NodeId, inside_rows: bool) -> bool {
-    let inside_rows = inside_rows
-        || matches!(
-            block.kind,
-            BlockKind::List | BlockKind::Table | BlockKind::Outline | BlockKind::Row
-        );
+    let row_container = match &block.kind {
+        BlockKind::Row => true,
+        BlockKind::List | BlockKind::Table | BlockKind::Outline => true,
+        BlockKind::Other(role) => crate::tree::roles::is_row_container_role(role),
+        _ => false,
+    };
+    let inside_rows = inside_rows || row_container;
     if block.id == target {
         return inside_rows;
     }

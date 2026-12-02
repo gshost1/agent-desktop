@@ -271,6 +271,48 @@ fn settle_reads_rows_when_the_target_is_inside_a_list() {
 }
 
 #[test]
+fn settle_reads_rows_when_the_target_is_inside_a_browser() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut root = tree("Ready", "axtok1:run");
+    let button = root.children[0].children.pop().unwrap();
+    let mut browser = node("browser", "Files");
+    browser.children = vec![button];
+    root.children[0].children = vec![browser];
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), root);
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
+        fake.seams
+            .lock()
+            .unwrap()
+            .effects
+            .renderer
+            .rows_unread
+            .clear();
+    });
+
+    click_run(&engine, &app, deadline);
+
+    let rows = &engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .renderer
+        .rows_unread;
+    assert!(!rows.is_empty());
+    assert!(rows.iter().all(|unread| !*unread), "rows: {rows:?}");
+}
+
+#[test]
 fn a_final_probe_without_a_cg_stall_uses_three_quarters_of_the_final_reserve() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();

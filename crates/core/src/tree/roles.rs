@@ -64,6 +64,21 @@ pub fn is_canonical_role(role: &str) -> bool {
     crate::Role::is_canonical(role)
 }
 
+/// Returns true for canonical roles whose items are rows or row-like cells.
+/// These are the collection roles platform walks may read after the rest of a window.
+pub fn is_row_container_role(role: &str) -> bool {
+    let normalized = role.trim().to_ascii_lowercase();
+    matches!(
+        crate::Role::from_token(&normalized),
+        crate::Role::List
+            | crate::Role::ListBox
+            | crate::Role::Table
+            | crate::Role::Grid
+            | crate::Role::Outline
+            | crate::Role::Browser
+    ) || normalized == "tree"
+}
+
 /// Returns true for roles whose checked/unchecked state can be queried and set.
 pub fn is_toggleable_role(role: &str) -> bool {
     matches!(
