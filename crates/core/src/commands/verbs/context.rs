@@ -134,14 +134,19 @@ impl VerbContext<'_> {
                     app.and_then(|app| {
                         let live = live_model.cloned();
                         let cached = self.session.latest_model(app);
-                        let complete = live.as_ref().or(cached.as_ref()).is_some_and(|model| {
+                        let target_node =
+                            crate::response::reply::verb_error::refusal_node(&error, target);
+                        let complete = |model: &crate::AppModel| {
                             error
                                 .candidates
                                 .iter()
                                 .all(|id| super::model_target::control_at(model, *id).is_some())
-                        });
-                        live.or(cached)
-                            .filter(|_| complete)
+                                && target_node.is_none_or(|id| {
+                                    super::model_target::control_at(model, id).is_some()
+                                })
+                        };
+                        live.filter(complete)
+                            .or_else(|| cached.filter(complete))
                             .or_else(|| self.engine.model(app, None, self.deadline).ok())
                     })
                 })

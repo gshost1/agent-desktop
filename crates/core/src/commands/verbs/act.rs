@@ -5,6 +5,7 @@ use crate::{
 };
 
 use super::{
+    action_error,
     context::VerbContext,
     target::{resolve, validate_ref},
     target_spec::TargetSpec,
@@ -63,7 +64,7 @@ pub(crate) fn perform_with_before(
     let result = ctx.engine.act(app, target, action, ctx.deadline);
     let error = match result {
         Ok(outcome) => return Ok(outcome),
-        Err(error) => error,
+        Err(error) => action_error::refusal_context(error, target, action),
     };
     let hidden = (error.code == RefusalCode::ElementHidden)
         .then(|| match target {

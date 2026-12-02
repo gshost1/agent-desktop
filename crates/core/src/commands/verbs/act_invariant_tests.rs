@@ -86,7 +86,6 @@ fn refusal_case(
     role: RoleWord,
     name: &str,
     code: RefusalCode,
-    operation: &str,
 ) -> (String, crate::ReplayEngine) {
     let app = app(1, "Editor");
     let before = observation(&app, vec![control(12, name, role)]);
@@ -97,8 +96,11 @@ fn refusal_case(
     let error = EngineError {
         code,
         message: "engine refusal without surface refs".into(),
-        candidates: vec![],
-        details: Some(serde_json::json!({"operation": operation, "node_id": 12})),
+        candidates: match &recorded_target {
+            Target::Locate { .. } => vec![NodeId(12)],
+            _ => vec![],
+        },
+        details: None,
     };
     let engine = replay(vec![
         record(
@@ -165,11 +167,10 @@ fn engine_refusals_mint_surface_refs_never_pass_through() {
             RoleWord::Item,
             "Preview",
             RefusalCode::ActionNotSupported,
-            "expand",
         );
         assert_eq!(
             text,
-            "error action_not_supported: [e1 item Preview] takes no expand\n"
+            "error action_not_supported: [e1 item Preview] takes no click\n"
         );
         assert_eq!(engine.remaining(), 0);
     }
@@ -201,11 +202,10 @@ fn engine_refusals_mint_surface_refs_never_pass_through() {
             RoleWord::Button,
             "Bold",
             RefusalCode::ActionFailed,
-            "press",
         );
         assert_eq!(
             text,
-            "error action_failed: Editor refused the press on [e1 button Bold]\n"
+            "error action_failed: Editor refused the click on [e1 button Bold]\n"
         );
         assert_eq!(engine.remaining(), 0);
     }
@@ -323,5 +323,68 @@ fn stale_ref_all_paths_attach_was_identity_and_view() {
     .execute(&mut context(&engine, &mut state, &deadline))
     .unwrap_err();
     assert_stale_view(&error.text(), &state, &app, false);
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn a_target_refusal_falls_back_to_a_fresh_model_when_the_cached_view_lacks_it() {
+    let app = app(1, "Editor");
+    let locator = crate::EngineLocator::Match {
+        name: Some("Preview".into()),
+        role: None,
+        text: None,
+        within: None,
+        nth: None,
+        after: None,
+    };
+    let click = crate::EngineAction::Click {
+        count: 1,
+        button: crate::PointerButton::Left,
+    };
+    let target = Target::Locate {
+        locator: locator.clone(),
+    };
+    let error = EngineError {
+        code: RefusalCode::ActionNotSupported,
+        message: "engine refusal without surface refs".into(),
+        candidates: vec![],
+        details: Some(serde_json::json!({"node_id": 12, "operation": "click"})),
+    };
+    let engine = replay(vec![
+        RecordedCall {
+            call: EngineCall::Act {
+                app: app.clone(),
+                target,
+                action: click,
+            },
+            result: RecordedResult::Err { error },
+        },
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(&app, vec![control(12, "Preview", RoleWord::Item)]).model,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.record_view(&observation(&app, vec![]).model);
+    let deadline = Deadline::standard().unwrap();
+    let error = Verb::Click {
+        target: TargetSpec::Name {
+            name: "Preview".into(),
+            role: None,
+            qualifier: None,
+        },
+        double: false,
+        right: false,
+    }
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap_err();
+    assert_eq!(
+        error.text(),
+        "error action_not_supported: [e1 item Preview] takes no click\n"
+    );
     assert_eq!(engine.remaining(), 0);
 }

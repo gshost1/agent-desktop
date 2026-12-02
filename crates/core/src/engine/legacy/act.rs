@@ -1,10 +1,10 @@
 use super::{
-    action_for, action_settle::ActionSettle, app_state::LegacyAppState, degraded_inventory,
-    delivery_for, legacy_engine::LegacyEngine, live_app::LiveApp, locate, locate_read, model_walk,
-    press, read_window, scroll_target, window_inventory,
+    act_readback::readback, action_for, action_settle::ActionSettle, app_state::LegacyAppState,
+    degraded_inventory, delivery_for, legacy_engine::LegacyEngine, live_app::LiveApp, locate,
+    locate_read, model_walk, press, read_window, scroll_target, window_inventory,
 };
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
-use crate::tree::state::{SECURE, SECURE_VALUE_MASK, has_state};
+use crate::tree::state::{SECURE, has_state};
 use crate::wait::deadline::enter_scope;
 use crate::{
     Action, ActionOutcome, ActionRequest, ActionResult, AdapterError, AppId, AppModel,
@@ -83,17 +83,20 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 let id = locate::resolve(&before, &state.descriptions, target)?;
                 let window = model_walk::window_of(&before, id);
                 let combo = action_for::key_combo(&self.adapter, key)?;
-                let lease = press::prepare(&self.adapter, live, deadline)?;
+                let lease = press::prepare(&self.adapter, live, deadline)
+                    .map_err(|error| action_for::targeted(error, id, action))?;
                 let focused = if *in_target {
                     None
                 } else {
-                    press::focused_window(&self.adapter, live, &mut state.table, lease.deadline())?
+                    press::focused_window(&self.adapter, live, &mut state.table, lease.deadline())
+                        .map_err(|error| action_for::targeted(error, id, action))?
                 };
                 let adapter_window = window
                     .filter(|_| *in_target)
                     .map(|id| state.window_id(id).ok_or_else(locate::stale))
                     .transpose()?;
-                let delivery = press::deliver(&self.adapter, live, adapter_window, &combo, &lease)?;
+                let delivery = press::deliver(&self.adapter, live, adapter_window, &combo, &lease)
+                    .map_err(|error| action_for::targeted(error, id, action))?;
                 let settle_window = focused.or(window);
                 let target = if *in_target {
                     id
@@ -119,16 +122,24 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     after: suffix,
                 } = action
                 {
-                    let entry = action_for::entry(state, id)?;
+                    let entry = action_for::entry_for(state, id, action)?;
                     if has_state(&entry.capabilities.states, SECURE) {
-                        return Err(action_for::unsupported(
+                        return Err(action_for::unsupported_for(
                             "Text selection is unavailable for secure fields",
+                            id,
+                            action,
                         ));
                     }
                     let handle = self
                         .adapter
                         .resolve_element_strict(entry, deadline)
-                        .map_err(|error| delivery_for::adapter_refusal(&live.info.name, error))?;
+                        .map_err(|error| {
+                            action_for::targeted(
+                                delivery_for::adapter_refusal(&live.info.name, error),
+                                id,
+                                action,
+                            )
+                        })?;
                     let request = SelectTextRequest {
                         text: text.clone(),
                         before: prefix.clone(),
@@ -138,13 +149,14 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     let delivery = delivery_for::result(
                         &live.info.name,
                         self.adapter.select_text(&handle, &request, deadline),
-                    )?;
+                    )
+                    .map_err(|error| action_for::targeted(error, id, action))?;
                     (model_walk::window_of(&before, id), delivery)
                 } else {
-                    action_for::entry(state, dispatch)?;
+                    action_for::entry_for(state, dispatch, action)?;
                     let (dispatch_id, mapped) =
                         action_for::action(&self.adapter, &before, state, dispatch, action)?;
-                    let entry = action_for::entry(state, dispatch_id)?;
+                    let entry = action_for::entry_for(state, dispatch_id, action)?;
                     let window = model_walk::window_of(&before, dispatch_id);
                     live.verify(&self.adapter, deadline)?;
                     let mapped_is_scroll = matches!(mapped, Action::Scroll(..));
@@ -153,7 +165,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     let request = action_for::request(&context, mapped, deadline);
                     let delivery = if scroll {
                         let (delivery, position) =
-                            scroll_block(&self.adapter, live, entry, request, deadline)?;
+                            scroll_block(&self.adapter, live, entry, request, deadline)
+                                .map_err(|error| action_for::targeted(error, dispatch_id, action))?;
                         scroll_position = position;
                         delivery
                     } else {
@@ -176,7 +189,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                             scroll_position = position;
                             delivery
                         } else {
-                            delivery_for::result(&live.info.name, result)?
+                            delivery_for::result(&live.info.name, result)
+                                .map_err(|error| action_for::targeted(error, dispatch_id, action))?
                         }
                     };
                     (window, delivery)
@@ -270,8 +284,10 @@ fn block_dispatch(
             if model_walk::inside(model, id, *child) {
                 Ok(*child)
             } else {
-                Err(action_for::unsupported(
+                Err(action_for::unsupported_for(
                     "Scroll destination is outside the target block",
+                    id,
+                    action,
                 ))
             }
         }
@@ -284,11 +300,17 @@ fn block_dispatch(
                 }
             });
             first.ok_or_else(|| {
-                action_for::unsupported("Scrollable block has no actionable descendant")
+                action_for::unsupported_for(
+                    "Scrollable block has no actionable descendant",
+                    id,
+                    action,
+                )
             })
         }
-        _ => Err(action_for::unsupported(
+        _ => Err(action_for::unsupported_for(
             "Action requires an actionable element",
+            id,
+            action,
         )),
     }
 }
@@ -353,28 +375,6 @@ fn scroll_readback((moved, at_end): ScrollPosition) -> Option<Readback> {
             at_end: true,
         }),
         (None, _) => None,
-    }
-}
-
-fn readback(model: &AppModel, id: NodeId, action: &EngineAction) -> Option<Readback> {
-    match action {
-        EngineAction::Fill { .. } | EngineAction::Type { .. } | EngineAction::Select { .. } => {
-            let control = model_walk::control(model, id)?;
-            let value = control.value.as_deref()?;
-            let value = if has_state(&control.state.states, SECURE) {
-                if value.trim().is_empty() {
-                    return None;
-                }
-                SECURE_VALUE_MASK
-            } else {
-                value
-            };
-            Some(Readback::Value {
-                value: value.to_owned(),
-            })
-        }
-        EngineAction::Focus => model.focused.map(|id| Readback::Focus { id }),
-        _ => None,
     }
 }
 

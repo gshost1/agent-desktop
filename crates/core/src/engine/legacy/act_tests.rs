@@ -223,6 +223,33 @@ fn menu_press_uses_the_menubar_id_when_available() {
 }
 
 #[test]
+fn action_refusals_after_locating_carry_the_target_and_operation() {
+    let _home = LegacyHome::new();
+    let (engine, app, deadline) = fixture();
+    let locator = EngineLocator::Match {
+        name: Some("Run".into()),
+        role: None,
+        text: None,
+        within: None,
+        nth: None,
+        after: None,
+    };
+    let id = engine.locate(&app, &locator, &deadline).unwrap()[0];
+    let action = EngineAction::Click {
+        count: 2,
+        button: PointerButton::Right,
+    };
+    let error = engine
+        .act(&app, &Target::Locate { locator }, &action, &deadline)
+        .unwrap_err();
+    assert_eq!(error.code, RefusalCode::ActionNotSupported);
+    let details = error.details.unwrap();
+    assert_eq!(details["node_id"], id.0);
+    assert_eq!(details["operation"], "right-click");
+    assert!(engine.adapter.actions.lock().unwrap().is_empty());
+}
+
+#[test]
 fn menu_path_refusals_preserve_codes_without_dispatching_a_press() {
     let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();

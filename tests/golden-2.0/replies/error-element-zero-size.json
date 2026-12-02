@@ -94,10 +94,7 @@
         "error": {
           "code": "element_zero_size",
           "message": "the element refused the action",
-          "candidates": [],
-          "details": {
-            "node_id": 12
-          }
+          "candidates": []
         }
       }
     ]

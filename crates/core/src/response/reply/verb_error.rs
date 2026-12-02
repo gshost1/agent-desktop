@@ -28,6 +28,38 @@ pub(crate) struct ErrorRender {
     tail: Option<String>,
 }
 
+pub(crate) fn refusal_node(error: &EngineError, target: Option<&Target>) -> Option<NodeId> {
+    error
+        .details
+        .as_ref()
+        .and_then(|details| details.get("node_id"))
+        .and_then(Value::as_u64)
+        .map(NodeId)
+        .or(match target {
+            Some(Target::Id { id }) => Some(*id),
+            _ => None,
+        })
+        .or(match error.candidates.as_slice() {
+            [id] if matches!(
+                error.code,
+                RefusalCode::ElementDisabled
+                    | RefusalCode::ElementHidden
+                    | RefusalCode::ElementReadonly
+                    | RefusalCode::ElementZeroSize
+                    | RefusalCode::ElementNotPressable
+                    | RefusalCode::NotEditable
+                    | RefusalCode::ActionFailed
+                    | RefusalCode::ActionNotSupported
+                    | RefusalCode::OptionUnavailable
+                    | RefusalCode::OptionAmbiguous
+            ) =>
+            {
+                Some(*id)
+            }
+            _ => None,
+        })
+}
+
 impl VerbError {
     pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
@@ -108,17 +140,11 @@ impl VerbError {
         target: Option<&Target>,
     ) -> Self {
         let code = error.code;
-        let candidates = error.candidates;
-        let node = error
-            .details
-            .as_ref()
-            .and_then(|details| details.get("node_id"))
-            .and_then(Value::as_u64)
-            .map(NodeId)
-            .or(match target {
-                Some(Target::Id { id }) => Some(*id),
-                _ => None,
-            });
+        let node = refusal_node(&error, target);
+        let mut candidates = error.candidates;
+        if node.is_some() && candidates.len() == 1 && node == candidates.first().copied() {
+            candidates.clear();
+        }
         let control = node.and_then(|id| {
             model.and_then(|model| control_at(model, id).map(|control| (id, control)))
         });
@@ -143,7 +169,7 @@ impl VerbError {
                 .as_ref()
                 .and_then(|details| details.get("operation"))
                 .and_then(Value::as_str)
-                .unwrap_or(error.message.as_str());
+                .unwrap_or("action");
             match code {
                 RefusalCode::ElementDisabled => {
                     result.message = format!("{delta} is disabled");

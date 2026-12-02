@@ -265,7 +265,14 @@ fn adapter_refusal_kinds_reach_the_action_outcome() {
         *engine.adapter.next_action.lock().unwrap() = Some(Err(error));
         let error = engine.act(&app, &target, &click(), &deadline).unwrap_err();
         assert_eq!(error.code, code);
-        assert_eq!(error.details, Some(details));
+        let got = error.details.unwrap();
+        assert_eq!(got["kind"], details["kind"]);
+        if code == RefusalCode::ElementDisabled {
+            assert!(got["node_id"].is_u64());
+            assert_eq!(got["operation"], "click");
+        } else {
+            assert!(got.get("node_id").is_none());
+        }
     }
 }
 

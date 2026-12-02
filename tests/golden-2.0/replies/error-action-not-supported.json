@@ -94,11 +94,7 @@
         "error": {
           "code": "action_not_supported",
           "message": "the element refused the action",
-          "candidates": [],
-          "details": {
-            "node_id": 12,
-            "operation": "expand"
-          }
+          "candidates": []
         }
       }
     ]

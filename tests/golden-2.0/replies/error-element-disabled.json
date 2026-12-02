@@ -97,10 +97,7 @@
         "error": {
           "code": "element_disabled",
           "message": "the element refused the action",
-          "candidates": [],
-          "details": {
-            "node_id": 12
-          }
+          "candidates": []
         }
       }
     ]

@@ -144,7 +144,8 @@ fn perform(
         return act::perform_with_before(ctx, app, target, action, before);
     }
     let result = ctx.engine.act(app, target, action, ctx.deadline);
-    result.map_err(|mut error| {
+    result.map_err(|error| {
+        let mut error = super::action_error::refusal_context(error, target, action);
         error.candidates.clear();
         let ambiguous = error.code == RefusalCode::LocateAmbiguous;
         let mut refusal = VerbError::engine_with_model(error, ctx.session, Some(app), before);

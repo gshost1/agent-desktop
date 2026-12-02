@@ -94,11 +94,7 @@
         "error": {
           "code": "action_failed",
           "message": "the element refused the action",
-          "candidates": [],
-          "details": {
-            "node_id": 12,
-            "operation": "press"
-          }
+          "candidates": []
         }
       }
     ]

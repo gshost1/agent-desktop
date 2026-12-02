@@ -219,7 +219,13 @@ fn assert_unsent_focus_refusal(focused: bool, refusal: AdapterError) {
             app.name
         ),
     );
-    assert_eq!(error.details, details);
+    let got = error.details.unwrap();
+    let expected = details.unwrap();
+    for (key, value) in expected.as_object().unwrap() {
+        assert_eq!(&got[key], value);
+    }
+    assert_eq!(got["operation"], "press");
+    assert!(got["node_id"].is_u64());
     let seams = engine.adapter.seams.lock().unwrap();
     assert!(seams.effects.system.app_keys.is_empty());
     assert!(seams.effects.system.window_keys.is_empty());

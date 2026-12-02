@@ -98,10 +98,7 @@
         "error": {
           "code": "element_readonly",
           "message": "the element refused the action",
-          "candidates": [],
-          "details": {
-            "node_id": 12
-          }
+          "candidates": []
         }
       }
     ]

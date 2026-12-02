@@ -5,6 +5,7 @@ pub mod action_step;
 pub mod action_step_outcome;
 pub mod capability;
 pub(crate) mod delivery_semantics;
+pub(crate) mod engine_action_operation;
 pub(crate) mod headed_focus;
 pub(crate) mod headed_requirement;
 pub mod interaction_policy;

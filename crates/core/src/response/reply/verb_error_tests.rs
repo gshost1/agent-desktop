@@ -100,3 +100,99 @@ fn non_control_candidates_print_without_refs_or_numbers() {
     assert_eq!(error.details.unwrap()["candidates"], json!(["e1"]));
     assert_eq!(state.next_number().to_string(), "e2");
 }
+
+#[test]
+fn a_target_refusal_without_operation_details_does_not_use_the_message_as_the_operation() {
+    let app = crate::AppId {
+        pid: 1,
+        name: "Editor".into(),
+        bundle_id: None,
+        started_ms: 1,
+    };
+    let model: AppModel = serde_json::from_value(json!({
+        "app": app,
+        "version": 7,
+        "windows": [{
+            "id": 10,
+            "kind": "window",
+            "title": "Window",
+            "on_screen": true,
+            "body": {"id": 11, "kind": "group", "label": null, "rows_below": null, "items": [
+                {"type": "control", "id": 32, "stable": {"key": "save", "ambiguous": false},
+                 "name": "Save", "role": "button", "value": null, "rebound": false,
+                 "state": {"states": [], "options": null, "actions": [], "visible": true}}
+            ]}
+        }],
+        "menubar": null,
+        "focused": null,
+        "truncated": null
+    }))
+    .unwrap();
+    let error = EngineError {
+        code: RefusalCode::ActionFailed,
+        message: "Element is not actionable".into(),
+        candidates: Vec::new(),
+        details: None,
+    };
+    let mut state = MemorySessionState::new();
+    let error = VerbError::engine_for_target(
+        error,
+        &mut state,
+        Some(&app),
+        Some(&model),
+        Some(&crate::Target::Id { id: NodeId(32) }),
+    );
+    assert_eq!(
+        error.message,
+        "Editor refused the action on [e1 button Save]"
+    );
+}
+
+#[test]
+fn a_single_action_refusal_candidate_can_supply_the_target_identity() {
+    let app = crate::AppId {
+        pid: 1,
+        name: "Editor".into(),
+        bundle_id: None,
+        started_ms: 1,
+    };
+    let model: AppModel = serde_json::from_value(json!({
+        "app": app,
+        "version": 7,
+        "windows": [{
+            "id": 10,
+            "kind": "window",
+            "title": "Window",
+            "on_screen": true,
+            "body": {"id": 11, "kind": "group", "label": null, "rows_below": null, "items": [
+                {"type": "control", "id": 32, "stable": {"key": "save", "ambiguous": false},
+                 "name": "Save", "role": "button", "value": null, "rebound": false,
+                 "state": {"states": [], "options": null, "actions": [], "visible": true}}
+            ]}
+        }],
+        "menubar": null,
+        "focused": null,
+        "truncated": null
+    }))
+    .unwrap();
+    let error = EngineError {
+        code: RefusalCode::ActionNotSupported,
+        message: "Element is not actionable".into(),
+        candidates: vec![NodeId(32)],
+        details: None,
+    };
+    let target = crate::Target::Locate {
+        locator: crate::EngineLocator::Match {
+            name: Some("Save".into()),
+            role: None,
+            text: None,
+            within: None,
+            nth: None,
+            after: None,
+        },
+    };
+    let mut state = MemorySessionState::new();
+    let error =
+        VerbError::engine_for_target(error, &mut state, Some(&app), Some(&model), Some(&target));
+    assert_eq!(error.message, "[e1 button Save] takes no action");
+}
