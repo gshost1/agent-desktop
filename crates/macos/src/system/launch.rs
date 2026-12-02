@@ -98,7 +98,10 @@ fn activate_running(pid: i32, instance: &str, deadline: Deadline) -> Result<(), 
         .with_details(serde_json::json!({ "pid": pid, "complete": false }))
         .with_disposition(DeliverySemantics::not_delivered()));
     }
-    crate::system::focus::ensure_app_focused(pid, deadline)
+    let pid = agent_desktop_core::ProcessId::try_from(pid)
+        .map_err(|_| AdapterError::internal("Running process identifier is out of range"))?;
+    let process = agent_desktop_core::ProcessIdentity::new(pid, instance);
+    crate::system::focus::focus_process(&process, deadline)
 }
 
 fn joined_notes(notes: [Option<String>; 2]) -> Option<String> {

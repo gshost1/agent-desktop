@@ -1,4 +1,7 @@
 use agent_desktop_core::{AdapterError, Deadline, Direction};
+use std::time::Duration;
+
+const POSITION_PROBE_BUDGET: Duration = Duration::from_millis(250);
 
 use crate::tree::AXElement;
 
@@ -39,7 +42,8 @@ pub(crate) fn primary_scroll_area(
                 .ok()
                 .flatten();
             let area = frame.map_or(0.0, |frame| frame.width * frame.height);
-            let position = super::scroll_page::capture_position(&candidate, direction, deadline);
+            let probe = deadline.capped(POSITION_PROBE_BUDGET);
+            let position = super::scroll_page::capture_position(&candidate, direction, probe);
             candidates.push((candidate.clone(), area, position.at_end != Some(true)));
         }
         current = super::scroll_read::element(&candidate, "AXParent", deadline)?;
