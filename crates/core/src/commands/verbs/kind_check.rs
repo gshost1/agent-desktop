@@ -1,4 +1,4 @@
-use crate::{AppId, RoleWord, Target, VerbError};
+use crate::{AppId, RoleWord, Target, VerbError, view::render::literal};
 
 use super::{context::VerbContext, model_target, target, target_spec::TargetSpec};
 
@@ -74,13 +74,30 @@ pub(crate) fn resolve_control(
     let result = ctx.engine.model(&app, None, ctx.deadline);
     let model = ctx.result(result, Some(&app))?;
     let Some(control) = model_target::control_at(&model, id) else {
-        return Ok((app, resolved, RoleWord::Item));
+        return Err(missing_control(spec));
     };
     let role = control.role;
     if !kind.accepts(role) || (role == RoleWord::Menuitem && !checkable_menuitem(control)) {
         return Err(kind.refusal(role));
     }
     Ok((app, Target::Id { id }, role))
+}
+
+fn missing_control(spec: &TargetSpec) -> VerbError {
+    let target = match spec {
+        TargetSpec::Ref(text) => text.clone(),
+        TargetSpec::Name { name, role, .. } => {
+            let name = literal::quote(&literal::one_line(name));
+            match role.and_then(target::role_name) {
+                Some(role) => format!("{role} {name}"),
+                None => name,
+            }
+        }
+        TargetSpec::Menu(segments) => literal::quote(&segments.join(" > ")),
+    };
+    let mut error = VerbError::new("locate_not_found", format!("no control matches {target}"));
+    error.hint = Some("deskref snap".into());
+    error
 }
 
 fn checkable_menuitem(control: &crate::Control) -> bool {

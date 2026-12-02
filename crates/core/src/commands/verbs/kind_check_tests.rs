@@ -1,4 +1,7 @@
-use crate::{Deadline, EngineCall, MemorySessionState, NodeId, RefOwner, RoleWord, SessionState};
+use crate::{
+    Deadline, EngineCall, EngineLocator, MemorySessionState, NodeId, RefOwner, RoleWord,
+    SessionState,
+};
 
 use super::super::{target_spec::TargetSpec, test_support::*, verb::Verb};
 
@@ -149,5 +152,74 @@ fn a_menuitem_with_positive_checkability_evidence_is_checked() {
     Verb::Check(TargetSpec::Ref("e1".into()))
         .execute(&mut context(&engine, &mut state, &deadline))
         .unwrap();
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn a_named_control_absent_from_the_model_is_not_sent_input() {
+    let app = app(1, "Editor");
+    let locator = EngineLocator::Match {
+        name: Some("Edit".into()),
+        role: None,
+        text: None,
+        within: None,
+        nth: None,
+        after: None,
+    };
+    let engine = replay(vec![
+        record(
+            EngineCall::Locate {
+                app: app.clone(),
+                locator,
+            },
+            vec![NodeId(12)],
+        ),
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(&app, vec![]).model,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    let deadline = Deadline::standard().unwrap();
+    let error = Verb::Check(TargetSpec::Name {
+        name: "Edit".into(),
+        role: None,
+        qualifier: None,
+    })
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap_err();
+    assert_eq!(error.code, "locate_not_found");
+    assert_eq!(error.message, "no control matches \"Edit\"");
+    assert_eq!(error.hint.as_deref(), Some("deskref snap"));
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn a_ref_absent_from_the_model_is_not_sent_input() {
+    let app = app(1, "Editor");
+    let engine = replay(vec![record(
+        EngineCall::Model {
+            app: app.clone(),
+            window: None,
+        },
+        observation(&app, vec![]).model,
+    )]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.number(&RefOwner {
+        app,
+        id: NodeId(12),
+    });
+    let deadline = Deadline::standard().unwrap();
+    let error = Verb::Check(TargetSpec::Ref("e1".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap_err();
+    assert_eq!(error.code, "locate_not_found");
+    assert_eq!(error.message, "no control matches e1");
+    assert_eq!(error.hint.as_deref(), Some("deskref snap"));
     assert_eq!(engine.remaining(), 0);
 }
