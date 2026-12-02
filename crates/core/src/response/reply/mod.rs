@@ -1,5 +1,6 @@
 pub(crate) mod action_reply;
 pub(crate) mod app_windows;
+pub(crate) mod menu_path_error;
 pub(crate) mod note_reply;
 pub(crate) mod reply_refs;
 pub(crate) mod step_reply;

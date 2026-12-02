@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use crate::{
     AppId, AppModel, EngineError, Item, NodeId, RefOwner, RefusalCode, SessionError, SessionState,
     Target,
+    response::reply::menu_path_error,
     view::render::{error::candidate_token, literal, token},
 };
 
@@ -161,6 +162,9 @@ impl VerbError {
             (control.clone(), number)
         });
         let mut result = Self::refusal(code, error.message.clone());
+        if let Some(message) = menu_path_error::message(error.details.as_ref()) {
+            result.message = message;
+        }
         if let (Some(app), Some((control, number))) = (app, target_token.as_ref()) {
             let identity = token::identity(control, *number);
             let delta = token::delta(control, *number);

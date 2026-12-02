@@ -36,6 +36,7 @@ pub(crate) mod locate;
 mod locate_read;
 pub(crate) mod locate_scope;
 pub(crate) mod locator_description;
+pub(crate) mod menu_path_error;
 pub(crate) mod merge_refs;
 pub(crate) mod model_walk;
 pub(crate) mod name_match;

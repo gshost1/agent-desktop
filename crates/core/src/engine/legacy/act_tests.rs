@@ -68,6 +68,29 @@ fn refused(kind: &str) -> AdapterError {
         .unsent()
 }
 
+fn mac_menu_refusal(kind: &str) -> AdapterError {
+    let (code, message, details) = match kind {
+        "menu_path_not_found" => (
+            crate::ErrorCode::ElementNotFound,
+            "Menu path segment 2 \"Export…\" is not in that menu",
+            serde_json::json!({"kind": kind, "segment": 1, "available": ["New", "Open…", "Save"], "retryable": false}),
+        ),
+        "target_disabled" => (
+            crate::ErrorCode::ActionFailed,
+            "Menu item \"Export…\" (segment 2) is disabled",
+            serde_json::json!({"kind": kind, "segment": 1, "retryable": false}),
+        ),
+        _ => (
+            crate::ErrorCode::AmbiguousTarget,
+            "Menu path segment 2 \"Export…\" matches more than one item",
+            serde_json::json!({"kind": kind, "segment": 1, "matches": ["Export…", "Export"], "retryable": false}),
+        ),
+    };
+    AdapterError::new(code, message)
+        .with_details(details)
+        .unsent()
+}
+
 #[test]
 fn directional_block_scroll_uses_its_own_ref_with_only_text_children() {
     let _home = LegacyHome::new();
@@ -355,10 +378,14 @@ fn menu_path_refusals_preserve_codes_without_dispatching_a_press() {
         ("target_disabled", RefusalCode::ElementDisabled),
         ("menu_path_ambiguous", RefusalCode::LocateAmbiguous),
     ] {
-        engine.adapter.seams.lock().unwrap().menu_result = Some(Err(refused(kind)));
+        engine.adapter.seams.lock().unwrap().menu_result = Some(Err(mac_menu_refusal(kind)));
         let error = engine.act(&app, &target, &click(), &deadline).unwrap_err();
         assert_eq!(error.code, code);
-        assert_eq!(error.details.unwrap()["kind"], kind);
+        let details = error.details.clone().unwrap();
+        assert_eq!(details["kind"], kind);
+        assert_eq!(details["segments"], serde_json::json!(["File", "Export…"]));
+        assert!(!error.message.starts_with("Menu path segment"), "{error:?}");
+        assert!(!error.message.starts_with("Menu item"), "{error:?}");
         let seams = engine.adapter.seams.lock().unwrap();
         assert!(seams.menu_result.is_none());
         assert!(seams.menus.is_empty());

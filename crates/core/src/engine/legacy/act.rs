@@ -1,7 +1,7 @@
 use super::{
     act_readback::readback, action_for, action_settle::ActionSettle, app_state::LegacyAppState,
     degraded_inventory, delivery_for, legacy_engine::LegacyEngine, live_app::LiveApp, locate,
-    locate_read, model_walk, press, read_window, scroll_target, window_inventory,
+    locate_read, menu_path_error, model_walk, press, read_window, scroll_target, window_inventory,
 };
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::tree::state::{SECURE, has_state};
@@ -73,7 +73,9 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 live.verify(&self.adapter, deadline)?;
                 let delivery = delivery_for::result(
                     &live.info.name,
-                    self.adapter.press_menu_path(&request, deadline),
+                    self.adapter
+                        .press_menu_path(&request, deadline)
+                        .map_err(|error| menu_path_error::normalize(&request, error)),
                 )?;
                 (id, None, delivery)
             } else if let EngineAction::Press { key, in_target } = action
