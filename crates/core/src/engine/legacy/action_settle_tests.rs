@@ -12,7 +12,7 @@ use crate::{
 use serde_json::json;
 
 #[test]
-fn a_clean_settle_never_runs_an_extra_inventory_read() {
+fn row_free_window_skips_final_read_on_clean_quiet() {
     let clock = VirtualClock::freeze();
     let (outcome, inventory_reads) = settle_verified_click(|adapter| {
         adapter.seams.lock().unwrap().effects.reads.inventory_reads = 0;
@@ -49,10 +49,11 @@ fn a_mid_settle_timeout_reports_overflow_even_when_the_app_goes_quiet() {
 }
 
 #[test]
-fn the_hard_cap_and_caller_deadline_boundary_chooses_the_right_settle_end() {
+fn settle_reports_capped_when_internal_reserve_ends_wait_with_caller_time_left() {
     for (budget, expected) in [
         (6_500, Settle::Capped { ms: 5_000 }),
-        (6_490, Settle::Deadline { ms: 4_990 }),
+        (6_400, Settle::Capped { ms: 4_900 }),
+        (4_900, Settle::Deadline { ms: 3_675 }),
     ] {
         let _home = LegacyHome::new();
         let _clock = VirtualClock::freeze();
@@ -337,7 +338,7 @@ fn a_final_probe_without_a_cg_stall_uses_three_quarters_of_the_final_reserve() {
 }
 
 #[test]
-fn a_final_probe_with_a_cg_stall_uses_half_of_the_final_reserve() {
+fn a_final_probe_with_a_cg_stall_uses_half_of_the_remaining_deadline() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -366,5 +367,5 @@ fn a_final_probe_with_a_cg_stall_uses_half_of_the_final_reserve() {
         .effects
         .reads
         .window_budgets;
-    assert_eq!(*budgets.last().unwrap(), 469);
+    assert_eq!(*budgets.last().unwrap(), 750);
 }

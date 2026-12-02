@@ -8,9 +8,9 @@ use crate::locator::live_locator::{ObservationRequest, ObservationRoot, Observed
 use crate::snapshot::{SnapshotResult, build_for_owners};
 use crate::wait::deadline::enter_scope;
 use crate::{
-    AdapterError, Deadline, EngineError, ErrorCode, InteractionLease, NodeId, PlatformAdapter,
-    ProcessIdentity, SURFACE_RESOLUTION_TIMEOUT_KIND, SnapshotOwner, TreeOptions, Truncation,
-    WindowSummary,
+    AccessibilityNode, AdapterError, Deadline, EngineError, ErrorCode, InteractionLease, NodeId,
+    PlatformAdapter, ProcessIdentity, SURFACE_RESOLUTION_TIMEOUT_KIND, SnapshotOwner, TreeOptions,
+    Truncation, WindowSummary,
 };
 use std::time::Duration;
 
@@ -21,7 +21,7 @@ pub(super) struct WindowSnapshots<'a> {
     pub(super) captured: Vec<(&'a WindowSummary, &'a str, SnapshotResult)>,
     pub(super) inaccessible: Vec<NodeId>,
     pub(super) truncated: Option<Truncation>,
-    pub(super) leave_rows_unread: bool,
+    pub(super) rows_were_unread: bool,
 }
 
 pub(super) fn read<'a>(
@@ -140,12 +140,23 @@ pub(super) fn read<'a>(
     {
         return Err(error.into());
     }
+    let rows_were_unread = leave_rows_unread
+        && captured
+            .iter()
+            .any(|(_, _, snapshot)| has_unread_rows(&snapshot.tree));
     Ok(WindowSnapshots {
         captured,
         inaccessible,
         truncated,
-        leave_rows_unread,
+        rows_were_unread,
     })
+}
+
+fn has_unread_rows(node: &AccessibilityNode) -> bool {
+    let unread = crate::tree::roles::is_row_container_role(&node.role)
+        && node.children.is_empty()
+        && node.children_count.is_some_and(|count| count > 0);
+    unread || node.children.iter().any(has_unread_rows)
 }
 
 struct RowsUnreadAdapter<'a> {

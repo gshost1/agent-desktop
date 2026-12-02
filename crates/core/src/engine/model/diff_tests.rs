@@ -340,3 +340,55 @@ fn rows_below_only_change_emits_block_meta_and_applies() {
     );
     assert_eq!(apply(&old, &records, 2).expect("apply"), new);
 }
+
+fn transition_table(rows_below: Option<u32>, items: Vec<Item>) -> Item {
+    let mut table = block_item(10, BlockKind::Table, Some("Files"), items);
+    if let Item::Block(ref mut block) = table {
+        block.rows_below = rows_below;
+    }
+    table
+}
+#[test]
+fn diff_and_apply_exact_across_rows_below_transitions() {
+    let rows = vec![
+        block_item(11, BlockKind::Row, None, vec![text_item(12, "Row 1")]),
+        block_item(13, BlockKind::Row, None, vec![text_item(14, "Row 2")]),
+    ];
+    let unread = app_model(
+        1,
+        vec![window_model(
+            1,
+            "Main",
+            vec![transition_table(Some(2), vec![])],
+        )],
+    );
+    let read = app_model(
+        2,
+        vec![window_model(1, "Main", vec![transition_table(None, rows)])],
+    );
+
+    for (before, after, added) in [(&unread, &read, true), (&read, &unread, false)] {
+        let records = diff(before, after);
+        assert!(
+            records
+                .iter()
+                .any(|record| matches!(record, Change::BlockMeta { id: NodeId(10), .. })),
+            "records: {records:?}"
+        );
+        assert_eq!(
+            records
+                .iter()
+                .any(|record| matches!(record, Change::Added { .. })),
+            added,
+            "records: {records:?}"
+        );
+        assert_eq!(
+            records
+                .iter()
+                .any(|record| matches!(record, Change::Removed { .. })),
+            !added,
+            "records: {records:?}"
+        );
+        assert_eq!(apply(before, &records, after.version).unwrap(), *after);
+    }
+}

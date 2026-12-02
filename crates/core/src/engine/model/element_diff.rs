@@ -1,7 +1,7 @@
 use super::item_walk::{for_each_item, item_id};
 use super::longest_increasing::longest_increasing;
 use super::model_index::{ModelIndex, container_bodies};
-use crate::{AppModel, Block, BlockKind, Change, Control, Item, NodeId};
+use crate::{AppModel, Block, Change, Control, Item, NodeId};
 use std::collections::HashSet;
 use std::mem::discriminant;
 
@@ -45,18 +45,6 @@ fn sorted_difference(from: &[String], without: &[String]) -> Vec<String> {
     difference.sort();
     difference.dedup();
     difference
-}
-
-fn row_container(kind: &BlockKind) -> bool {
-    match kind {
-        BlockKind::List | BlockKind::Table | BlockKind::Outline | BlockKind::Row => true,
-        BlockKind::Other(role) => crate::tree::roles::is_row_container_role(role),
-        _ => false,
-    }
-}
-
-fn rows_unread(block: &Block) -> bool {
-    row_container(&block.kind) && block.rows_below.is_some() && block.items.is_empty()
 }
 
 impl<'a> ElementDiff<'a> {
@@ -109,15 +97,6 @@ impl<'a> ElementDiff<'a> {
                 .collect(),
             rows_below: block.rows_below,
         }
-    }
-
-    fn rows_unread_container(&self, id: NodeId) -> bool {
-        let block = |slot: Option<&super::item_slot::ItemSlot<'a>>| match slot.map(|slot| slot.item)
-        {
-            Some(Item::Block(block)) => rows_unread(block),
-            _ => false,
-        };
-        block(self.old.slots.get(&id)) || block(self.new.slots.get(&id))
     }
 
     fn fixed_ids(&self, parent: NodeId, items: &[Item]) -> HashSet<NodeId> {
@@ -190,9 +169,6 @@ impl<'a> ElementDiff<'a> {
     }
 
     fn walk(&mut self, parent: NodeId, items: &'a [Item], parent_fresh: bool) {
-        if self.rows_unread_container(parent) {
-            return;
-        }
         let fixed = if parent_fresh {
             HashSet::new()
         } else {
@@ -245,10 +221,7 @@ impl<'a> ElementDiff<'a> {
             }
             for_each_item(container, &body.items, &mut |parent, _, item| {
                 let id = item_id(item);
-                if !self.rows_unread_container(parent)
-                    && !self.retained(id)
-                    && self.survives(parent)
-                {
+                if !self.retained(id) && self.survives(parent) {
                     removed.push(Change::Removed {
                         id,
                         item: self.prune(item),

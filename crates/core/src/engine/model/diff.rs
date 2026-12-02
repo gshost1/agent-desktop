@@ -92,9 +92,5 @@ pub(crate) fn diff(old: &AppModel, new: &AppModel) -> Vec<Change> {
 mod tests;
 
 #[cfg(test)]
-#[path = "diff_rows_tests.rs"]
-mod rows_tests;
-
-#[cfg(test)]
 #[path = "diff_property_tests.rs"]
 mod property_tests;

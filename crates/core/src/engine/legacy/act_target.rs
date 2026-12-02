@@ -40,7 +40,7 @@ pub(super) fn refresh_target(
             )
         }
         Target::Locate { locator } => {
-            locate_read::refresh(adapter, live, state, locator, refresh.deadline)
+            locate_read::refresh_action(adapter, live, state, locator, refresh.deadline)
         }
         Target::Block { .. } => {
             let window = state

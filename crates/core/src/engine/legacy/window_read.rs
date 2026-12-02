@@ -58,6 +58,7 @@ impl WindowRead<'_> {
         matches!(
             self,
             Self::AfterAction {
+                final_read: false,
                 leave_rows_unread: true,
                 ..
             }

@@ -254,8 +254,8 @@ fn a_cg_stall_after_menu_dispatch_binds_a_new_ax_window_within_the_deadline() {
 }
 
 #[test]
-fn a_stalled_settle_uses_only_the_final_read_reserve_even_with_a_long_deadline() {
-    assert_stalled_action(30_000, 5_000, 4, 5_595);
+fn a_stalled_settle_uses_the_remaining_deadline_for_its_final_read() {
+    assert_stalled_action(30_000, 5_000, 4, 6_020);
 }
 
 fn assert_stalled_action(budget_ms: u64, settle_ms: u64, ax_failures: usize, elapsed_ms: u128) {

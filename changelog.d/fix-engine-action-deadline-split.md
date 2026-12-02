@@ -9,5 +9,5 @@
 * Drag actions refresh their endpoints before delivery so moved controls cannot use stale screen coordinates.
 * Settle reads skip unread list and table rows when the acted target is outside them.
 * Browser row containers use the same settle row-reading classification as lists, tables, and outlines.
-* Rows a settle read intentionally leaves unread no longer appear as removed or added rows in action changes.
+* Settle polls that skip list and table rows stay ephemeral, and a forced row-complete final read reports the action's real row changes exactly.
 * Wait and read refreshes still observe newly opened menus while action-only reads skip the menubar.

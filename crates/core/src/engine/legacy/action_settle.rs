@@ -41,8 +41,9 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         request: ActionSettle<'_>,
     ) -> (Settle, ChangeSet, Option<AppModel>) {
         let started = now();
-        let reserve = final_read_reserve(request.deadline).min(request.deadline.remaining() / 2);
-        let deadline_bound = request.deadline.remaining().saturating_sub(reserve) < HARD_CAP;
+        let settle_start_remaining = request.deadline.remaining();
+        let reserve = final_read_reserve(request.deadline).min(settle_start_remaining / 2);
+        let deadline_bound = settle_start_remaining < HARD_CAP;
         let deadline = settle_deadline(request.deadline, reserve);
         let timing = EngineTiming::start("settle", deadline);
         let mut machine = SettleMachine::new(
@@ -52,7 +53,10 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         .with_target(request.target)
         .with_deadline_bound(deadline_bound);
         machine.observe(Duration::ZERO, HashSet::new(), request.verified);
-        let mut latest = None;
+        let mut latest_committed = None;
+        let mut last_probe = None;
+        let mut probe_table = state.table.clone();
+        let mut last_poll_had_unread_rows = false;
         let mut loop_failed = false;
         let mut cg_stalled = false;
         let leave_rows_unread = !target_in_row_container(request.before, request.target);
@@ -60,25 +64,47 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             target: request.window,
             before: request.before,
             final_read,
-            leave_rows_unread,
+            leave_rows_unread: leave_rows_unread && !final_read,
         };
         let settle = loop {
             if let Some(settle) = machine.capped(now().saturating_duration_since(started)) {
                 break settle;
             }
             let poll = deadline.capped(POLL_READ_CAP.min(deadline.remaining()));
-            match read_window::read(&self.adapter, live, state, selection(false), poll) {
-                Ok((model, focused)) => {
+            match read_window::read_poll(
+                &self.adapter,
+                live,
+                state,
+                selection(false),
+                poll,
+                &mut probe_table,
+            ) {
+                Ok((model, focused, rows_unread)) => {
                     cg_stalled |= degraded_inventory::cg_truncated(&model);
-                    let previous = latest.as_ref().unwrap_or(request.before);
-                    let changed =
-                        changed_ids(previous, &model, request.window, focused, request.before);
+                    let changed = if rows_unread {
+                        if let Some(probe) = last_probe.as_ref() {
+                            changed_ids(probe, &model, request.window, focused, request.before)
+                        } else {
+                            let unread = unread_row_containers(&model);
+                            let before = strip_unread_rows(request.before, &unread);
+                            let current = strip_unread_rows(&model, &unread);
+                            changed_ids(&before, &current, request.window, focused, request.before)
+                        }
+                    } else {
+                        let previous = latest_committed.as_ref().unwrap_or(request.before);
+                        changed_ids(previous, &model, request.window, focused, request.before)
+                    };
                     let done = machine.observe(
                         now().saturating_duration_since(started),
                         changed,
                         request.verified,
                     );
-                    latest = Some(model);
+                    if rows_unread {
+                        last_probe = Some(model);
+                    } else {
+                        latest_committed = Some(model);
+                    }
+                    last_poll_had_unread_rows = rows_unread;
                     if let Some(settle) = done {
                         break settle;
                     }
@@ -90,39 +116,51 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             }
             sleep(deadline.remaining().min(POLL_INTERVAL));
         };
+        let settle = match settle {
+            Settle::Capped { ms } if request.deadline.is_expired() => Settle::Deadline { ms },
+            other => other,
+        };
         drop(timing);
         let clean = matches!(settle, Settle::Quiet { .. }) && !state.observation_busy;
         let mut final_read_failed = false;
-        if !clean || cg_stalled {
-            let deadline = request.deadline.capped(reserve);
+        let mut final_fallback = false;
+        if !clean || cg_stalled || last_poll_had_unread_rows {
+            let remaining = request.deadline.remaining();
             let probe_share = if cg_stalled {
-                deadline.remaining() / 2
+                remaining / 2
             } else {
-                deadline.remaining() * 3 / 4
+                remaining * 3 / 4
             };
-            let final_probe = deadline.capped(probe_share);
+            let final_probe = request.deadline.capped(probe_share);
             match read_window::read(&self.adapter, live, state, selection(true), final_probe) {
-                Ok((model, _)) => latest = Some(model),
-                Err(error) if !clean => {
+                Ok((model, _)) => latest_committed = Some(model),
+                Err(error) => {
                     final_read_failed = true;
-                    if cg_stalled || read_retry::cg_stalled(&error) {
-                        let windows = final_accessibility_windows(&self.adapter, live, deadline);
+                    if read_retry::cg_stalled(&error) {
+                        let windows =
+                            final_accessibility_windows(&self.adapter, live, request.deadline);
                         if let Ok(model) =
                             degraded_inventory::bind_after_action(live, state, windows)
                         {
-                            latest = Some(model);
+                            latest_committed = Some(model);
+                            final_fallback = true;
                         }
                     }
                 }
-                Err(_) => {}
             }
         }
-        if let Some(model) = latest
+        if final_read_failed && !final_fallback {
+            latest_committed = None;
+        }
+        if let Some(model) = latest_committed
             && state.save(file).is_ok()
         {
             let mut changes = net_changes(state, request.before, &model);
-            changes.overflow |=
-                loop_failed || final_read_failed || cg_stalled || state.observation_busy;
+            changes.overflow |= loop_failed
+                || final_read_failed
+                || cg_stalled
+                || state.observation_busy
+                || model.truncated.is_some();
             return (settle, changes, Some(model));
         }
         let version = request.before.version;
@@ -137,6 +175,62 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             },
             None,
         )
+    }
+}
+
+fn unread_row_containers(model: &AppModel) -> HashSet<NodeId> {
+    let mut ids = HashSet::new();
+    for window in &model.windows {
+        collect_unread_rows(&window.body, &mut ids);
+    }
+    if let Some(menubar) = &model.menubar {
+        collect_unread_rows(menubar, &mut ids);
+    }
+    ids
+}
+
+fn collect_unread_rows(block: &Block, ids: &mut HashSet<NodeId>) {
+    if row_container_block(block) && block.items.is_empty() && block.rows_below.is_some() {
+        ids.insert(block.id);
+    }
+    for item in &block.items {
+        if let Item::Block(inner) = item {
+            collect_unread_rows(inner, ids);
+        }
+    }
+}
+
+fn strip_unread_rows(model: &AppModel, unread: &HashSet<NodeId>) -> AppModel {
+    let mut stripped = model.clone();
+    stripped.truncated = None;
+    for window in &mut stripped.windows {
+        strip_rows_in_block(&mut window.body, unread);
+    }
+    if let Some(menubar) = stripped.menubar.as_mut() {
+        strip_rows_in_block(menubar, unread);
+    }
+    stripped
+}
+
+fn strip_rows_in_block(block: &mut Block, unread: &HashSet<NodeId>) {
+    if unread.contains(&block.id) {
+        block.items.clear();
+        block.rows_below = None;
+        return;
+    }
+    for item in &mut block.items {
+        if let Item::Block(inner) = item {
+            strip_rows_in_block(inner, unread);
+        }
+    }
+}
+
+fn row_container_block(block: &Block) -> bool {
+    match &block.kind {
+        BlockKind::Row => true,
+        BlockKind::List | BlockKind::Table | BlockKind::Outline => true,
+        BlockKind::Other(role) => crate::tree::roles::is_row_container_role(role),
+        _ => false,
     }
 }
 

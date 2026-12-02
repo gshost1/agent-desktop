@@ -5,12 +5,11 @@ use super::{
     locator_description, model_walk,
     read_snapshots::WindowSnapshots,
     ref_binding::RefBinding,
-    unread_rows,
     window_ids::WindowIds,
     window_inventory::{WindowInventory, kind_from_role},
 };
 use crate::engine::{
-    identity::rebind::rebind,
+    identity::{node_table::NodeTable, rebind::rebind},
     model::{
         project::{mark_ambiguous, project},
         project_request::ProjectRequest,
@@ -25,6 +24,22 @@ use crate::{
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+struct Reconciled {
+    model: AppModel,
+    bindings: Vec<RefBinding>,
+    descriptions: BTreeMap<NodeId, locator_description::LocatorDescription>,
+    refreshed: HashSet<NodeId>,
+}
+
+struct ReconcileInput<'a> {
+    previous: Option<&'a AppModel>,
+    table: &'a mut NodeTable,
+    app: AppId,
+    inventory: &'a WindowInventory,
+    snapshots: WindowSnapshots<'a>,
+    menubar_read: Option<Option<SnapshotResult>>,
+}
+
 pub(super) fn reconcile(
     state: &mut LegacyAppState,
     app: AppId,
@@ -32,9 +47,58 @@ pub(super) fn reconcile(
     snapshots: WindowSnapshots<'_>,
     menubar_read: Option<Option<SnapshotResult>>,
 ) -> Result<AppModel, EngineError> {
-    let version = state.history.latest().map_or(0, |model| model.version);
-    let mut model = AppModel {
+    let mut parts = assemble(ReconcileInput {
+        previous: state.history.latest(),
+        table: &mut state.table,
         app,
+        inventory,
+        snapshots,
+        menubar_read,
+    })?;
+    super::merge_refs::update(
+        state,
+        &parts.model,
+        &parts.refreshed,
+        parts.bindings,
+        parts.descriptions,
+    );
+    parts.model = stamp_version(parts.model, state.history.latest())?;
+    state.history.push(parts.model.clone());
+    Ok(parts.model)
+}
+
+pub(super) fn reconcile_ephemeral(
+    previous: Option<&AppModel>,
+    table: &mut NodeTable,
+    app: AppId,
+    inventory: &WindowInventory,
+    snapshots: WindowSnapshots<'_>,
+) -> Result<AppModel, EngineError> {
+    let parts = assemble(ReconcileInput {
+        previous,
+        table,
+        app,
+        inventory,
+        snapshots,
+        menubar_read: None,
+    })?;
+    stamp_version(parts.model, previous)
+}
+
+fn stamp_version(mut model: AppModel, latest: Option<&AppModel>) -> Result<AppModel, EngineError> {
+    if latest != Some(&model) {
+        model.version = model
+            .version
+            .checked_add(1)
+            .ok_or_else(|| AdapterError::internal("Legacy model version exhausted"))?;
+    }
+    Ok(model)
+}
+
+fn assemble(input: ReconcileInput<'_>) -> Result<Reconciled, EngineError> {
+    let version = input.previous.map_or(0, |model| model.version);
+    let mut model = AppModel {
+        app: input.app,
         version,
         windows: Vec::new(),
         menubar: None,
@@ -44,14 +108,15 @@ pub(super) fn reconcile(
     let mut bindings = Vec::new();
     let mut descriptions = BTreeMap::new();
     let mut observed = BTreeMap::new();
-    let mut refreshed: HashSet<_> = snapshots.inaccessible.iter().copied().collect();
+    let mut refreshed: HashSet<_> = input.snapshots.inaccessible.iter().copied().collect();
     let mut nodes_read = 0u32;
     let mut incomplete = false;
-    let previous = state.history.latest();
-    for (summary, window_id, snapshot) in &snapshots.captured {
-        let kind = if inventory.accessibility_only && !inventory.native_kinds.contains(&summary.id)
+    for (summary, window_id, snapshot) in &input.snapshots.captured {
+        let kind = if input.inventory.accessibility_only
+            && !input.inventory.native_kinds.contains(&summary.id)
         {
-            previous
+            input
+                .previous
                 .and_then(|model| {
                     model
                         .windows
@@ -81,7 +146,7 @@ pub(super) fn reconcile(
                 truncated: None,
             },
             &mut WindowIds {
-                table: &mut state.table,
+                table: &mut *input.table,
                 window: summary.id,
                 root_assigned: false,
             },
@@ -106,7 +171,7 @@ pub(super) fn reconcile(
             observed.insert(summary.id, window);
         }
     }
-    if let Some(Some(snapshot)) = menubar_read {
+    if let Some(Some(snapshot)) = input.menubar_read {
         let safe_tree = without_secrets(&snapshot.tree);
         let projection = project(
             ProjectRequest {
@@ -116,7 +181,7 @@ pub(super) fn reconcile(
                 menubar: Some(&safe_tree),
                 truncated: None,
             },
-            &mut state.table,
+            &mut *input.table,
         )?;
         collect_bindings(
             &projection,
@@ -127,30 +192,28 @@ pub(super) fn reconcile(
         );
         model.menubar = projection.model.menubar;
         refreshed.extend(model.menubar.as_ref().map(|bar| bar.id));
-    } else if menubar_read.is_none() {
-        model.menubar = state
-            .history
-            .latest()
-            .and_then(|model| model.menubar.clone());
+    } else if input.menubar_read.is_none() {
+        model.menubar = input.previous.and_then(|model| model.menubar.clone());
     }
-    model.truncated = (incomplete || inventory.accessibility_only).then(|| Truncation {
+    model.truncated = (incomplete || input.inventory.accessibility_only).then(|| Truncation {
         nodes_read,
-        reason: if inventory.accessibility_only {
+        reason: if input.inventory.accessibility_only {
             CG_STALL_REASON
         } else {
             "snapshot_incomplete"
         }
         .into(),
     });
-    for summary in &inventory.summaries {
+    for summary in &input.inventory.summaries {
         let mut window = if let Some(window) = observed.remove(&summary.id) {
             window
         } else {
-            let known = previous
+            let known = input
+                .previous
                 .and_then(|model| model.windows.iter().find(|window| window.id == summary.id));
-            if snapshots.inaccessible.contains(&summary.id) {
+            if input.snapshots.inaccessible.contains(&summary.id) {
                 let mut window = empty_window(summary);
-                if inventory.accessibility_only
+                if input.inventory.accessibility_only
                     && let Some(known) = known
                 {
                     window.kind = known.kind;
@@ -160,22 +223,23 @@ pub(super) fn reconcile(
                 known.cloned().unwrap_or_else(|| empty_window(summary))
             }
         };
-        if !inventory.accessibility_only {
+        if !input.inventory.accessibility_only {
             window.kind = summary.kind;
         }
         window.title.clone_from(&summary.title);
         window.on_screen = summary.on_screen;
         model.windows.push(window);
     }
-    if inventory.accessibility_only
-        && let Some(before) = previous
+    if input.inventory.accessibility_only
+        && let Some(before) = input.previous
     {
         model.windows.extend(
             before
                 .windows
                 .iter()
                 .filter(|window| {
-                    !inventory
+                    !input
+                        .inventory
                         .summaries
                         .iter()
                         .any(|summary| summary.id == window.id)
@@ -184,10 +248,11 @@ pub(super) fn reconcile(
         );
     }
 
-    if let Some(before) = previous
+    if let Some(before) = input.previous
         && let Some(focused) = before.focused
         && let Some(window) = model_walk::window_of(before, focused)
-        && inventory
+        && input
+            .inventory
             .summaries
             .iter()
             .any(|summary| summary.id == window && summary.focused)
@@ -197,7 +262,7 @@ pub(super) fn reconcile(
     }
 
     mark_ambiguous(&mut model);
-    let rebound = previous.map_or_else(HashSet::new, |before| {
+    let rebound = input.previous.map_or_else(HashSet::new, |before| {
         let mut rebound = HashSet::new();
         model_walk::visit(before, |_, _, node| {
             if let model_walk::ModelNode::Control(control) = node
@@ -212,48 +277,23 @@ pub(super) fn reconcile(
         super::merge_refs::preserve_rebound(&mut window.body.items, &rebound);
     }
 
-    let renames = previous
-        .map(|before| rebind(before, &mut model, &mut state.table))
+    let renames = input
+        .previous
+        .map(|before| rebind(before, &mut model, &mut *input.table))
         .unwrap_or_default();
     for binding in &mut bindings {
         binding.id = renames.get(&binding.id).copied().unwrap_or(binding.id);
     }
-    let mut descriptions: BTreeMap<_, _> = descriptions
+    let descriptions: BTreeMap<_, _> = descriptions
         .into_iter()
         .map(|(id, description)| (renames.get(&id).copied().unwrap_or(id), description))
         .collect();
-    if snapshots.leave_rows_unread
-        && let Some(before) = previous
-    {
-        let preserved = unread_rows::preserve(before, &mut model);
-        if !preserved.is_empty() {
-            let fresh: HashSet<_> = bindings.iter().map(|binding| binding.id).collect();
-            bindings.extend(
-                state
-                    .refs
-                    .iter()
-                    .filter(|binding| {
-                        preserved.contains(&binding.id) && !fresh.contains(&binding.id)
-                    })
-                    .cloned(),
-            );
-            for id in preserved {
-                if let Some(description) = state.descriptions.get(&id) {
-                    descriptions
-                        .entry(id)
-                        .or_insert_with(|| description.clone());
-                }
-            }
-        }
-    }
-    super::merge_refs::update(state, &model, &refreshed, bindings, descriptions);
-    if state.history.latest() != Some(&model) {
-        model.version = version
-            .checked_add(1)
-            .ok_or_else(|| AdapterError::internal("Legacy model version exhausted"))?;
-    }
-    state.history.push(model.clone());
-    Ok(model)
+    Ok(Reconciled {
+        model,
+        bindings,
+        descriptions,
+        refreshed,
+    })
 }
 
 fn collect_bindings(

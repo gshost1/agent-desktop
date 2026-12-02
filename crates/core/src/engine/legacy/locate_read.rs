@@ -22,6 +22,53 @@ pub(super) fn refresh(
     Ok(model)
 }
 
+pub(super) fn refresh_action(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    locator: &EngineLocator,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    let model = refresh_action_once(adapter, app, state, locator, deadline)?;
+    if deadline.remaining() >= std::time::Duration::from_millis(250)
+        && may_be_incomplete(&model)
+        && locate::candidates(&model, &state.descriptions, locator)
+            .is_err_and(|error| error.code == RefusalCode::LocateNotFound)
+    {
+        return refresh_action_once(adapter, app, state, locator, deadline);
+    }
+    Ok(model)
+}
+
+fn refresh_action_once(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    locator: &EngineLocator,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    if state.observation_busy {
+        if let EngineLocator::Match { within, after, .. } = locator
+            && let Some(crate::Anchor::Id { id }) = within.as_ref().or(after.as_ref())
+            && let Some(window) = state.window_for_node(*id)
+        {
+            return read_window::refresh_action_or_default(
+                adapter,
+                app,
+                state,
+                Some(window),
+                deadline,
+            );
+        }
+        return read_window::refresh_on_screen(adapter, app, state, deadline);
+    }
+    let window = state
+        .history
+        .latest()
+        .and_then(|model| locate::locator_window_hint(model, &state.descriptions, locator));
+    read_window::refresh_action_or_default(adapter, app, state, window, deadline)
+}
+
 fn may_be_incomplete(model: &AppModel) -> bool {
     let recently_started = SystemTime::now()
         .duration_since(UNIX_EPOCH)

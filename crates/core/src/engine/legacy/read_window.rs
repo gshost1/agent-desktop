@@ -6,9 +6,10 @@ use super::{
     window_inventory::{self, WindowInventory},
     window_read::WindowRead,
 };
-use crate::engine::identity::read_scope::ReadScope;
+use crate::engine::identity::{node_table::NodeTable, read_scope::ReadScope};
 use crate::{
-    Anchor, AppModel, Deadline, EngineError, EngineLocator, NodeId, PlatformAdapter, RefusalCode,
+    AdapterError, Anchor, AppModel, Deadline, EngineError, EngineLocator, NodeId, PlatformAdapter,
+    RefusalCode,
 };
 use std::collections::HashSet;
 use std::time::Duration;
@@ -29,7 +30,7 @@ pub(super) fn refresh_locator(
             && let Some(Anchor::Id { id }) = within.as_ref().or(after.as_ref())
             && let Some(window) = state.window_for_node(*id)
         {
-            return refresh_action_or_default(adapter, app, state, Some(window), deadline);
+            return refresh_or_default(adapter, app, state, Some(window), deadline);
         }
         return read(adapter, app, state, WindowRead::OnScreen, deadline).map(|(model, _)| model);
     }
@@ -37,7 +38,7 @@ pub(super) fn refresh_locator(
         .history
         .latest()
         .and_then(|model| locate::locator_window_hint(model, &state.descriptions, locator));
-    refresh_action_or_default(adapter, app, state, window, deadline)
+    refresh_or_default(adapter, app, state, window, deadline)
 }
 
 pub(super) fn refresh_or_default(
@@ -135,11 +136,35 @@ pub(super) fn read(
     selection: WindowRead<'_>,
     deadline: Deadline,
 ) -> Result<(AppModel, Option<NodeId>), EngineError> {
-    let reader = WindowReader {
+    read_inner(adapter, app, state, selection, deadline, None)
+        .map(|(model, focused, _)| (model, focused))
+}
+
+pub(super) fn read_poll(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    selection: WindowRead<'_>,
+    deadline: Deadline,
+    probe_table: &mut NodeTable,
+) -> Result<(AppModel, Option<NodeId>, bool), EngineError> {
+    read_inner(adapter, app, state, selection, deadline, Some(probe_table))
+}
+
+fn read_inner(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    selection: WindowRead<'_>,
+    deadline: Deadline,
+    probe_table: Option<&mut NodeTable>,
+) -> Result<(AppModel, Option<NodeId>, bool), EngineError> {
+    let mut reader = WindowReader {
         adapter,
         app,
         selection,
         deadline,
+        probe_table,
     };
     let result = window_inventory::list_for_model(adapter, &app.info, reader.inventory_deadline())
         .and_then(|infos| {
@@ -152,14 +177,15 @@ pub(super) fn read(
     }
 }
 
-struct WindowReader<'a> {
+struct WindowReader<'a, 'p> {
     adapter: &'a dyn PlatformAdapter,
     app: &'a LiveApp,
     selection: WindowRead<'a>,
     deadline: Deadline,
+    probe_table: Option<&'p mut NodeTable>,
 }
 
-impl WindowReader<'_> {
+impl WindowReader<'_, '_> {
     fn inventory_deadline(&self) -> Deadline {
         let deadline = before_verification(self.deadline);
         if !matches!(
@@ -177,10 +203,10 @@ impl WindowReader<'_> {
     }
 
     fn read_accessibility(
-        &self,
+        &mut self,
         state: &mut LegacyAppState,
         mut cg_error: EngineError,
-    ) -> Result<(AppModel, Option<NodeId>), EngineError> {
+    ) -> Result<(AppModel, Option<NodeId>, bool), EngineError> {
         if let Some(details) = cg_error
             .details
             .as_mut()
@@ -200,7 +226,8 @@ impl WindowReader<'_> {
             !windows.is_empty() || !matches!(self.selection, WindowRead::AfterAction { .. })
         }) else {
             if observation {
-                return degraded_inventory::retain_known(self.adapter, self.app, state);
+                return degraded_inventory::retain_known(self.adapter, self.app, state)
+                    .map(|(model, focused)| (model, focused, false));
             }
             return Err(cg_error);
         };
@@ -218,6 +245,7 @@ impl WindowReader<'_> {
                 self.verify_for_accessibility(&cg_error)?;
                 if observation {
                     degraded_inventory::retain_known(self.adapter, self.app, state)
+                        .map(|(model, focused)| (model, focused, false))
                 } else {
                     Err(cg_error)
                 }
@@ -239,16 +267,14 @@ impl WindowReader<'_> {
     }
 
     fn capture(
-        &self,
+        &mut self,
         state: &mut LegacyAppState,
         mut inventory: WindowInventory,
-    ) -> Result<(AppModel, Option<NodeId>), EngineError> {
-        let Self {
-            adapter,
-            app,
-            selection,
-            deadline,
-        } = *self;
+    ) -> Result<(AppModel, Option<NodeId>, bool), EngineError> {
+        let adapter = self.adapter;
+        let app = self.app;
+        let selection = self.selection;
+        let deadline = self.deadline;
         let refresh_menubar = selection.needs_menubar();
         let force_renderer_accessibility = state.renderer.request_accessibility(
             adapter,
@@ -276,13 +302,14 @@ impl WindowReader<'_> {
         if let Some(truncated) = snapshots.truncated {
             deadline.ensure_remaining()?;
             if inventory.accessibility_only {
-                return degraded_inventory::retain_known(adapter, app, state);
+                return degraded_inventory::retain_known(adapter, app, state)
+                    .map(|(model, focused)| (model, focused, false));
             }
             state.observation_busy = true;
             let model =
                 inventory_model::truncated(app, state.history.latest(), &inventory, truncated);
             state.windows = inventory.bindings;
-            return Ok((model, focused));
+            return Ok((model, focused, false));
         }
         let menubar = if refresh_menubar {
             let remaining = deadline.remaining();
@@ -312,8 +339,24 @@ impl WindowReader<'_> {
                 .map(|(summary, _, _)| summary.id)
                 .collect::<HashSet<_>>()
         });
-        let mut model =
-            read_reconcile::reconcile(state, app.id.clone(), &inventory, snapshots, menubar)?;
+        let rows_were_unread = snapshots.rows_were_unread;
+        let mut model = if rows_were_unread {
+            let Some(table) = self.probe_table.as_deref_mut() else {
+                return Err(AdapterError::internal("rowless poll without a probe table").into());
+            };
+            read_reconcile::reconcile_ephemeral(
+                state.history.latest(),
+                table,
+                app.id.clone(),
+                &inventory,
+                snapshots,
+            )?
+        } else {
+            read_reconcile::reconcile(state, app.id.clone(), &inventory, snapshots, menubar)?
+        };
+        if rows_were_unread {
+            return Ok((model, focused, true));
+        }
         state.observation_busy = inventory.accessibility_only;
         if inventory.accessibility_only {
             for binding in state.windows.drain(..) {
@@ -347,7 +390,7 @@ impl WindowReader<'_> {
                 }
             }
         }
-        Ok((model, focused))
+        Ok((model, focused, false))
     }
 }
 

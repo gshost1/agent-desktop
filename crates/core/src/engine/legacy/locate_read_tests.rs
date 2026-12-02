@@ -70,3 +70,44 @@ fn a_deadline_truncated_read_does_not_retry_a_missing_locator() {
     assert_eq!(error.code, RefusalCode::LocateNotFound);
     assert_eq!(engine.adapter.reads.lock().unwrap().len(), 1);
 }
+
+#[test]
+fn an_engine_locate_read_still_refreshes_the_menubar() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine.adapter.trees.lock().unwrap().insert(
+        "menubar".into(),
+        crate::adapter::minimal_accessibility_node("menubar", "Menu bar"),
+    );
+
+    let matches = engine
+        .locate(
+            &app,
+            &EngineLocator::Match {
+                name: Some("Run".into()),
+                role: None,
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert_eq!(matches.len(), 1);
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .menubar
+            .count,
+        1
+    );
+}
