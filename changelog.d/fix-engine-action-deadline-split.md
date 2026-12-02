@@ -8,3 +8,4 @@
 * Drag actions refresh their endpoints before delivery so moved controls cannot use stale screen coordinates.
 * Settle reads skip unread list and table rows when the acted target is outside them.
 * Browser row containers use the same settle row-reading classification as lists, tables, and outlines.
+* Rows a settle read intentionally leaves unread no longer appear as removed or added rows in action changes.

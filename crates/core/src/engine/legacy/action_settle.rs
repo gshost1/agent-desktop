@@ -197,6 +197,10 @@ fn settle_deadline(deadline: Deadline, reserve: Duration) -> Deadline {
 #[path = "action_settle_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "action_settle_rows_tests.rs"]
+mod rows_tests;
+
 /// The net change from `before` to `after`, from history when it still holds `before`, else from the two models.
 pub(super) fn net_changes(
     state: &LegacyAppState,
