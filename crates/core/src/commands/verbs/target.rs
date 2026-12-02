@@ -82,7 +82,7 @@ pub(crate) fn resolve(
                 .session
                 .owner(number)
                 .ok_or_else(|| stale(ctx, number))?;
-            if owner.app.pid != app.pid {
+            if owner.app.pid != app.pid || owner.app.started_ms != app.started_ms {
                 let mut error = VerbError::new(
                     "ref_other_app",
                     format!(

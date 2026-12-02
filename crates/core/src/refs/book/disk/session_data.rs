@@ -71,7 +71,7 @@ impl SessionData {
     pub(super) fn index_owners(
         &self,
         path: &Path,
-    ) -> Result<BTreeMap<(i32, NodeId), RefNumber>, SessionError> {
+    ) -> Result<BTreeMap<(i32, u64, NodeId), RefNumber>, SessionError> {
         let mut numbers = BTreeMap::new();
         let mut last = RefNumber(0);
         if self.owners.len() > MAX_OWNERS {
@@ -80,7 +80,9 @@ impl SessionData {
         for (number, owner) in &self.owners {
             if *number <= last
                 || number.0 > self.last_number
-                || numbers.insert((owner.app.pid, owner.id), *number).is_some()
+                || numbers
+                    .insert((owner.app.pid, owner.app.started_ms, owner.id), *number)
+                    .is_some()
             {
                 return Err(storage_error("read", path, "invalid ref owner map"));
             }

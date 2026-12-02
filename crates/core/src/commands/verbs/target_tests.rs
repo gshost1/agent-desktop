@@ -301,3 +301,47 @@ fn a_stale_ref_with_a_cursor_and_no_visible_changes_attaches_the_current_view() 
     assert!(!text.contains("no visible page change"), "{text}");
     assert_eq!(engine.remaining(), 0);
 }
+
+#[test]
+fn a_reused_pid_is_another_app_instance_and_the_ref_is_refused_before_delivery() {
+    let old = app(1, "Editor");
+    let mut reused = old.clone();
+    reused.started_ms += 1;
+    let engine = replay(vec![]);
+    let mut state = MemorySessionState::new();
+    state.number(&crate::RefOwner {
+        app: old,
+        id: NodeId(12),
+    });
+    state.set_current_app(&reused);
+    let deadline = Deadline::standard().unwrap();
+    let error = click(TargetSpec::Ref("e1".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap_err();
+    assert_eq!(error.code, "ref_other_app");
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn owner_numbers_are_scoped_to_the_app_instance() {
+    let old = app(1, "Editor");
+    let mut reused = old.clone();
+    reused.started_ms += 1;
+    let mut state = MemorySessionState::new();
+    let first = state.number(&crate::RefOwner {
+        app: old.clone(),
+        id: NodeId(12),
+    });
+    let second = state.number(&crate::RefOwner {
+        app: reused.clone(),
+        id: NodeId(12),
+    });
+    assert_ne!(first, second);
+    assert_eq!(
+        state.existing(&crate::RefOwner {
+            app: reused,
+            id: NodeId(12)
+        }),
+        Some(second)
+    );
+}

@@ -11,7 +11,7 @@ use crate::contract::app_id::AppId;
 /// dropped, so two commands of one session never hand out the same number, and a command that fails before
 /// `commit` leaves the stored session as it was.
 ///
-/// Identity: a node is keyed by its app's `pid` and its `NodeId`; the app's name and bundle id are carried for
+/// Identity: a node is keyed by its app's `pid`, `started_ms` and `NodeId`; the app's name and bundle id are carried for
 /// display and never change which number a node has. Cursors are keyed by `pid` and `started_ms`, so an app
 /// relaunched under a reused pid starts without a cursor.
 pub trait SessionState {

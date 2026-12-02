@@ -13,7 +13,7 @@ use crate::contract::node_id::NodeId;
 #[derive(Debug, Default)]
 pub struct MemorySessionState {
     last_number: u64,
-    numbers: BTreeMap<(i32, NodeId), RefNumber>,
+    numbers: BTreeMap<(i32, u64, NodeId), RefNumber>,
     owners: BTreeMap<RefNumber, (RefOwner, Option<String>)>,
     cursors: BTreeMap<(i32, u64), u64>,
     current_app: Option<AppId>,
@@ -42,13 +42,16 @@ impl SessionState for MemorySessionState {
             return number;
         }
         self.last_number = number.0;
-        self.numbers.insert((owner.app.pid, owner.id), number);
+        self.numbers
+            .insert((owner.app.pid, owner.app.started_ms, owner.id), number);
         self.owners.insert(number, (owner.clone(), None));
         number
     }
 
     fn existing(&self, owner: &RefOwner) -> Option<RefNumber> {
-        self.numbers.get(&(owner.app.pid, owner.id)).copied()
+        self.numbers
+            .get(&(owner.app.pid, owner.app.started_ms, owner.id))
+            .copied()
     }
 
     fn owner(&self, number: RefNumber) -> Option<RefOwner> {

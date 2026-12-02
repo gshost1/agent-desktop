@@ -31,7 +31,7 @@ pub struct DiskSessionState {
     path: PathBuf,
     _lock: FileLock,
     data: SessionData,
-    numbers: BTreeMap<(i32, NodeId), RefNumber>,
+    numbers: BTreeMap<(i32, u64, NodeId), RefNumber>,
     allocation_exhausted: bool,
 }
 
@@ -109,18 +109,22 @@ impl SessionState for DiskSessionState {
         }
         self.data.last_number = number.0;
         self.data.owners.push_back((number, owner.clone()));
-        self.numbers.insert((owner.app.pid, owner.id), number);
+        self.numbers
+            .insert((owner.app.pid, owner.app.started_ms, owner.id), number);
         if self.data.owners.len() > MAX_OWNERS
             && let Some((previous, evicted)) = self.data.owners.pop_front()
         {
-            self.numbers.remove(&(evicted.app.pid, evicted.id));
+            self.numbers
+                .remove(&(evicted.app.pid, evicted.app.started_ms, evicted.id));
             self.data.identities.remove(&previous);
         }
         number
     }
 
     fn existing(&self, owner: &RefOwner) -> Option<RefNumber> {
-        self.numbers.get(&(owner.app.pid, owner.id)).copied()
+        self.numbers
+            .get(&(owner.app.pid, owner.app.started_ms, owner.id))
+            .copied()
     }
 
     fn owner(&self, number: RefNumber) -> Option<RefOwner> {
