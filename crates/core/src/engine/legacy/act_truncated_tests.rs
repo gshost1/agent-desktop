@@ -121,3 +121,115 @@ fn a_block_match_cut_before_a_possible_duplicate_never_delivers() {
             .any(|request| matches!(request.action, crate::Action::Scroll(Direction::Down, 3)))
     );
 }
+
+fn two_button_window() -> crate::AccessibilityNode {
+    let mut root = tree("Ready", "axtok1:run");
+    let mut later = button("axtok1:later");
+    later.identity.name = Some("Later".into());
+    root.children[0].children.push(later);
+    root
+}
+
+fn truncated_without_later() -> crate::AccessibilityNode {
+    let mut partial = two_button_window();
+    let group = &mut partial.children[0];
+    group.children.pop();
+    group.children_count = Some(3);
+    group.subtree_truncated = true;
+    partial
+}
+
+fn named(name: &str) -> EngineLocator {
+    EngineLocator::Match {
+        name: Some(name.into()),
+        role: None,
+        text: None,
+        within: None,
+        nth: None,
+        after: None,
+    }
+}
+
+#[test]
+fn a_tokened_ref_beyond_the_truncation_cut_still_resolves_strictly() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), two_button_window());
+    let later = engine.locate(&app, &named("Later"), &deadline).unwrap()[0];
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), truncated_without_later());
+    let model = engine.model(&app, None, &deadline).unwrap();
+    assert!(model.truncated.is_some());
+    assert!(!crate::engine::legacy::model_walk::contains(&model, later));
+    engine.adapter.reads.lock().unwrap().clear();
+
+    let outcome = engine
+        .act(&app, &Target::Id { id: later }, &click_run().1, &deadline)
+        .unwrap();
+
+    assert_eq!(outcome.delivery, Delivery::Delivered);
+    assert_eq!(engine.adapter.actions.lock().unwrap().len(), 1);
+    assert_eq!(
+        engine.adapter.seams.lock().unwrap().effects.reads_at_action,
+        Some(0)
+    );
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .last_token
+            .as_deref(),
+        Some("axtok1:later")
+    );
+}
+
+#[test]
+fn a_tokened_ref_missing_from_a_refreshed_truncated_read_reaches_strict_resolution() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), two_button_window());
+    let later = engine.locate(&app, &named("Later"), &deadline).unwrap()[0];
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), truncated_without_later());
+    engine
+        .with_state(&app, deadline, |_, state, file| {
+            state.observation_busy = true;
+            state.save(file)
+        })
+        .unwrap();
+    engine.adapter.reads.lock().unwrap().clear();
+
+    let outcome = engine
+        .act(&app, &Target::Id { id: later }, &click_run().1, &deadline)
+        .unwrap();
+
+    assert_eq!(outcome.delivery, Delivery::Delivered);
+    assert_eq!(engine.adapter.actions.lock().unwrap().len(), 1);
+    assert_eq!(
+        engine.adapter.seams.lock().unwrap().effects.reads_at_action,
+        Some(1)
+    );
+}

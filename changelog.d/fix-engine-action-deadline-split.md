@@ -12,3 +12,4 @@
 * A completed read after an action that started from a truncated model marks the change set as overflow instead of presenting unread pre-existing nodes as action-caused additions.
 * Locator and block actions never treat a match in a truncated window read as unique; incomplete evidence fails before input instead of delivering to a possible duplicate.
 * Ref entries captured from a window now survive later incomplete reads of that window and are evicted only after a complete read proves their elements absent.
+* Tokened refs preserved beyond an incomplete window read now act through strict adapter resolution instead of failing stale only because the latest model is truncated.

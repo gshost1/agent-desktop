@@ -97,8 +97,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 && (!in_target
                     || matches!(target, Target::Id { id } if state.window_id(*id).is_some()))
             {
-                let id = locate::resolve(&before, &state.descriptions, target)?;
-                let window = model_walk::window_of(&before, id);
+                let id = act_target::resolve(&self.adapter, &before, state, target, action)?;
+                let window = act_target::window_of(&before, state, id);
                 let combo = action_for::key_combo(&self.adapter, key)?;
                 let lease = press::prepare(&self.adapter, live, delivery_deadline)?;
                 let focused = if *in_target {
@@ -119,7 +119,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 };
                 (target, settle_window, delivery)
             } else {
-                let id = locate::resolve(&before, &state.descriptions, target)?;
+                let id = act_target::resolve(&self.adapter, &before, state, target, action)?;
                 let window_scroll = state.window_id(id).is_some()
                     && matches!(action, EngineAction::Scroll { to } if !matches!(to, ScrollTo::Into { .. }));
                 let block_target = matches!(target, Target::Block { .. });
@@ -156,13 +156,13 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         &live.info.name,
                         self.adapter.select_text(&handle, &request, delivery_deadline),
                     )?;
-                    (model_walk::window_of(&before, id), delivery)
+                    (act_target::window_of(&before, state, id), delivery)
                 } else {
                     action_for::entry(state, dispatch)?;
                     let (dispatch_id, mapped) =
                         action_for::action(&self.adapter, &before, state, dispatch, action)?;
                     let entry = action_for::entry(state, dispatch_id)?;
-                    let window = model_walk::window_of(&before, dispatch_id);
+                    let window = act_target::window_of(&before, state, dispatch_id);
                     live.verify(&self.adapter, delivery_deadline)?;
                     let mapped_is_scroll = matches!(mapped, Action::Scroll(..));
                     let scroll = (block_target || window_scroll) && mapped_is_scroll;

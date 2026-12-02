@@ -15,6 +15,40 @@ pub(super) struct TargetRefresh<'a> {
     pub(super) deadline: Deadline,
 }
 
+pub(super) fn resolve(
+    adapter: &dyn PlatformAdapter,
+    model: &AppModel,
+    state: &LegacyAppState,
+    target: &Target,
+    action: &EngineAction,
+) -> Result<NodeId, EngineError> {
+    match target {
+        Target::Id { id }
+            if !matches!(action, EngineAction::Drag { .. })
+                && tokened_missing_in_truncated(adapter, model, state, *id) =>
+        {
+            Ok(*id)
+        }
+        _ => locate::resolve(model, &state.descriptions, target),
+    }
+}
+
+pub(super) fn window_of(model: &AppModel, state: &LegacyAppState, id: NodeId) -> Option<NodeId> {
+    model_walk::window_of(model, id).or_else(|| state.window_for_node(id))
+}
+
+fn tokened_missing_in_truncated(
+    adapter: &dyn PlatformAdapter,
+    model: &AppModel,
+    state: &LegacyAppState,
+    id: NodeId,
+) -> bool {
+    adapter.retains_element_tokens()
+        && model.truncated.is_some()
+        && !model_walk::contains(model, id)
+        && tokened_entry(state, id)
+}
+
 pub(super) fn refresh_target(
     adapter: &dyn PlatformAdapter,
     live: &LiveApp,
@@ -91,7 +125,8 @@ fn can_skip_target_refresh(
     let Some(model) = state.history.latest() else {
         return false;
     };
-    if !model_walk::contains(model, id) {
+    if !model_walk::contains(model, id) && !tokened_missing_in_truncated(adapter, model, state, id)
+    {
         return false;
     }
     if matches!(

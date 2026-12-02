@@ -65,3 +65,45 @@ fn drag_refreshes_endpoint_geometry_before_dispatch() {
     assert_eq!(params.from.x, 41.0);
     assert_eq!(params.to.x, 71.0);
 }
+
+#[test]
+fn a_drag_source_beyond_a_truncation_cut_still_requires_fresh_geometry() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new()).with_pointer_input(true);
+    let deadline = Deadline::after(8_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut root = tree("Ready", "axtok1:run");
+    let mut drop = button("axtok1:drop");
+    drop.identity.name = Some("Drop".into());
+    root.children[0].children.push(drop);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), root);
+    let source = engine.locate(&app, &named("Run"), &deadline).unwrap()[0];
+    let drop = engine.locate(&app, &named("Drop"), &deadline).unwrap()[0];
+    {
+        let mut trees = engine.adapter.trees.lock().unwrap();
+        let group = &mut trees.get_mut("w-1").unwrap().children[0];
+        group.children.remove(1);
+        group.children_count = Some(3);
+        group.subtree_truncated = true;
+    }
+
+    let error = engine
+        .act(
+            &app,
+            &Target::Id { id: source },
+            &EngineAction::Drag {
+                to: Target::Id { id: drop },
+            },
+            &deadline,
+        )
+        .unwrap_err();
+
+    assert_eq!(error.code, crate::RefusalCode::StaleRef);
+    assert!(engine.adapter.actions.lock().unwrap().is_empty());
+}
