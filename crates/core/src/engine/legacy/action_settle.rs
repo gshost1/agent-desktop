@@ -93,7 +93,12 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         let mut final_read_failed = false;
         if !clean || cg_stalled {
             let deadline = request.deadline.capped(reserve);
-            let final_probe = deadline.capped(deadline.remaining() / 2);
+            let probe_share = if cg_stalled {
+                deadline.remaining() / 2
+            } else {
+                deadline.remaining() * 3 / 4
+            };
+            let final_probe = deadline.capped(probe_share);
             match read_window::read(&self.adapter, live, state, selection(true), final_probe) {
                 Ok((model, _)) => latest = Some(model),
                 Err(error) if !clean => {

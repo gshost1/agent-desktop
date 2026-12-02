@@ -3,8 +3,9 @@ use crate::engine::legacy::{fake_adapter::FakeAdapter, legacy_home::LegacyHome};
 use crate::wait::deadline::VirtualClock;
 use crate::{
     ActionOutcome, ActionResult, AdapterError, Engine, EngineAction, EngineLocator, PointerButton,
-    Target,
+    Target, WINDOW_INVENTORY_TIMEOUT_KIND,
 };
+use serde_json::json;
 
 #[test]
 fn a_clean_settle_never_runs_an_extra_inventory_read() {
@@ -167,4 +168,84 @@ fn a_deadline_below_200_ms_still_reserves_a_quarter() {
     sleep(settle.remaining());
     assert_eq!(reserve, Duration::from_micros(37_500));
     assert_eq!(deadline.remaining(), reserve);
+}
+
+fn click_run(engine: &LegacyEngine<FakeAdapter>, app: &crate::AppId, deadline: Deadline) {
+    engine
+        .act(
+            app,
+            &Target::Locate {
+                locator: EngineLocator::Match {
+                    name: Some("Run".into()),
+                    role: None,
+                    text: None,
+                    within: None,
+                    nth: None,
+                    after: None,
+                },
+            },
+            &EngineAction::Click {
+                count: 1,
+                button: PointerButton::Left,
+            },
+            &deadline,
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_final_probe_without_a_cg_stall_uses_three_quarters_of_the_final_reserve() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(2_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
+        fake.seams.lock().unwrap().effects.fail_reads = true;
+    });
+
+    click_run(&engine, &app, deadline);
+
+    let budgets = &engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .window_budgets;
+    assert_eq!(*budgets.last().unwrap(), 282);
+}
+
+#[test]
+fn a_final_probe_with_a_cg_stall_uses_half_of_the_final_reserve() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
+        fake.seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .snapshot_errors
+            .push_back(
+                AdapterError::timeout("CoreGraphics window inventory stalled")
+                    .with_details(json!({ "kind": WINDOW_INVENTORY_TIMEOUT_KIND })),
+            );
+    });
+
+    click_run(&engine, &app, deadline);
+
+    let budgets = &engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads
+        .window_budgets;
+    assert_eq!(*budgets.last().unwrap(), 469);
 }
