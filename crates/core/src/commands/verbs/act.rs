@@ -104,6 +104,12 @@ pub(crate) fn reply(
             !matches!(outcome.delivery, crate::Delivery::NotDelivered { .. })
         });
     let after = observation.ok();
+    if let Some(model) = before.as_ref() {
+        ctx.session.remember_model(model);
+    }
+    if let Some(observation) = &after {
+        ctx.session.remember_model(&observation.model);
+    }
     let before = before.as_ref();
     let mut full = None;
     if let Some(observation) = &after {

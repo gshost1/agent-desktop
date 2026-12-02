@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 
+use self::cursor_entry::CursorEntry;
 use self::session_data::SessionData;
 use super::ref_number::RefNumber;
 use super::ref_owner::RefOwner;
@@ -11,10 +12,12 @@ use super::session_state::SessionState;
 use super::{MAX_NOTE_CHARS, MAX_NOTES};
 use crate::Deadline;
 use crate::contract::app_id::AppId;
+use crate::contract::app_model::AppModel;
 use crate::contract::node_id::NodeId;
 use crate::storage::file_lock::FileLock;
 use crate::storage::private_file::{read_private_bounded, write_atomic};
 
+pub(crate) mod cursor_entry;
 pub(crate) mod session_data;
 
 const MAX_OWNERS: usize = 50_000;
@@ -152,17 +155,44 @@ impl SessionState for DiskSessionState {
         self.data
             .cursors
             .iter()
-            .find(|(pid, started, _)| *pid == app.pid && *started == app.started_ms)
-            .map(|(_, _, version)| *version)
+            .find(|entry| entry.matches(app.pid, app.started_ms))
+            .and_then(CursorEntry::cursor)
     }
 
     fn set_cursor(&mut self, app: &AppId, version: u64) {
         self.data
             .cursors
-            .retain(|(pid, started, _)| !(*pid == app.pid && *started == app.started_ms));
+            .retain(|entry| !entry.matches(app.pid, app.started_ms));
+        let mut entry = CursorEntry::new(app.pid, app.started_ms);
+        entry.set_cursor(version);
+        self.data.cursors.push_back(entry);
+        while self.data.cursors.len() > MAX_CURSORS {
+            self.data.cursors.pop_front();
+        }
+    }
+
+    fn model(&self, app: &AppId, version: u64) -> Option<AppModel> {
         self.data
             .cursors
-            .push_back((app.pid, app.started_ms, version));
+            .iter()
+            .find(|entry| entry.matches(app.pid, app.started_ms))
+            .and_then(|entry| entry.model(version))
+            .cloned()
+    }
+
+    fn remember_model(&mut self, model: &AppModel) {
+        if let Some(entry) = self
+            .data
+            .cursors
+            .iter_mut()
+            .find(|entry| entry.matches(model.app.pid, model.app.started_ms))
+        {
+            entry.remember_model(model);
+        } else {
+            let mut entry = CursorEntry::new(model.app.pid, model.app.started_ms);
+            entry.remember_model(model);
+            self.data.cursors.push_back(entry);
+        }
         while self.data.cursors.len() > MAX_CURSORS {
             self.data.cursors.pop_front();
         }

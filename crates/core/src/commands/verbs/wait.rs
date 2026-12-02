@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::{
     EngineLocator, Reply, ReplyRefs, Target, VerbError, WaitCondition, WaitReply,
-    view::render::{delta_render, header, literal, token},
+    view::render::{delta_render, header, literal, options::Options, picture, token},
 };
 
 use super::{
@@ -84,9 +84,27 @@ fn effects(
         let text = (!outcome.met).then(|| "no visible page change\n".into());
         return Ok((text, ReplyRefs::default()));
     }
+    let before = ctx.session.model(app, outcome.changes.from);
     let result = ctx.engine.model(app, None, ctx.deadline);
     let model = ctx.result(result, Some(app))?;
-    let (text, refs) = delta_render::effects(ctx.session, app, Some(&model), &outcome.changes);
+    ctx.session.remember_model(&model);
+    if before.is_none() && !outcome.changes.records.is_empty() && !outcome.changes.overflow {
+        let (view, refs) = picture::render(&model, ctx.session, &[], Options::default());
+        return Ok((
+            Some(format!(
+                "page changed: full view
+{view}"
+            )),
+            refs,
+        ));
+    }
+    let (text, refs) = delta_render::effects(
+        ctx.session,
+        app,
+        before.as_ref(),
+        Some(&model),
+        &outcome.changes,
+    );
     Ok((Some(text), refs))
 }
 

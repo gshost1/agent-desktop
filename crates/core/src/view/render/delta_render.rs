@@ -15,12 +15,13 @@ use super::{
 pub(crate) fn effects(
     session: &mut dyn SessionState,
     app: &AppId,
+    before_model: Option<&AppModel>,
     model: Option<&AppModel>,
     changes: &ChangeSet,
 ) -> (String, ReplyRefs) {
     let mut delta = Delta {
         numbers: Numbers::new(session, app),
-        before: DeltaModel(None),
+        before: DeltaModel(before_model),
         after: DeltaModel(model),
         target: None,
         identities: Vec::new(),

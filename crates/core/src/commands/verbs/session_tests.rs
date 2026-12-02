@@ -277,7 +277,7 @@ fn a_surface_stale_ref_tail_moves_the_cursor_without_changing_the_app() {
     .execute(&mut ctx)
     .unwrap_err();
     assert_eq!(error.code, "stale_ref");
-    assert!(error.text().contains("page changed: full view"));
+    assert!(error.text().contains("app \"Editor\" window \"Window\""));
     assert_eq!(ctx.session.cursor(&app), Some(9));
     assert_eq!(ctx.session.current_app(), Some(app));
     assert_eq!(engine.remaining(), 0);

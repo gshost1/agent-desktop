@@ -3,22 +3,22 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::{MAX_NOTE_CHARS, MAX_NOTES, MAX_OWNERS, storage_error};
+use super::{CursorEntry, MAX_NOTE_CHARS, MAX_NOTES, MAX_OWNERS, storage_error};
 use crate::contract::app_id::AppId;
 use crate::contract::node_id::NodeId;
 use crate::refs::book::ref_number::RefNumber;
 use crate::refs::book::ref_owner::RefOwner;
 use crate::refs::book::session_error::SessionError;
 
-const FORMAT_VERSION: u64 = 3;
+const FORMAT_VERSION: u64 = 4;
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct SessionData {
     format_version: u64,
     pub(super) last_number: u64,
     pub(super) owners: VecDeque<(RefNumber, RefOwner)>,
-    /// `(pid, started_ms, version)`, oldest write first.
-    pub(super) cursors: VecDeque<(i32, u64, u64)>,
+    /// `(pid, started_ms, cursor, model)`, oldest write first.
+    pub(super) cursors: VecDeque<CursorEntry>,
     pub(super) current_app: Option<AppId>,
     pub(super) notes: VecDeque<String>,
     #[serde(default)]
@@ -46,7 +46,7 @@ impl SessionData {
         let version = value
             .get("format_version")
             .and_then(serde_json::Value::as_u64);
-        if !matches!(version, Some(2 | FORMAT_VERSION)) {
+        if !matches!(version, Some(2 | 3 | FORMAT_VERSION)) {
             let found = version.map_or_else(|| "none".to_string(), |v| v.to_string());
             return Err(storage_error(
                 "read",

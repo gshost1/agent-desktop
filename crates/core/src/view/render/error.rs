@@ -79,9 +79,10 @@ pub(crate) fn observation_effects(
         let (view, _) = picture::render(&observation.model, session, &[], Options::default());
         return format!("{reason}\n{view}");
     }
+    let before_model = session.model(app, changes.from);
     let mut delta = Delta {
         numbers: Numbers::new(session, app),
-        before: DeltaModel(None),
+        before: DeltaModel(before_model.as_ref()),
         after: DeltaModel(Some(&observation.model)),
         target: None,
         identities: Vec::new(),

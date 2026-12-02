@@ -100,6 +100,8 @@ struct ReplySession {
     #[serde(default)]
     refs: Vec<agent_desktop_core::RefOwner>,
     #[serde(default)]
+    models: Vec<agent_desktop_core::AppModel>,
+    #[serde(default)]
     notes: Vec<String>,
     #[serde(default)]
     cursor: Option<u64>,
@@ -137,6 +139,9 @@ fn run(path: &Path) -> (Output, Option<i32>) {
         }
         for owner in &fixture.session.refs {
             session.number(owner);
+        }
+        for model in &fixture.session.models {
+            session.remember_model(model);
         }
         for note in &fixture.session.notes {
             session.add_note(note).unwrap();

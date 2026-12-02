@@ -2,6 +2,7 @@ use super::ref_number::RefNumber;
 use super::ref_owner::RefOwner;
 use super::session_error::SessionError;
 use crate::contract::app_id::AppId;
+use crate::contract::app_model::AppModel;
 
 /// What one session (one caller) keeps between commands.
 ///
@@ -32,6 +33,12 @@ pub trait SessionState {
     /// The model version this caller last saw of this app.
     fn cursor(&self, app: &AppId) -> Option<u64>;
     fn set_cursor(&mut self, app: &AppId, version: u64);
+    /// The newest model the caller was shown for this app instance, when it is still held.
+    fn model(&self, _app: &AppId, _version: u64) -> Option<AppModel> {
+        None
+    }
+    /// Remembers a model this command printed or used as the caller\'s picture.
+    fn remember_model(&mut self, _model: &AppModel) {}
     /// The app of the last view printed to this caller.
     fn current_app(&self) -> Option<AppId>;
     fn set_current_app(&mut self, app: &AppId);

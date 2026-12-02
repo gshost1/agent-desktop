@@ -58,6 +58,7 @@ impl VerbContext<'_> {
                 let cursor = self.session.cursor(app);
                 let observation = self.engine.observe(app, None, cursor, self.deadline).ok()?;
                 let effects = observation_effects(self.session, app, &observation, cursor);
+                self.session.remember_model(&observation.model);
                 self.session.set_cursor(app, observation.model.version);
                 Some(effects)
             })

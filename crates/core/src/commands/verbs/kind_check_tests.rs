@@ -234,7 +234,7 @@ fn a_ref_absent_from_the_model_is_stale_and_not_sent_input() {
     assert_eq!(error.code, "stale_ref");
     assert_eq!(error.message, "e1 is gone (was [e1 checkbox Edit])");
     assert!(
-        error.text().contains("first look: full view"),
+        error.text().contains("app \"Editor\" window \"Window\""),
         "{}",
         error.text()
     );

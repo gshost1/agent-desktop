@@ -6,6 +6,7 @@ use super::session_error::SessionError;
 use super::session_state::SessionState;
 use super::{MAX_NOTE_CHARS, MAX_NOTES};
 use crate::contract::app_id::AppId;
+use crate::contract::app_model::AppModel;
 use crate::contract::node_id::NodeId;
 
 /// Session state for one process: tests, replays, and the in-process path before a persistent store exists. Changes
@@ -15,7 +16,7 @@ pub struct MemorySessionState {
     last_number: u64,
     numbers: BTreeMap<(i32, u64, NodeId), RefNumber>,
     owners: BTreeMap<RefNumber, (RefOwner, Option<String>)>,
-    cursors: BTreeMap<(i32, u64), u64>,
+    cursors: BTreeMap<(i32, u64), (Option<u64>, Option<AppModel>)>,
     current_app: Option<AppId>,
     notes: VecDeque<String>,
     exhausted: bool,
@@ -69,11 +70,27 @@ impl SessionState for MemorySessionState {
     }
 
     fn cursor(&self, app: &AppId) -> Option<u64> {
-        self.cursors.get(&(app.pid, app.started_ms)).copied()
+        self.cursors.get(&(app.pid, app.started_ms))?.0
     }
 
     fn set_cursor(&mut self, app: &AppId, version: u64) {
-        self.cursors.insert((app.pid, app.started_ms), version);
+        self.cursors.entry((app.pid, app.started_ms)).or_default().0 = Some(version);
+    }
+
+    fn model(&self, app: &AppId, version: u64) -> Option<AppModel> {
+        self.cursors
+            .get(&(app.pid, app.started_ms))?
+            .1
+            .as_ref()
+            .filter(|model| model.version == version)
+            .cloned()
+    }
+
+    fn remember_model(&mut self, model: &AppModel) {
+        self.cursors
+            .entry((model.app.pid, model.app.started_ms))
+            .or_default()
+            .1 = Some(model.clone());
     }
 
     fn current_app(&self) -> Option<AppId> {

@@ -19,6 +19,7 @@ pub(crate) fn reply(
         json!({"from": options.from, "to": options.to, "rows": options.rows, "root": options.root})
     });
     ctx.session.set_current_app(app);
+    ctx.session.remember_model(&observation.model);
     ctx.session.set_cursor(app, observation.model.version);
     Reply::View(Box::new(ViewReply {
         observation,

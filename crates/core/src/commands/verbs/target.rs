@@ -48,6 +48,7 @@ fn picture(ctx: &mut VerbContext<'_>, error: &mut VerbError) {
     } else {
         observation_effects(ctx.session, &app, &observation, cursor)
     };
+    ctx.session.remember_model(&observation.model);
     ctx.session.set_cursor(&app, observation.model.version);
     error.set_tail(Some(effects));
 }
