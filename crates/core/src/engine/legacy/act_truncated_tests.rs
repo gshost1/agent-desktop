@@ -4,11 +4,12 @@ use crate::engine::legacy::{
     fake_adapter::{FakeAdapter, button, tree},
     legacy_home::LegacyHome,
 };
-use crate::wait::deadline::VirtualClock;
+use crate::wait::deadline::{VirtualClock, sleep};
 use crate::{
     AppId, Deadline, Delivery, Direction, Engine, EngineAction, EngineLocator, PointerButton,
     RefusalCode, ScrollTo, Target,
 };
+use std::time::Duration;
 
 fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -60,6 +61,38 @@ fn a_locator_match_cut_before_a_possible_duplicate_never_delivers() {
     let error = engine.act(&app, &target, &action, &deadline).unwrap_err();
 
     assert_eq!(error.code, RefusalCode::DeadlineBeforeSend);
+    assert!(engine.adapter.actions.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_truncated_pre_read_that_holds_the_target_never_delivers() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), truncated_run_window());
+    engine.adapter.seams.lock().unwrap().effects.on_read = Some(|adapter| {
+        if adapter.reads.lock().unwrap().len() != 1 {
+            return;
+        }
+        let budget = {
+            let mut seams = adapter.seams.lock().unwrap();
+            seams.effects.on_read = None;
+            *seams.effects.reads.window_budgets.last().unwrap()
+        };
+        assert_eq!(budget, 5_750, "locate read budget");
+        sleep(Duration::from_millis(budget));
+    });
+    let (target, action) = click_run();
+
+    let error = engine.act(&app, &target, &action, &deadline).unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::DeadlineBeforeSend);
+    assert_eq!(error.details.unwrap()["kind"], "locator_incomplete");
     assert!(engine.adapter.actions.lock().unwrap().is_empty());
 }
 

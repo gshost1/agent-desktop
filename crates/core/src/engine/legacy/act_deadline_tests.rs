@@ -176,7 +176,7 @@ fn ref_id_click_with_retained_token_skips_pre_action_tree_walk() {
 }
 
 #[test]
-fn locate_action_caps_pre_read_budget_and_delivers_within_deadline() {
+fn a_complete_pre_read_inside_the_capped_budget_delivers() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let (engine, app) = fixture();
@@ -190,7 +190,7 @@ fn locate_action_caps_pre_read_budget_and_delivers_within_deadline() {
             seams.effects.on_read = None;
             *seams.effects.reads.window_budgets.last().unwrap()
         };
-        assert!(budget <= 5_750, "locate read budget was {budget}");
+        assert_eq!(budget, 5_750, "locate read budget");
         sleep(Duration::from_millis(budget));
     });
     let (target, action) = click_run();
