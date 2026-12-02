@@ -223,3 +223,58 @@ fn a_ref_absent_from_the_model_is_not_sent_input() {
     assert_eq!(error.hint.as_deref(), Some("deskref snap"));
     assert_eq!(engine.remaining(), 0);
 }
+
+#[test]
+fn pre_resolution_ambiguity_prints_candidates_as_control_tokens() {
+    let app = app(1, "Editor");
+    let locator = EngineLocator::Match {
+        name: Some("Size".into()),
+        role: None,
+        text: None,
+        within: None,
+        nth: None,
+        after: None,
+    };
+    let engine = replay(vec![
+        record(
+            EngineCall::Locate {
+                app: app.clone(),
+                locator,
+            },
+            vec![NodeId(12), NodeId(13)],
+        ),
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(
+                &app,
+                vec![
+                    control(12, "Small", RoleWord::Select),
+                    control(13, "Large", RoleWord::Select),
+                ],
+            )
+            .model,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    let deadline = Deadline::standard().unwrap();
+    let error = Verb::Select {
+        target: TargetSpec::Name {
+            name: "Size".into(),
+            role: None,
+            qualifier: None,
+        },
+        option: "small".into(),
+    }
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap_err();
+    assert_eq!(error.code, "locate_ambiguous");
+    assert_eq!(
+        error.message,
+        "2 controls match \"Size\": [e1 select Small], [e2 select Large]"
+    );
+    assert_eq!(engine.remaining(), 0);
+}

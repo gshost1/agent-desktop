@@ -214,6 +214,20 @@ fn read_resolves_names_through_the_engines_locate() {
     let engine = replay(vec![
         refused(locate("Unknown", None), RefusalCode::LocateNotFound),
         record(locate("Item", None), vec![NodeId(12), NodeId(13)]),
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(
+                &app,
+                vec![
+                    control(12, "First", RoleWord::Button),
+                    control(13, "Second", RoleWord::Button),
+                ],
+            )
+            .model,
+        ),
         refused(locate("Item", Some(3)), RefusalCode::LocateNthOutOfRange),
         record(locate("Item", Some(2)), vec![NodeId(13)]),
         record(

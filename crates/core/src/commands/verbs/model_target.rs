@@ -91,7 +91,9 @@ fn locate_one(
                 "locate_ambiguous",
                 format!("{} controls match {name:?}", many.len()),
             );
-            error.add_candidates(ctx.session, app, many.to_vec(), None);
+            error.hint = Some("add nth N or in \"<text near it>\"".into());
+            let model = ctx.engine.model(app, None, ctx.deadline).ok();
+            error.add_candidates(ctx.session, app, many.to_vec(), model.as_ref());
             Err(error)
         }
     }

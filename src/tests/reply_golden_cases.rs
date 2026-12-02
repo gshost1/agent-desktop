@@ -52,6 +52,7 @@ const REQUIRED_CASES: &[&str] = &[
     "error-policy-pointer",
     "error-ref-other-app",
     "error-stale-ref",
+    "error-locate-ambiguous-preresolve",
     "error-target-kind-check-button",
     "error-target-kind-select-button",
     "error-timeout",

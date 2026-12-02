@@ -1,0 +1,2 @@
+error locate_ambiguous: 2 controls match "Size": [e1 select Small], [e2 select Large]
+hint: add nth N or in "<text near it>"
