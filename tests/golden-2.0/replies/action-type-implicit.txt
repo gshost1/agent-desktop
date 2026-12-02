@@ -1,0 +1,2 @@
+ok type in [e1 textbox Email = "adax"]
+no visible page change

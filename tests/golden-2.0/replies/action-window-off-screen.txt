@@ -1,0 +1,2 @@
+ok click [e1 button Save]
+~ window "Report" now off screen

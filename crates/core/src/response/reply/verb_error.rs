@@ -105,6 +105,12 @@ impl VerbError {
         if code == RefusalCode::DeadlineBeforeSend {
             result.hint = Some("raise --timeout".into());
         }
+        if code == RefusalCode::PermDenied {
+            result.hint = Some("System Settings > Privacy & Security > Accessibility".into());
+        }
+        if code == RefusalCode::AppUnresponsive {
+            result.hint = Some("deskref wait --window \"<title>\"".into());
+        }
         if code == RefusalCode::LocateAmbiguous {
             result.hint = Some("add nth N or in \"<text near it>\"".into());
         }
