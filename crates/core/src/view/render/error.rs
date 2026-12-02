@@ -1,11 +1,11 @@
 use crate::{
-    AppId, AppModel, Block, ChangeSet, ChangesSince, Control, Item, NodeId, Observation,
-    SessionState,
+    AppId, AppModel, ChangeSet, ChangesSince, Item, NodeId, Observation, RefNumber, SessionState,
 };
 
 use super::{
     delta::Delta,
-    delta_model::DeltaModel,
+    delta_model::{DeltaModel, block_word},
+    literal,
     numbers::{Numbers, assign},
     options::Options,
     picture, token,
@@ -16,31 +16,33 @@ pub(crate) fn candidate_token(
     session: &mut dyn SessionState,
     app: &AppId,
     id: NodeId,
-) -> Option<String> {
-    let control = find_control(model, id)?;
-    let number = session.number(&crate::RefOwner {
-        app: app.clone(),
-        id,
-    });
-    session.remember_ref_identity(number, token::identity(control, Some(number)));
-    Some(token::delta(control, Some(number)))
-}
-
-fn find_control(model: &AppModel, id: NodeId) -> Option<&Control> {
-    model
-        .windows
-        .iter()
-        .map(|window| &window.body)
-        .chain(model.menubar.iter())
-        .find_map(|block| find_in(block, id))
-}
-
-fn find_in(block: &Block, id: NodeId) -> Option<&Control> {
-    block.items.iter().find_map(|item| match item {
-        Item::Control(control) if control.id == id => Some(control),
-        Item::Block(block) => find_in(block, id),
-        _ => None,
+) -> Option<(String, Option<RefNumber>)> {
+    let (item, _) = DeltaModel(Some(model)).find(id)?;
+    Some(match item {
+        Item::Control(control) => {
+            let number = session.number(&crate::RefOwner {
+                app: app.clone(),
+                id,
+            });
+            session.remember_ref_identity(number, token::identity(control, Some(number)));
+            (token::delta(control, Some(number)), Some(number))
+        }
+        Item::Block(block) => (block_candidate(block), None),
+        Item::Text(text) => (
+            literal::quote(&literal::one_line(&literal::cap(&text.text, 80))),
+            None,
+        ),
     })
+}
+
+fn block_candidate(block: &crate::Block) -> String {
+    let kind = block_word(&block.kind);
+    let label = literal::label(block.label.as_deref().unwrap_or_default());
+    if label.is_empty() {
+        format!("[{kind}]")
+    } else {
+        format!("[{kind} {label}]")
+    }
 }
 
 pub(crate) fn observation_effects(

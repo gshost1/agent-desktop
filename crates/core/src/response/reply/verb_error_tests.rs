@@ -1,7 +1,9 @@
 use serde_json::json;
 
 use super::VerbError;
-use crate::{EngineError, MemorySessionState, RefusalCode, SessionError};
+use crate::{
+    AppModel, EngineError, MemorySessionState, NodeId, RefusalCode, SessionError, SessionState,
+};
 
 fn engine_refusal(code: RefusalCode, details: Option<serde_json::Value>) -> VerbError {
     let error = EngineError {
@@ -52,4 +54,49 @@ fn session_errors_map_to_codes_an_agent_can_act_on() {
         message: "disk full".into(),
     });
     assert_eq!(storage.code, "internal");
+}
+
+#[test]
+fn non_control_candidates_print_without_refs_or_numbers() {
+    let app = crate::AppId {
+        pid: 1,
+        name: "Editor".into(),
+        bundle_id: None,
+        started_ms: 1,
+    };
+    let model: AppModel = serde_json::from_value(json!({
+        "app": app,
+        "version": 7,
+        "windows": [{
+            "id": 10,
+            "kind": "window",
+            "title": "Window",
+            "on_screen": true,
+            "body": {"id": 11, "kind": "group", "label": null, "rows_below": null, "items": [
+                {"type": "block", "id": 30, "kind": "list", "label": "Files", "items": [], "rows_below": null},
+                {"type": "text", "id": 31, "text": "anchor"},
+                {"type": "control", "id": 32, "stable": {"key": "save", "ambiguous": false},
+                 "name": "Save", "role": "button", "value": null, "rebound": false,
+                 "state": {"states": [], "options": null, "actions": [], "visible": true}}
+            ]}
+        }],
+        "menubar": null,
+        "focused": null,
+        "truncated": null
+    }))
+    .unwrap();
+    let error = EngineError {
+        code: RefusalCode::LocateAmbiguous,
+        message: "3 controls match \"Edit\"".into(),
+        candidates: vec![NodeId(30), NodeId(31), NodeId(32)],
+        details: None,
+    };
+    let mut state = MemorySessionState::new();
+    let error = VerbError::engine_with_model(error, &mut state, Some(&app), Some(&model));
+    assert_eq!(
+        error.message,
+        "3 controls match \"Edit\": [list Files], \"anchor\", [e1 button Save]"
+    );
+    assert_eq!(error.details.unwrap()["candidates"], json!(["e1"]));
+    assert_eq!(state.next_number().to_string(), "e2");
 }

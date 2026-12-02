@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::{
-    AppId, AppModel, EngineError, NodeId, RefOwner, RefusalCode, SessionError, SessionState,
+    AppId, AppModel, EngineError, NodeId, RefusalCode, SessionError, SessionState,
     view::render::error::candidate_token,
 };
 
@@ -134,21 +134,19 @@ impl VerbError {
         let mut printed = Vec::new();
         let mut refs = Vec::new();
         for id in ids {
-            let owner = RefOwner {
-                app: app.clone(),
-                id,
+            let Some(model) = model else {
+                continue;
             };
-            let number = state.number(&owner);
-            refs.push(number.to_string());
-            if let Some(model) = model {
-                if let Some(token) = candidate_token(model, state, app, id) {
-                    printed.push(token);
-                } else {
-                    printed.push(number.to_string());
-                }
-            } else {
-                printed.push(number.to_string());
+            let Some((candidate, number)) = candidate_token(model, state, app, id) else {
+                continue;
+            };
+            printed.push(candidate);
+            if let Some(number) = number {
+                refs.push(number.to_string());
             }
+        }
+        if printed.is_empty() {
+            return;
         }
         let shown: Vec<_> = printed.iter().take(3).cloned().collect();
         let mut list = shown.join(", ");
