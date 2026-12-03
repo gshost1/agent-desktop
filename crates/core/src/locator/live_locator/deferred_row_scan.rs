@@ -242,6 +242,25 @@ pub fn scan_value_permitted(
     role_complete && subrole_complete && !secure && wanted
 }
 
+/// Joins the child-derived labels a scan retained and fails the label closed
+/// when label-bearing content outside the scan's hydration-compatible window
+/// means the joined value is not fully known.
+pub fn scan_child_label_result(
+    labels: Vec<String>,
+    overflow_has_label: bool,
+) -> (Option<String>, bool) {
+    let mut unique = Vec::new();
+    for label in labels {
+        if !label.trim().is_empty() && !unique.iter().any(|existing| existing == &label) {
+            unique.push(label);
+        }
+    }
+    (
+        (!unique.is_empty()).then(|| unique.join(" ")),
+        !overflow_has_label,
+    )
+}
+
 pub fn normalize(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()

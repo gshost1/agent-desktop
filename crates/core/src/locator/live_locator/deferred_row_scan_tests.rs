@@ -114,3 +114,16 @@ fn scan_values_wait_for_positive_nonsecure_role_evidence() {
     assert!(!scan_value_permitted(true, true, true, true));
     assert!(!scan_value_permitted(true, true, false, false));
 }
+
+#[test]
+fn scan_child_labels_fail_closed_when_overflow_content_can_change_them() {
+    use super::scan_child_label_result;
+    assert_eq!(
+        scan_child_label_result(vec!["one".into(), "one".into(), "two".into()], false),
+        (Some("one two".into()), true)
+    );
+    assert_eq!(
+        scan_child_label_result(vec!["one".into()], true),
+        (Some("one".into()), false)
+    );
+}
