@@ -1,0 +1,10 @@
+ok click [e1 button Save]
+~ "3 items" -> "4 items"
+~ [e2 textbox Name = "ab"] was "a"
+~ [e3 checkbox Bold (checked)]
+~ [e4 button Following] was [e4 button Follow]
+~ list "Files" was "Documents"
+~ window "Report" now on screen
+~ title "Report" -> "Report2"
+~ [e2 textbox Name = "ab" (focused)]
+not read: part of the app past the engine budget (2,400 nodes read); deskref find <text> searches all of it

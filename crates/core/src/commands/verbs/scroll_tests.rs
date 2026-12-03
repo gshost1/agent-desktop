@@ -17,6 +17,7 @@ struct SearchSequenceEngine {
     searches: Mutex<VecDeque<SearchOut>>,
     fallback: SearchOut,
     moved: bool,
+    readbacks: Mutex<VecDeque<(bool, bool)>>,
     consume_deadline: bool,
     actions: Mutex<usize>,
     search_calls: Mutex<usize>,
@@ -28,6 +29,7 @@ impl SearchSequenceEngine {
             searches: Mutex::new(searches.into()),
             fallback,
             moved,
+            readbacks: Mutex::new(VecDeque::new()),
             consume_deadline: false,
             actions: Mutex::new(0),
             search_calls: Mutex::new(0),
@@ -36,6 +38,11 @@ impl SearchSequenceEngine {
 
     fn consuming_deadline(mut self) -> Self {
         self.consume_deadline = true;
+        self
+    }
+
+    fn with_readbacks(mut self, readbacks: Vec<(bool, bool)>) -> Self {
+        self.readbacks = Mutex::new(readbacks.into());
         self
     }
 
@@ -87,9 +94,15 @@ impl Engine for SearchSequenceEngine {
                 churn: vec![],
                 overflow: false,
             },
-            readback: Some(Readback::Scroll {
-                moved: self.moved,
-                at_end: false,
+            model: None,
+            readback: Some({
+                let (moved, at_end) = self
+                    .readbacks
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or((self.moved, false));
+                Readback::Scroll { moved, at_end }
             }),
         })
     }
@@ -133,10 +146,7 @@ fn scroll_until_fails_retryably_when_search_stays_truncated_to_the_deadline() {
     let error = scroll_until(&engine, &app, &deadline).unwrap_err();
 
     assert_eq!(error.code, "timeout");
-    assert_eq!(
-        error.message,
-        "CoreGraphics window inventory stalled before the query could rule out a match"
-    );
+    assert_eq!(error.message, "the time limit ran out while reading Editor");
     assert_eq!(
         error.details,
         Some(json!({
@@ -169,6 +179,21 @@ fn scroll_until_keeps_scrolling_when_a_truncated_search_finds_a_hidden_hit() {
 }
 
 #[test]
+fn scroll_until_reports_movement_from_any_step_with_the_final_end_state() {
+    let app = app(1, "Editor");
+    let engine = SearchSequenceEngine::new(vec![], no_hit(), false)
+        .with_readbacks(vec![(true, false), (false, true)]);
+    let deadline = Deadline::standard().unwrap();
+
+    let reply = scroll_until(&engine, &app, &deadline).unwrap();
+
+    let text = reply.text().unwrap();
+    assert!(text.starts_with("ok scroll down: at end\n"), "{text}");
+    assert!(!text.contains("did not move"), "{text}");
+    assert_eq!(engine.actions(), 2);
+}
+
+#[test]
 fn scroll_until_reports_the_observed_incomplete_read_reason() {
     let clock = VirtualClock::freeze();
     let app = app(1, "Editor");
@@ -182,10 +207,7 @@ fn scroll_until_reports_the_observed_incomplete_read_reason() {
     let error = scroll_until(&engine, &app, &deadline).unwrap_err();
 
     assert_eq!(error.code, "timeout");
-    assert_eq!(
-        error.message,
-        "The query deadline expired while the read was incomplete: snapshot_incomplete"
-    );
+    assert_eq!(error.message, "the time limit ran out while reading Editor");
     assert_eq!(
         error.details,
         Some(json!({
@@ -210,7 +232,7 @@ fn scroll_until_reports_a_plain_deadline_when_no_search_ran() {
     let error = scroll_until(&engine, &app, &deadline).unwrap_err();
 
     assert_eq!(error.code, "timeout");
-    assert_eq!(error.message, "Operation exceeded its deadline");
+    assert_eq!(error.message, "the time limit ran out while reading Editor");
     let details = error.details.unwrap();
     assert_eq!(details["kind"], "deadline");
     assert_eq!(details["timeout_ms"], 110);
@@ -240,6 +262,13 @@ fn scroll_until(
         to_end: false,
     }
     .execute(&mut ctx)
+}
+
+fn no_hit() -> SearchOut {
+    SearchOut {
+        hits: vec![],
+        truncated: None,
+    }
 }
 
 fn truncated_empty() -> SearchOut {

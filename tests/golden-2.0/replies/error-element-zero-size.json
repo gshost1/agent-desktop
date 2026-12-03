@@ -1,0 +1,103 @@
+{
+  "command": [
+    "deskref",
+    "click",
+    "e1"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1700000000000
+    },
+    "refs": [
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1700000000000
+        },
+        "id": 12
+      }
+    ],
+    "notes": [],
+    "cursor": 7
+  },
+  "recording": {
+    "contract_version": 19,
+    "calls": [
+      {
+        "call": {
+          "method": "model",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "window": null
+        },
+        "result": "ok",
+        "value": {
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "version": 7,
+          "windows": [
+            {
+              "id": 10,
+              "kind": "window",
+              "title": "Report",
+              "on_screen": true,
+              "body": {
+                "id": 110,
+                "kind": "group",
+                "items": [
+                  {
+                    "type": "control",
+                    "id": 12,
+                    "stable": {
+                      "key": "k12"
+                    },
+                    "role": "button",
+                    "name": "Save",
+                    "state": {
+                      "visible": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "call": {
+          "method": "act",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "target": {
+            "type": "id",
+            "id": 12
+          },
+          "action": {
+            "type": "click",
+            "count": 1,
+            "button": "left"
+          }
+        },
+        "result": "err",
+        "error": {
+          "code": "element_zero_size",
+          "message": "the element refused the action",
+          "candidates": []
+        }
+      }
+    ]
+  },
+  "exit": 1
+}

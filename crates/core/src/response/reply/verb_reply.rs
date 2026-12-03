@@ -3,19 +3,19 @@ use std::borrow::Cow;
 use serde_json::{Value, json};
 
 use crate::{
-    RefNumber, SearchHit, Truncation, WaitOutcome,
+    RefNumber, SearchHit, Truncation,
     view::render::{apps, read},
 };
 
 use super::{
     action_reply::ActionReply, app_windows::AppWindows, note_reply::NoteReply,
-    step_reply::StepReply, verb_error::VerbError, view_reply::ViewReply,
+    step_reply::StepReply, verb_error::VerbError, view_reply::ViewReply, wait_reply::WaitReply,
 };
 
 #[derive(Debug)]
 pub enum Reply {
     View(Box<ViewReply>),
-    Action(ActionReply),
+    Action(Box<ActionReply>),
     Find(
         Vec<SearchHit>,
         String,
@@ -24,7 +24,7 @@ pub enum Reply {
     ),
     Read(String, Option<Truncation>),
     Apps(Vec<AppWindows>),
-    Wait(WaitOutcome),
+    Wait(Box<WaitReply>),
     Note(NoteReply),
     Steps(Vec<StepReply>),
 }
@@ -34,8 +34,17 @@ impl Reply {
         if let Some(error) = self.error() {
             let mut envelope = Self::error_envelope(command, error);
             if let Self::Steps(steps) = self {
-                envelope["error"]["details"] =
-                    json!({"cause": error.details, "steps": step_values(steps)});
+                let mut details = serde_json::Map::new();
+                if let Some(cause) = &error.details {
+                    details.insert("cause".into(), cause.clone());
+                }
+                details.insert("failed_step".into(), json!(steps.len()));
+                let done: Vec<_> = steps
+                    .iter()
+                    .filter_map(|step| step.result.as_ref().ok().map(Reply::data))
+                    .collect();
+                details.insert("steps_done".into(), json!(done));
+                envelope["error"]["details"] = Value::Object(details);
             }
             return envelope;
         }
@@ -43,6 +52,9 @@ impl Reply {
             json!({"version": "2.0", "ok": true, "command": command, "data": self.data()});
         if let Some(text) = self.text() {
             envelope["text"] = json!(text);
+        }
+        if let Self::Action(action) = self {
+            envelope["digest"] = json!(action.digest());
         }
         envelope
     }
@@ -52,8 +64,11 @@ impl Reply {
         if envelope.get("text").is_none() {
             return envelope.to_string();
         }
+        let digest = envelope
+            .get("digest")
+            .map_or_else(String::new, |digest| format!(r#","digest":{digest}"#));
         format!(
-            r#"{{"version":{},"ok":{},"command":{},"text":{},"data":{}}}"#,
+            r#"{{"version":{},"ok":{},"command":{},"text":{}{digest},"data":{}}}"#,
             envelope["version"],
             envelope["ok"],
             envelope["command"],
@@ -68,7 +83,14 @@ impl Reply {
             Self::Find(_, text, ..) => Some(Cow::Borrowed(text)),
             Self::Read(text, truncated) => Some(Cow::Owned(read::render(text, truncated.as_ref()))),
             Self::Apps(entries) => Some(Cow::Owned(apps::render(entries))),
-            _ => None,
+            Self::Action(action) => Some(Cow::Owned(action.text())),
+            Self::Wait(wait) => Some(Cow::Owned(wait.text())),
+            Self::Note(note) => Some(Cow::Owned(format!(
+                "{}
+",
+                note.receipt
+            ))),
+            Self::Steps(steps) => Some(Cow::Owned(steps_text(steps))),
         }
     }
 
@@ -101,6 +123,20 @@ impl Reply {
                 if action.outcomes.len() > 1 {
                     data["outcomes"] = json!(action.outcomes);
                 }
+                if let Some(view) = &action.view {
+                    data["view"] = json!(view);
+                    action.refs.annotate_view(&mut data["view"]);
+                }
+                for (index, outcome) in action.outcomes.iter().enumerate() {
+                    if let Some(number) = action.refs.0.get(&outcome.target) {
+                        if index + 1 == action.outcomes.len() {
+                            data["outcome"]["target_ref"] = json!(number.to_string());
+                        }
+                        if action.outcomes.len() > 1 {
+                            data["outcomes"][index]["target_ref"] = json!(number.to_string());
+                        }
+                    }
+                }
                 action.refs.annotate(&mut data);
                 data
             }
@@ -130,11 +166,45 @@ impl Reply {
                 data
             }
             Self::Apps(apps) => json!({"apps": apps}),
-            Self::Wait(outcome) => json!({"outcome": outcome}),
+            Self::Wait(wait) => {
+                let mut data = json!({"outcome": wait.outcome});
+                wait.refs.annotate(&mut data);
+                data
+            }
+
             Self::Note(note) => json!(note),
             Self::Steps(steps) => json!({"steps": step_values(steps)}),
         }
     }
+}
+
+fn steps_text(steps: &[StepReply]) -> String {
+    let mut out = String::new();
+    for step in steps {
+        match &step.result {
+            Ok(reply) => {
+                if let Some(text) = reply.text() {
+                    out.push_str(&text);
+                }
+            }
+            Err(error) => {
+                out.push_str(&error.text());
+                if step.steps_after != 0 {
+                    let noun = if step.steps_after == 1 {
+                        "step"
+                    } else {
+                        "steps"
+                    };
+                    out.push_str(&format!(
+                        "{} {} after it did not run
+",
+                        step.steps_after, noun
+                    ));
+                }
+            }
+        }
+    }
+    out
 }
 
 fn step_values(steps: &[StepReply]) -> Vec<Value> {

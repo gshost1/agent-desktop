@@ -32,7 +32,10 @@ pub(crate) fn parse(input: &str) -> Result<Vec<Step>, VerbError> {
 }
 
 fn step(source: &str, line: usize) -> Result<Step, VerbError> {
-    let words = lexer::words(source)?;
+    step_words(lexer::words(source)?, line)
+}
+
+pub(crate) fn step_words(words: Vec<String>, line: usize) -> Result<Step, VerbError> {
     let (command, _) = error_context(&words);
     let args = StepArgs::try_parse_from(
         std::iter::once("deskref".into()).chain(text_args(&words, command)),

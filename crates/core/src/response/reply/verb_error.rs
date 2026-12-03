@@ -1,7 +1,13 @@
 use serde_json::{Value, json};
 
 use crate::{
-    AppId, EngineError, NodeId, RefNumber, RefOwner, RefusalCode, SessionError, SessionState,
+    AppId, AppModel, EngineError, Item, NodeId, RefOwner, RefusalCode, SessionError, SessionState,
+    Target,
+    response::reply::{menu_path_error, refusal_parts::RefusalParts, refusal_text},
+    view::render::{
+        error::{candidate_exists, candidate_token},
+        token,
+    },
 };
 
 const POINTER_HINT: &str = "add --pointer to let this command move it";
@@ -17,6 +23,45 @@ pub struct VerbError {
     pub message: String,
     pub hint: Option<String>,
     pub details: Option<Value>,
+    pub(crate) render: Option<Box<ErrorRender>>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ErrorRender {
+    notes: String,
+    tail: Option<String>,
+}
+
+pub(crate) fn refusal_node(error: &EngineError, target: Option<&Target>) -> Option<NodeId> {
+    error
+        .details
+        .as_ref()
+        .and_then(|details| details.get("node_id"))
+        .and_then(Value::as_u64)
+        .map(NodeId)
+        .or(match target {
+            Some(Target::Id { id }) => Some(*id),
+            _ => None,
+        })
+        .or(match error.candidates.as_slice() {
+            [id] if matches!(
+                error.code,
+                RefusalCode::ElementDisabled
+                    | RefusalCode::ElementHidden
+                    | RefusalCode::ElementReadonly
+                    | RefusalCode::ElementZeroSize
+                    | RefusalCode::ElementNotPressable
+                    | RefusalCode::NotEditable
+                    | RefusalCode::ActionFailed
+                    | RefusalCode::ActionNotSupported
+                    | RefusalCode::OptionUnavailable
+                    | RefusalCode::OptionAmbiguous
+            ) =>
+            {
+                Some(*id)
+            }
+            _ => None,
+        })
 }
 
 impl VerbError {
@@ -26,19 +71,50 @@ impl VerbError {
             message: message.into(),
             hint: None,
             details: None,
+            render: None,
         }
     }
 
     pub fn usage(message: impl Into<String>) -> Self {
-        Self::new("usage", message)
+        let mut error = Self::new("usage", message);
+        error.hint = Some("deskref --help".into());
+        error
     }
 
     pub fn exit_code(&self) -> u8 {
         if self.code == "usage" { 2 } else { 1 }
     }
 
+    pub(crate) fn pin_to_verb(&mut self, verb: &str) {
+        if self.code == "platform_not_supported" {
+            self.message = format!("{verb} needs macOS");
+        }
+    }
+
     pub fn json(&self) -> Value {
         json!({"code": self.code, "message": self.message, "hint": self.hint, "details": self.details})
+    }
+
+    pub fn text(&self) -> String {
+        let mut out = format!("error {}: {}\n", self.code, self.message);
+        if let Some(hint) = &self.hint {
+            out.push_str(&format!("hint: {hint}\n"));
+        }
+        if let Some(render) = &self.render {
+            out.push_str(&render.notes);
+            if let Some(tail) = &render.tail {
+                out.push_str(tail);
+            }
+        }
+        out
+    }
+
+    pub(crate) fn set_notes(&mut self, notes: String) {
+        self.render.get_or_insert_with(Default::default).notes = notes;
+    }
+
+    pub(crate) fn set_tail(&mut self, tail: Option<String>) {
+        self.render.get_or_insert_with(Default::default).tail = tail;
     }
 
     pub(crate) fn refusal(code: RefusalCode, message: impl Into<String>) -> Self {
@@ -54,13 +130,94 @@ impl VerbError {
         state: &mut dyn SessionState,
         app: Option<&AppId>,
     ) -> Self {
-        let mut result = Self::refusal(error.code, error.message);
-        if error.code == RefusalCode::PolicyDenied && needs_pointer(error.details.as_ref()) {
+        Self::engine_with_model(error, state, app, None)
+    }
+
+    pub(crate) fn engine_with_model(
+        error: EngineError,
+        state: &mut dyn SessionState,
+        app: Option<&AppId>,
+        model: Option<&AppModel>,
+    ) -> Self {
+        Self::engine_for_target(error, state, app, model, None)
+    }
+
+    pub(crate) fn engine_for_target(
+        error: EngineError,
+        state: &mut dyn SessionState,
+        app: Option<&AppId>,
+        model: Option<&AppModel>,
+        target: Option<&Target>,
+    ) -> Self {
+        let code = error.code;
+        let node = refusal_node(&error, target);
+        let candidate_count = error.candidates.len();
+        let mut candidates = error.candidates;
+        if node.is_some() && candidates.len() == 1 && node == candidates.first().copied() {
+            candidates.clear();
+        }
+        let control = node.and_then(|id| {
+            model.and_then(|model| control_at(model, id).map(|control| (id, control)))
+        });
+        let target_token = control.map(|(id, control)| {
+            let number = app.map(|app| {
+                state.number(&RefOwner {
+                    app: app.clone(),
+                    id,
+                })
+            });
+            if let Some(number) = number {
+                state.remember_ref_identity(number, token::identity(control, Some(number)));
+            }
+            (control.clone(), number)
+        });
+        let stale_number = target
+            .and_then(|target| match target {
+                Target::Id { id } => Some(*id),
+                _ => None,
+            })
+            .and_then(|id| {
+                app.and_then(|app| {
+                    state.existing(&RefOwner {
+                        app: app.clone(),
+                        id,
+                    })
+                })
+            });
+        let parts = RefusalParts {
+            raw: &error.message,
+            app,
+            target,
+            details: error.details.as_ref(),
+            control: target_token
+                .as_ref()
+                .map(|(control, number)| (control, *number)),
+            candidates: candidate_count,
+            stale_number,
+        };
+        let mut result = Self::refusal(code, refusal_text::message(code, &parts));
+        let menu_message = menu_path_error::message(error.details.as_ref());
+        if let Some(message) = &menu_message {
+            result.message = message.clone();
+        }
+        if code == RefusalCode::PolicyDenied && needs_pointer(error.details.as_ref()) {
             result.hint = Some(POINTER_HINT.into());
+        }
+        if code == RefusalCode::DeadlineBeforeSend {
+            result.hint = Some("raise --timeout".into());
+        }
+        if code == RefusalCode::PermDenied {
+            result.hint = Some("System Settings > Privacy & Security > Accessibility".into());
+        }
+        if code == RefusalCode::AppUnresponsive {
+            result.hint = Some("deskref wait --window \"<title>\"".into());
+        }
+        if code == RefusalCode::LocateAmbiguous && menu_message.is_none() {
+            result.hint = Some("add nth N or in \"<text near it>\"".into());
         }
         result.details = error.details;
         if let Some(app) = app {
-            result.add_candidates(state, app, error.candidates);
+            result.add_candidates(state, app, candidates, model);
         }
         result
     }
@@ -70,22 +227,45 @@ impl VerbError {
         state: &mut dyn SessionState,
         app: &AppId,
         ids: Vec<NodeId>,
+        model: Option<&AppModel>,
     ) {
         if ids.is_empty() {
             return;
         }
-        let refs: Vec<_> = ids
-            .into_iter()
-            .map(|id| {
-                state.number(&RefOwner {
-                    app: app.clone(),
-                    id,
-                })
-            })
-            .map(|number: RefNumber| number.to_string())
-            .collect();
-        self.message
-            .push_str(&format!("; candidates: {}", refs.join(", ")));
+        let mut printed = Vec::new();
+        let mut refs = Vec::new();
+        let mut renderable = 0;
+        for id in ids {
+            let Some(model) = model else {
+                continue;
+            };
+            if !candidate_exists(model, id) {
+                continue;
+            }
+            renderable += 1;
+            if renderable > 3 {
+                continue;
+            }
+            let Some((candidate, number)) = candidate_token(model, state, app, id) else {
+                continue;
+            };
+            printed.push(candidate);
+            if let Some(number) = number {
+                refs.push(number.to_string());
+            }
+        }
+        if printed.is_empty() {
+            return;
+        }
+        let mut list = printed.join(", ");
+        if renderable > 3 {
+            list.push_str(&format!(", … {} more", renderable - 3));
+        }
+        if self.code == "locate_not_found" {
+            self.message.push_str(&format!("; closest: {list}"));
+        } else {
+            self.message.push_str(&format!(": {list}"));
+        }
         let details = self.details.take();
         let mut fields = match details {
             Some(Value::Object(fields)) => fields,
@@ -97,13 +277,35 @@ impl VerbError {
     }
 }
 
+fn control_at(model: &AppModel, id: NodeId) -> Option<&crate::Control> {
+    model
+        .windows
+        .iter()
+        .map(|window| &window.body)
+        .chain(model.menubar.iter())
+        .find_map(|block| control_in(block, id))
+}
+
+fn control_in(block: &crate::Block, id: NodeId) -> Option<&crate::Control> {
+    block.items.iter().find_map(|item| match item {
+        Item::Control(control) if control.id == id => Some(control),
+        Item::Block(inner) => control_in(inner, id),
+        _ => None,
+    })
+}
+
 impl From<SessionError> for VerbError {
     fn from(error: SessionError) -> Self {
         match error {
-            SessionError::NoteTooLong { .. } => Self::new("note_too_long", error.to_string()),
+            SessionError::NoteTooLong { .. } => {
+                Self::new("note_too_long", "a note holds at most 80 characters")
+            }
             SessionError::Storage { .. } => Self::refusal(RefusalCode::Internal, error.to_string()),
             SessionError::Busy { .. } => {
-                let mut busy = Self::refusal(RefusalCode::Timeout, error.to_string());
+                let mut busy = Self::refusal(
+                    RefusalCode::Timeout,
+                    "another command of this session holds its lock",
+                );
                 busy.hint = Some(
                     "another command of this session is still running; wait for it, or raise --timeout".into(),
                 );
@@ -117,3 +319,7 @@ impl From<SessionError> for VerbError {
 #[cfg(test)]
 #[path = "verb_error_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "verb_error_surface_tests.rs"]
+mod surface_tests;

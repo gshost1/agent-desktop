@@ -10,6 +10,8 @@ use crate::{
 };
 use std::time::Duration;
 
+const FINAL_READ_RESERVE: Duration = Duration::from_millis(1_500);
+
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
     pub(super) fn wait_for(
         &self,
@@ -18,6 +20,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         deadline: Deadline,
     ) -> Result<WaitOutcome, EngineError> {
         let started = now();
+        let condition_deadline = condition_deadline(deadline);
         if let WaitCondition::Gone {
             target: Target::Id { id },
         }
@@ -28,9 +31,9 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         | WaitCondition::Focus {
             target: Target::Id { id },
         } = condition
-            && !deadline.is_expired()
+            && !condition_deadline.is_expired()
         {
-            let gone_at = self.with_state(app, deadline, |_, state, _| {
+            let gone_at = self.with_state(app, condition_deadline, |_, state, _| {
                 if state.table.knows(*id) {
                     return Ok(None);
                 }
@@ -42,15 +45,16 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 Err(locate::stale())
             })?;
             if let Some(version) = gone_at {
-                return Ok(outcome(true, version, started, unchanged(version)));
+                return Ok(outcome(true, version, started, unchanged(version), None));
             }
         }
         let mut version = 0;
         let mut start: Option<AppModel> = None;
+        let mut final_model: Option<AppModel> = None;
         let mut changes: Option<ChangeSet> = None;
         let mut overflow = false;
-        while !deadline.is_expired() {
-            let model = self.with_state(app, deadline, |live, state, file| {
+        while !condition_deadline.is_expired() {
+            let model = self.with_state(app, condition_deadline, |live, state, file| {
                 let previous = state.history.latest();
                 version = previous.map_or(version, |model| model.version);
                 if start.is_none() {
@@ -74,14 +78,19 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     _ => None,
                 };
                 let model = if matches!(condition, WaitCondition::Text { .. }) {
-                    read_window_refresh::refresh_on_screen(&self.adapter, live, state, deadline)?
+                    read_window_refresh::refresh_on_screen(
+                        &self.adapter,
+                        live,
+                        state,
+                        condition_deadline,
+                    )?
                 } else {
                     read_window_refresh::refresh_or_default(
                         &self.adapter,
                         live,
                         state,
                         window,
-                        deadline,
+                        condition_deadline,
                     )?
                 };
                 state.save(file)?;
@@ -91,26 +100,38 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 let mut current = net_changes(state, base, &model);
                 current.overflow |= overflow;
                 changes = Some(current);
-                met(&model, &state.descriptions, condition)
+                let condition_met = met(&model, &state.descriptions, condition);
+                final_model = Some(model);
+                condition_met
             });
             match model {
                 Ok(true) => {
                     let changes = changes.unwrap_or_else(|| unchanged(version));
-                    return Ok(outcome(true, version, started, changes));
+                    return Ok(outcome(true, version, started, changes, final_model));
                 }
                 Ok(false) => {}
                 Err(error) if error.code == RefusalCode::Timeout => {
-                    if deadline.is_expired() {
+                    if condition_deadline.is_expired() {
                         break;
                     }
                 }
                 Err(error) => return Err(error),
             }
-            sleep(deadline.remaining().min(Duration::from_millis(100)));
+            sleep(
+                condition_deadline
+                    .remaining()
+                    .min(Duration::from_millis(100)),
+            );
         }
         let changes = changes.unwrap_or_else(|| unchanged(version));
-        Ok(outcome(false, version, started, changes))
+        Ok(outcome(false, version, started, changes, final_model))
     }
+}
+
+fn condition_deadline(deadline: Deadline) -> Deadline {
+    let remaining = deadline.remaining();
+    let reserve = FINAL_READ_RESERVE.min(remaining / 4);
+    deadline.capped(remaining.saturating_sub(reserve))
 }
 
 fn met(
@@ -193,6 +214,7 @@ fn outcome(
     version: u64,
     started: std::time::Instant,
     changes: ChangeSet,
+    model: Option<AppModel>,
 ) -> WaitOutcome {
     let elapsed_ms =
         u64::try_from(now().saturating_duration_since(started).as_millis()).unwrap_or(u64::MAX);
@@ -201,6 +223,7 @@ fn outcome(
         version,
         elapsed_ms,
         changes,
+        model,
     }
 }
 
@@ -217,3 +240,7 @@ fn unchanged(version: u64) -> ChangeSet {
 #[cfg(test)]
 #[path = "wait_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "wait_deadline_tests.rs"]
+mod deadline_tests;

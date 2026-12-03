@@ -51,7 +51,9 @@ impl StepCommand {
                     to: target::parse(&words[*index + 1..])?,
                 })
             }
-            Self::Command(Command::Do) => Err(VerbError::usage("do cannot be used inside do")),
+            Self::Command(Command::Do { .. }) => {
+                Err(VerbError::usage("do cannot be used inside do"))
+            }
             Self::Command(command) => command.verb(),
         }
     }

@@ -1,0 +1,2 @@
+error app_unresponsive: Editor did not answer in 5s
+hint: deskref wait --window "<title>"

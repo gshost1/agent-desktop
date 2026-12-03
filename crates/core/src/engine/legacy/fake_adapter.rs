@@ -1,9 +1,7 @@
 use super::fake_action_seams::FakeActionSeams;
 use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::SelectTextRequest};
 use crate::adapter::accessibility_window::AccessibilityWindow;
-use crate::adapter::{
-    ActionOps, InputOps, ObservationOps, minimal_accessibility_node, observed_tree,
-};
+use crate::adapter::{ActionOps, ObservationOps, minimal_accessibility_node, observed_tree};
 use crate::locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree};
 use crate::{
     AccessibilityNode, ActionRequest, ActionResult, AdapterError, AppInfo, Deadline,
@@ -264,6 +262,16 @@ impl ActionOps for FakeAdapter {
             .unwrap_or_else(|| Ok(ActionResult::delivered_unverified("click")))
     }
 
+    fn execute_window_scroll(
+        &self,
+        handle: &NativeHandle,
+        request: ActionRequest,
+        lease: &InteractionLease,
+    ) -> Result<ActionResult, AdapterError> {
+        self.seams.lock().unwrap().window_scrolls += 1;
+        self.execute_action(handle, request, lease)
+    }
+
     fn press_menu_path(
         &self,
         request: &MenuPathRequest,
@@ -311,8 +319,6 @@ impl ActionOps for FakeAdapter {
         Ok(result)
     }
 }
-
-impl InputOps for FakeAdapter {}
 
 pub(super) fn app() -> AppInfo {
     AppInfo {

@@ -31,7 +31,7 @@ pub(crate) use apply::{apply, check_net};
 pub(crate) use apply_error::ApplyError;
 pub(crate) use check_order::check_order;
 pub(crate) use diff::diff;
-pub(crate) use model_history::ModelHistory;
+pub(crate) use model_history::{ModelHistory, cap_records};
 pub(crate) use project::project;
 pub(crate) use project_request::ProjectRequest;
 pub(crate) use projection::Projection;

@@ -44,7 +44,7 @@ fn one_counter_spans_apps_and_the_same_node_id_in_two_apps_gets_two_refs() {
 #[test]
 fn cursors_are_per_app() {
     let mut state = MemorySessionState::new();
-    state.set_cursor(&app(1), 4);
+    state.seed_cursor(&app(1), 4);
     assert_eq!(state.cursor(&app(1)), Some(4));
     assert_eq!(state.cursor(&app(2)), None);
 }

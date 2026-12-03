@@ -117,8 +117,11 @@ pub(crate) enum Command {
         #[arg(long, value_name = "S", requires = "reference")]
         state: Option<String>,
     },
-    #[command(about = "Read and run a script of known steps from stdin")]
-    Do,
+    #[command(about = "Run one known step or read a script of steps from stdin")]
+    Do {
+        #[arg(value_name = "STEP", num_args = 0.., allow_hyphen_values = true)]
+        steps: Vec<String>,
+    },
 }
 
 impl Command {
@@ -233,7 +236,7 @@ impl Command {
                 };
                 Verb::Wait(spec)
             }
-            Do => Verb::Do(Vec::new()),
+            Do { .. } => Verb::Do(Vec::new()),
         })
     }
 }

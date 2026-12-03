@@ -1,0 +1,1 @@
+error platform_not_supported: snap needs macOS

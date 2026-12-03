@@ -8,6 +8,8 @@ pub(crate) mod display;
 pub(crate) mod display_work_area;
 pub(crate) mod focus;
 pub(crate) mod focus_bridge;
+pub(crate) mod focus_bridge_result;
+pub(crate) mod focus_retry;
 pub(crate) mod inventory_recapture;
 pub(crate) mod key_dispatch;
 pub(crate) mod launch;

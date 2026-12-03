@@ -1,0 +1,2 @@
+ok press cmd+q
+page changed: app quit
