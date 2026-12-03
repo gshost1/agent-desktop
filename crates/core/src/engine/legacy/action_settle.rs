@@ -3,7 +3,8 @@ use super::{
     degraded_inventory,
     legacy_engine::LegacyEngine,
     live_app::{LiveApp, before_verification},
-    read_menubar, read_reconcile, read_retry, read_snapshots, read_window, window_inventory,
+    model_walk, read_menubar, read_reconcile, read_retry, read_snapshots, read_window,
+    window_inventory::{self, WindowInventory},
     window_read::WindowRead,
 };
 use crate::adapter::accessibility_window::AccessibilityWindow;
@@ -208,12 +209,16 @@ fn refresh_menubar_model(
 ) -> Result<Option<AppModel>, EngineError> {
     let infos =
         window_inventory::list_for_model(adapter, &live.info, before_verification(deadline))?;
-    let inventory = window_inventory::bind(adapter, &mut state.table, &live.info, infos, deadline)?;
+    let mut inventory =
+        window_inventory::bind(adapter, &mut state.table, &live.info, infos, deadline)?;
     let committed_is_latest = state
         .history
         .latest()
         .is_some_and(|model| model.version == committed.version);
-    if !committed_is_latest || !same_windows(&inventory, committed) {
+    if !committed_is_latest
+        || !same_windows(&inventory, committed)
+        || !carry_committed_focus(&mut inventory, committed)
+    {
         return Ok(None);
     }
     let force_renderer_accessibility = state.renderer.request_accessibility(
@@ -243,7 +248,20 @@ fn refresh_menubar_model(
     Ok(Some(model))
 }
 
-fn same_windows(inventory: &window_inventory::WindowInventory, model: &AppModel) -> bool {
+fn carry_committed_focus(inventory: &mut WindowInventory, committed: &AppModel) -> bool {
+    let window = committed
+        .focused
+        .and_then(|focused| model_walk::window_of(committed, focused));
+    let Some(window) = window else {
+        return committed.focused.is_none();
+    };
+    for summary in &mut inventory.summaries {
+        summary.focused = summary.id == window;
+    }
+    true
+}
+
+fn same_windows(inventory: &WindowInventory, model: &AppModel) -> bool {
     inventory.summaries.len() == model.windows.len()
         && inventory.summaries.iter().all(|summary| {
             model

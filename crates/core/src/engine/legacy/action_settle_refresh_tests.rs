@@ -5,8 +5,8 @@ use crate::engine::legacy::{fake_adapter::FakeAdapter, legacy_home::LegacyHome};
 use crate::tree::state::FOCUSED;
 use crate::wait::deadline::VirtualClock;
 use crate::{
-    ActionResult, AdapterError, Engine, EngineAction, EngineLocator, ErrorCode, Settle, Target,
-    WINDOW_INVENTORY_TIMEOUT_KIND,
+    ActionResult, AdapterError, Change, Engine, EngineAction, EngineLocator, ErrorCode, Settle,
+    Target, WINDOW_INVENTORY_TIMEOUT_KIND,
 };
 use serde_json::json;
 
@@ -66,6 +66,16 @@ fn post_action_reads(adapter: &FakeAdapter) -> usize {
 fn slow_first_post_action_read(adapter: &FakeAdapter) {
     if post_action_reads(adapter) == 1 {
         sleep(Duration::from_millis(150));
+        adapter.seams.lock().unwrap().effects.on_read = None;
+    }
+}
+
+fn slow_first_post_action_read_then_unfocus_windows(adapter: &FakeAdapter) {
+    if post_action_reads(adapter) == 1 {
+        sleep(Duration::from_millis(150));
+        for window in adapter.windows.lock().unwrap().iter_mut() {
+            window.state.is_focused = false;
+        }
         adapter.seams.lock().unwrap().effects.on_read = None;
     }
 }
@@ -158,6 +168,42 @@ fn untargeted_type_adds_only_the_focus_lookup_window_read() {
     assert_eq!(outcome.settle, Settle::Quiet { ms: 150 });
     assert!(outcome.model.is_some());
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1"]);
+}
+
+#[test]
+fn a_false_window_focus_bit_does_not_drop_the_carried_element_focus() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    install_menubar(&engine);
+    install_editor(&engine, true);
+    let deadline = Deadline::after(30_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let focused = engine
+        .model(&app, None, &deadline)
+        .unwrap()
+        .focused
+        .unwrap();
+    satisfied_type(&engine);
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|adapter| {
+        adapter.seams.lock().unwrap().effects.on_read =
+            Some(slow_first_post_action_read_then_unfocus_windows);
+    });
+
+    let outcome = engine
+        .act(&app, &Target::Id { id: focused }, &type_text(), &deadline)
+        .unwrap();
+
+    assert_eq!(outcome.settle, Settle::Quiet { ms: 150 });
+    let model = outcome.model.expect("the outcome carries its final model");
+    assert_eq!(model.focused, Some(focused));
+    assert!(
+        !outcome
+            .changes
+            .records
+            .iter()
+            .any(|record| matches!(record, Change::Focus { .. }))
+    );
 }
 
 #[test]
