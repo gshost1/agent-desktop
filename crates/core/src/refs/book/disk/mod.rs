@@ -22,6 +22,8 @@ pub(crate) mod session_data;
 
 const MAX_OWNERS: usize = 50_000;
 const MAX_STATE_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_COMMIT_BYTES: usize = 8 * 1024 * 1024;
+const NULL_JSON_BYTES: usize = 4;
 const MAX_CURSORS: usize = 256;
 const WINDOWS_RESERVED_NAMES: [&str; 22] = [
     "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
@@ -160,13 +162,14 @@ impl SessionState for DiskSessionState {
     }
 
     fn record_view(&mut self, model: &AppModel) {
-        if let Some(entry) = self
+        let existing = self
             .data
             .cursors
-            .iter_mut()
-            .find(|entry| entry.matches(model.app.pid, model.app.started_ms))
-        {
+            .iter()
+            .position(|entry| entry.matches(model.app.pid, model.app.started_ms));
+        if let Some(mut entry) = existing.and_then(|index| self.data.cursors.remove(index)) {
             entry.record_view(model);
+            self.data.cursors.push_back(entry);
         } else {
             let mut entry = CursorEntry::new(model.app.pid, model.app.started_ms);
             entry.record_view(model);
@@ -235,9 +238,40 @@ impl SessionState for DiskSessionState {
         if self.allocation_exhausted {
             return Err(storage_error("write", &self.path, "ref counter exhausted"));
         }
-        let bytes = serde_json::to_vec(&self.data)
+        let mut bytes = serde_json::to_vec(&self.data)
             .map_err(|error| storage_error("encode", &self.path, error))?;
+        if bytes.len() > MAX_COMMIT_BYTES {
+            self.drop_models_within_budget(bytes.len())?;
+            bytes = serde_json::to_vec(&self.data)
+                .map_err(|error| storage_error("encode", &self.path, error))?;
+        }
+        if bytes.len() > MAX_COMMIT_BYTES {
+            return Err(storage_error(
+                "write",
+                &self.path,
+                format!("session state exceeds {MAX_COMMIT_BYTES} bytes without stored models"),
+            ));
+        }
         write_atomic(&self.path, &bytes).map_err(|error| storage_error("write", &self.path, error))
+    }
+}
+
+impl DiskSessionState {
+    fn drop_models_within_budget(&mut self, total: usize) -> Result<(), SessionError> {
+        let mut total = total;
+        for entry in &mut self.data.cursors {
+            if total <= MAX_COMMIT_BYTES {
+                return Ok(());
+            }
+            if let Some(model_len) = entry
+                .stored_model_len()
+                .map_err(|error| storage_error("encode", &self.path, error))?
+            {
+                entry.drop_model();
+                total = total.saturating_sub(model_len.saturating_sub(NULL_JSON_BYTES));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -287,6 +321,10 @@ fn storage_error(operation: &str, path: &Path, error: impl Display) -> SessionEr
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "model_cache_tests.rs"]
+mod model_cache_tests;
 
 #[cfg(test)]
 #[path = "session_state_tests.rs"]

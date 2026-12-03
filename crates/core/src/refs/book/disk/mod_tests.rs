@@ -380,19 +380,3 @@ fn creates_private_directories_and_files_on_unix() {
         );
     }
 }
-
-#[test]
-fn disk_session_record_view_preserves_model_across_reopen() {
-    let root = TempDir::new();
-    let app = app(1);
-    let viewed = model(&app, 7);
-    let mut state = open(&root, "caller");
-    state.record_view(&viewed);
-    state.commit().unwrap();
-    drop(state);
-
-    let reopened = open(&root, "caller");
-    assert_eq!(reopened.cursor(&app), Some(7));
-    assert_eq!(reopened.model(&app, 7), Some(viewed.clone()));
-    assert_eq!(reopened.latest_model(&app), Some(viewed));
-}

@@ -49,4 +49,21 @@ impl CursorEntry {
             Self::Version4(parts) => parts.3.as_ref().filter(|model| model.version == version),
         }
     }
+
+    pub(super) fn stored_model_len(&self) -> Result<Option<usize>, serde_json::Error> {
+        match self {
+            Self::Version3(_) => Ok(None),
+            Self::Version4(parts) => parts
+                .3
+                .as_ref()
+                .map(|model| serde_json::to_vec(model).map(|bytes| bytes.len()))
+                .transpose(),
+        }
+    }
+
+    pub(super) fn drop_model(&mut self) {
+        if let Self::Version4(parts) = self {
+            parts.3 = None;
+        }
+    }
 }
