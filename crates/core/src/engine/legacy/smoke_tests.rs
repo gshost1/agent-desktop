@@ -86,7 +86,7 @@ fn list(name: &str, token: &str, width: f64) -> AccessibilityNode {
 }
 
 #[test]
-fn untargeted_scroll_prefers_the_largest_visible_area_then_a_scroll_ref() {
+fn untargeted_scroll_uses_a_scroll_ref_as_the_window_scan_seed() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let engine = LegacyEngine::new(FakeAdapter::new());
@@ -137,7 +137,7 @@ fn untargeted_scroll_prefers_the_largest_visible_area_then_a_scroll_ref() {
         list("Files", "axtok1:files", 200.0),
     ]);
     assert_eq!(scroll(ScrollTo::Down { amount: 2 }).unwrap().target, id);
-    assert_eq!(token(), "axtok1:files");
+    assert_eq!(token(), "axtok1:scroll");
 
     set_window(vec![button("axtok1:plain"), fallback]);
     scroll(ScrollTo::Up { amount: 3 }).unwrap();
@@ -148,6 +148,7 @@ fn untargeted_scroll_prefers_the_largest_visible_area_then_a_scroll_ref() {
     assert_eq!(error.code, RefusalCode::ActionNotSupported);
     let actions = engine.adapter.actions.lock().unwrap();
     assert_eq!(actions.len(), 2);
+    assert_eq!(engine.adapter.seams.lock().unwrap().window_scrolls, 2);
     assert!(matches!(
         actions[0].action,
         Action::Scroll(Direction::Down, 2)

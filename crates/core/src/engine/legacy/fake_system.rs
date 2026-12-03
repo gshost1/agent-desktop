@@ -1,5 +1,8 @@
 use super::fake_adapter::FakeAdapter;
-use crate::system::{launch_options::LaunchOptions, launch_result::LaunchResult};
+use crate::system::{
+    launch_options::LaunchOptions, launch_presentation::LaunchPresentation,
+    launch_result::LaunchResult,
+};
 use crate::{
     ActionResult, AdapterError, InputOps, InteractionLease, InteractionPolicy, KeyCombo,
     ProcessIdentity, SnapshotSurface, SystemOps, WindowInfo,
@@ -18,7 +21,20 @@ pub(super) struct FakeKeyEffects {
 pub(super) struct FakeLaunchEffects {
     pub(super) result: Option<Result<LaunchResult, AdapterError>>,
     pub(super) consumes_budget: bool,
+    pub(super) attempts: FakeLaunchAttemptEffects,
+}
+
+#[derive(Default)]
+pub(super) struct FakeLaunchAttemptEffects {
     pub(super) budgets: Vec<(u64, u64)>,
+    pub(super) presentations: Vec<LaunchPresentation>,
+    pub(super) focus: FakeFocusEffects,
+}
+
+#[derive(Default)]
+pub(super) struct FakeFocusEffects {
+    pub(super) processes: Vec<ProcessIdentity>,
+    pub(super) results: VecDeque<Result<(), AdapterError>>,
 }
 
 #[derive(Default)]
@@ -68,8 +84,14 @@ impl SystemOps for FakeAdapter {
         let system = &mut self.seams.lock().unwrap().effects.system;
         system
             .launch
+            .attempts
             .budgets
             .push((options.timeout_ms, lease.deadline().remaining_ms()));
+        system
+            .launch
+            .attempts
+            .presentations
+            .push(options.presentation);
         if system.launch.consumes_budget {
             crate::wait::deadline::sleep(lease.deadline().remaining());
         }
@@ -78,6 +100,22 @@ impl SystemOps for FakeAdapter {
             .result
             .take()
             .unwrap_or_else(|| Err(AdapterError::not_supported("launch_app")))
+    }
+
+    fn focus_app(
+        &self,
+        process: ProcessIdentity,
+        _lease: &InteractionLease,
+    ) -> Result<(), AdapterError> {
+        let system = &mut self.seams.lock().unwrap().effects.system;
+        system.launch.attempts.focus.processes.push(process);
+        system
+            .launch
+            .attempts
+            .focus
+            .results
+            .pop_front()
+            .unwrap_or(Ok(()))
     }
 
     fn activate_renderer_accessibility(

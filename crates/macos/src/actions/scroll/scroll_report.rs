@@ -3,11 +3,9 @@
 
 use std::time::Duration;
 
-use agent_desktop_core::{AdapterError, Deadline, Direction, InteractionPolicy, StepMechanism};
+use agent_desktop_core::{AdapterError, StepMechanism};
 
 use super::scroll_signals::ScrollSignals;
-use crate::tree::AXElement;
-
 const POSITION_READ_BUDGET: Duration = Duration::from_millis(250);
 const LATE_MOVEMENT_READS: usize = 6;
 const AFTER_READS_BUDGET: Duration = Duration::from_millis(500);
@@ -25,14 +23,10 @@ pub(crate) struct ScrollReport {
 /// deadline, and every read after the scroll shares one bounded budget, so the
 /// reads never eat the time left for the caller.
 pub(crate) fn scroll_and_report(
-    element: &AXElement,
-    direction: &Direction,
-    amount: u32,
-    policy: InteractionPolicy,
-    deadline: Deadline,
+    request: &super::scroll_request::ScrollRequest<'_>,
 ) -> Result<ScrollReport, AdapterError> {
-    if policy.is_headed() {
-        let (mechanism, verified) = super::ax_scroll(element, direction, amount, policy, deadline)?;
+    if request.policy.is_headed() {
+        let (mechanism, verified) = super::ax_scroll(request)?;
         return Ok(ScrollReport {
             mechanism,
             verified,
@@ -40,14 +34,23 @@ pub(crate) fn scroll_and_report(
             at_end: None,
         });
     }
-    let area = super::find_scroll_area(element, deadline)?;
-    let target = area.as_ref().unwrap_or(element);
-    let read_within = |budget: Deadline| {
-        super::scroll_page::capture_position(target, direction, budget.capped(POSITION_READ_BUDGET))
+    let area = super::scroll_target::scroll_area_for(
+        request.element,
+        request.direction,
+        request.deadline,
+        request.window_scroll,
+    )?;
+    let target = area.as_ref().unwrap_or(request.element);
+    let read_within = |budget: agent_desktop_core::Deadline| {
+        super::scroll_page::capture_position(
+            target,
+            request.direction,
+            budget.capped(POSITION_READ_BUDGET),
+        )
     };
-    let before = read_within(deadline);
-    let (mechanism, verified) = super::ax_scroll(element, direction, amount, policy, deadline)?;
-    let after_budget = deadline.capped(AFTER_READS_BUDGET);
+    let before = read_within(request.deadline);
+    let (mechanism, verified) = super::ax_scroll(request)?;
+    let after_budget = request.deadline.capped(AFTER_READS_BUDGET);
     let (moved, at_end) = position_after(
         before,
         || read_within(after_budget),

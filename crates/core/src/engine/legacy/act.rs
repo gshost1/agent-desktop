@@ -204,9 +204,17 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     let context = CommandContext::default().with_headed(self.pointer_input);
                     let request = action_for::request(&context, mapped, delivery_deadline);
                     let delivery = if scroll {
-                        let (delivery, position) =
-                            act_scroll::scroll_block(&self.adapter, live, entry, request, delivery_deadline)
-                                .map_err(|error| action_for::targeted(error, dispatch_id, action))?;
+                        let (delivery, position) = act_scroll::scroll_block(
+                            &self.adapter,
+                            live,
+                            scroll_target::ScrollDispatch {
+                                entry,
+                                window: window_scroll,
+                            },
+                            request,
+                            delivery_deadline,
+                        )
+                        .map_err(|error| action_for::targeted(error, dispatch_id, action))?;
                         scroll_position = position;
                         delivery
                     } else {
