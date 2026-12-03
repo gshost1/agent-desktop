@@ -103,18 +103,20 @@ fn scan_deferred(
 
 fn scan_summary(node: &AccessibilityNode, scan: &DeferredRowScan) -> (usize, usize, usize, bool) {
     let candidate = ScanCandidate::for_role(&node.role);
+    let scan_name = node.identity.name.as_deref().or_else(|| {
+        (node.role == "statictext")
+            .then_some(node.identity.value.as_deref())
+            .flatten()
+    });
     let rank = scan.matches_candidate(
         candidate,
         &node.role,
-        node.identity.name.as_deref(),
+        scan_name,
         node.identity.value.as_deref(),
     );
     let target = rank.is_some() as usize;
     let tier_zero = (rank == Some(0)) as usize;
-    let scope = scan.matches_scope(
-        node.identity.name.as_deref(),
-        node.identity.value.as_deref(),
-    ) as usize;
+    let scope = scan.matches_scope(scan_name, node.identity.value.as_deref()) as usize;
     let incomplete = node.subtree_truncated
         || node
             .children_count
