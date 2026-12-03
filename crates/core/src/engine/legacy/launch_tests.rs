@@ -29,6 +29,12 @@ fn timed_out_launch() -> AdapterError {
         .with_disposition(DeliverySemantics::DeliveredUnverified)
 }
 
+fn focus_verification_timeout() -> AdapterError {
+    AdapterError::timeout("Application did not become frontmost")
+        .with_details(serde_json::json!({ "kind": "focus_verification" }))
+        .with_disposition(DeliverySemantics::DeliveredUnverified)
+}
+
 fn surface_timeout() -> AdapterError {
     AdapterError::timeout("Accessibility surface resolution exceeded its absolute deadline")
         .with_details(serde_json::json!({ "kind": SURFACE_RESOLUTION_TIMEOUT_KIND }))
@@ -260,4 +266,98 @@ fn launch_still_fails_when_no_process_started() {
         assert_eq!(error.code, RefusalCode::Timeout);
         assert!(engine.adapter.reads.lock().unwrap().is_empty());
     }
+}
+
+#[test]
+fn a_focus_verification_timeout_is_not_recovered_as_a_window_timeout() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let adapter = FakeAdapter::new();
+    adapter.seams.lock().unwrap().effects.system.launch_result =
+        Some(Err(focus_verification_timeout()));
+    let engine = LegacyEngine::new(adapter);
+
+    let error = engine
+        .launch(&app_info().name, &Deadline::standard().unwrap())
+        .unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::Timeout);
+    assert_eq!(
+        error
+            .details
+            .as_ref()
+            .map(|details| details["kind"].as_str()),
+        Some(Some("focus_verification"))
+    );
+    assert!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .system
+            .focus_processes
+            .is_empty()
+    );
+    assert!(engine.adapter.reads.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_recovered_launch_verifies_activation_before_reporting_success() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let adapter = FakeAdapter::new();
+    adapter.seams.lock().unwrap().effects.system.launch_result = Some(Err(timed_out_launch()));
+    let engine = LegacyEngine::new(adapter);
+
+    engine
+        .launch(&app_info().name, &Deadline::after(5_000).unwrap())
+        .unwrap();
+
+    let seams = engine.adapter.seams.lock().unwrap();
+    let focused = &seams.effects.system.focus_processes;
+    assert_eq!(focused.len(), 1);
+    assert_eq!(focused[0].pid, app_info().pid);
+    assert_eq!(focused[0].instance, "fixture-instance");
+}
+
+#[test]
+fn a_recovered_launch_returns_focus_verification_failure_instead_of_success() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let adapter = FakeAdapter::new();
+    {
+        let system = &mut adapter.seams.lock().unwrap().effects.system;
+        system.launch_result = Some(Err(timed_out_launch()));
+        system
+            .focus_results
+            .push_back(Err(focus_verification_timeout()));
+    }
+    let engine = LegacyEngine::new(adapter);
+
+    let error = engine
+        .launch(&app_info().name, &Deadline::after(5_000).unwrap())
+        .unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::Timeout);
+    assert_eq!(
+        error
+            .details
+            .as_ref()
+            .map(|details| details["kind"].as_str()),
+        Some(Some("focus_verification"))
+    );
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .system
+            .focus_processes
+            .len(),
+        1
+    );
 }

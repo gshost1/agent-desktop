@@ -19,6 +19,8 @@ pub(super) struct FakeSystemEffects {
     pub(super) launch_budgets: Vec<(u64, u64)>,
     pub(super) launch_presentations: Vec<LaunchPresentation>,
     pub(super) window_lists: VecDeque<Vec<WindowInfo>>,
+    pub(super) focus_processes: Vec<ProcessIdentity>,
+    pub(super) focus_results: VecDeque<Result<(), AdapterError>>,
 }
 
 impl FakeAdapter {
@@ -56,6 +58,16 @@ impl SystemOps for FakeAdapter {
             .launch_result
             .take()
             .unwrap_or_else(|| Err(AdapterError::not_supported("launch_app")))
+    }
+
+    fn focus_app(
+        &self,
+        process: ProcessIdentity,
+        _lease: &InteractionLease,
+    ) -> Result<(), AdapterError> {
+        let system = &mut self.seams.lock().unwrap().effects.system;
+        system.focus_processes.push(process);
+        system.focus_results.pop_front().unwrap_or(Ok(()))
     }
 
     fn activate_renderer_accessibility(

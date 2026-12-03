@@ -1,7 +1,7 @@
 use super::{
     delivery_for,
     legacy_engine::{LegacyEngine, refusal},
-    live_app::{LiveApp, not_running, started_ms},
+    live_app::{LiveApp, before_verification, not_running, started_ms},
     read_retry, window_inventory,
 };
 use crate::snapshot::build_for_owners;
@@ -12,8 +12,8 @@ use crate::system::{
 };
 use crate::wait::deadline::{enter_scope, sleep};
 use crate::{
-    ActionResult, AppId, AppInfo, Deadline, Delivery, DeliverySemantics, EngineError, ErrorCode,
-    NodeId, PlatformAdapter, RefusalCode, SnapshotOwner, TreeOptions,
+    ActionResult, AdapterError, AppId, AppInfo, Deadline, Delivery, DeliverySemantics, EngineError,
+    ErrorCode, NodeId, PlatformAdapter, ProcessIdentity, RefusalCode, SnapshotOwner, TreeOptions,
 };
 use std::time::Duration;
 
@@ -45,33 +45,56 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 launched.process_instance,
                 deadline,
             )?,
-            Err(error)
-                if read_retry::window_pending_timeout(&error)
-                    || (matches!(
-                        error.disposition,
-                        DeliverySemantics::DeliveredUnverified
-                            | DeliverySemantics::DeliveredVerified
-                    ) && matches!(
-                        error.code,
-                        ErrorCode::Timeout | ErrorCode::AppUnresponsive
-                    )) =>
-            {
-                if deadline.is_expired() {
-                    return Err(error.into());
-                }
-                resolve_app(Some(name), &self.adapter, deadline)
-                    .ok()
-                    .and_then(|info| {
-                        let started = started_ms(&self.adapter, &info, deadline).ok()?;
-                        LiveApp::new(info, started).ok()
-                    })
-                    .ok_or(error)?
+            Err(error) if recoverable_launch_error(&error) => {
+                self.recovered_launch_app(name, error, deadline)?
             }
             Err(error) => return Err(error.into()),
         };
         self.wait_for_first_window(&app, launch_deadline);
         app.verify(&self.adapter, deadline)?;
         Ok(app.id)
+    }
+
+    fn recovered_launch_app(
+        &self,
+        name: &str,
+        error: AdapterError,
+        deadline: Deadline,
+    ) -> Result<LiveApp, AdapterError> {
+        if deadline.is_expired() {
+            return Err(error);
+        }
+        let app = resolve_app(Some(name), &self.adapter, deadline)
+            .ok()
+            .and_then(|info| {
+                let started = started_ms(&self.adapter, &info, deadline).ok()?;
+                LiveApp::new(info, started).ok()
+            })
+            .ok_or(error)?;
+        if app.info.process_instance.is_none() {
+            return Err(AdapterError::new(
+                ErrorCode::AppUnresponsive,
+                "Recovered application has no exact process instance for activation verification",
+            ));
+        }
+        self.verify_recovered_activation(&app, deadline)?;
+        Ok(app)
+    }
+
+    fn verify_recovered_activation(
+        &self,
+        app: &LiveApp,
+        deadline: Deadline,
+    ) -> Result<(), AdapterError> {
+        let instance =
+            app.info.process_instance.clone().ok_or_else(|| {
+                AdapterError::internal("Recovered application identity is missing")
+            })?;
+        let lease = self
+            .adapter
+            .acquire_interaction_lease(before_verification(deadline))?;
+        self.adapter
+            .focus_app(ProcessIdentity::new(app.info.pid, instance), &lease)
     }
 
     fn launched_app(
@@ -203,6 +226,22 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             )
         })
     }
+}
+
+fn recoverable_launch_error(error: &AdapterError) -> bool {
+    if error
+        .details
+        .as_ref()
+        .and_then(|details| details["kind"].as_str())
+        == Some("focus_verification")
+    {
+        return false;
+    }
+    read_retry::window_pending_timeout(error)
+        || (matches!(
+            error.disposition,
+            DeliverySemantics::DeliveredUnverified | DeliverySemantics::DeliveredVerified
+        ) && matches!(error.code, ErrorCode::Timeout | ErrorCode::AppUnresponsive))
 }
 
 fn before_return_reserve(deadline: Deadline) -> Deadline {
