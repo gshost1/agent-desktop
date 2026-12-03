@@ -130,7 +130,6 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     Some(Ok(None)) | None => full_read = true,
                     Some(Err(error)) => {
                         let terminal = terminal_post_action_failure(&error);
-                        final_read_failed = true;
                         terminal_read_failed |= terminal;
                         cg_stalled |= read_retry::cg_stalled(&error);
                         full_read = !terminal;

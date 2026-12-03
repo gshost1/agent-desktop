@@ -282,6 +282,7 @@ fn a_nonterminal_menubar_refresh_error_falls_back_to_the_full_final_read() {
     assert_eq!(outcome.settle, Settle::Quiet { ms: 150 });
     assert!(outcome.model.is_some());
     assert!(outcome.model.as_ref().unwrap().menubar.is_some());
+    assert!(!outcome.changes.overflow);
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1", "w-1"]);
     assert_eq!(
         engine
