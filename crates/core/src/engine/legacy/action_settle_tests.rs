@@ -88,7 +88,35 @@ fn a_settle_completed_inside_a_poll_does_not_reread_the_window_for_the_menubar()
         .unwrap();
 
     assert_eq!(outcome.settle, Settle::Quiet { ms: 150 });
-    assert!(outcome.model.is_some());
+    let model = outcome.model.expect("the quiet settle carries its model");
+    assert_eq!(outcome.changes.to, model.version);
+    let window = model
+        .windows
+        .iter()
+        .find(|window| window.title == "Main")
+        .expect("the refreshed model keeps the pre-existing window");
+    let body = serde_json::to_string(&window.body).unwrap();
+    assert!(body.contains("Ready"), "{body}");
+    assert!(body.contains("Run"), "{body}");
+    let menubar = model
+        .menubar
+        .as_ref()
+        .expect("the quiet settle refreshes the menubar");
+    assert!(
+        menubar
+            .items
+            .iter()
+            .any(|item| matches!(item, crate::Item::Control(control) if control.name == "File"))
+    );
+    assert!(outcome.changes.records.iter().any(
+        |change| matches!(change, crate::Change::MenuOpened { menu } if menu.id == menubar.id)
+    ));
+    engine
+        .with_state(&app, deadline, |_, state, _| {
+            assert_eq!(state.history.latest(), Some(&model));
+            Ok(())
+        })
+        .unwrap();
     assert_eq!(engine.adapter.reads.lock().unwrap().len(), 2);
     assert_eq!(
         engine

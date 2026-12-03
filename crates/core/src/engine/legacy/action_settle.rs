@@ -128,8 +128,11 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     }
                     Some(Ok(None)) | None => full_read = true,
                     Some(Err(error)) => {
+                        let terminal = terminal_post_action_failure(&error);
                         final_read_failed = true;
-                        terminal_read_failed |= terminal_post_action_failure(&error);
+                        terminal_read_failed |= terminal;
+                        cg_stalled |= read_retry::cg_stalled(&error);
+                        full_read = !terminal;
                     }
                 }
             }
@@ -284,6 +287,9 @@ fn settle_deadline(deadline: Deadline, reserve: Duration) -> Deadline {
 #[cfg(test)]
 #[path = "action_settle_final_tests.rs"]
 mod final_tests;
+#[cfg(test)]
+#[path = "action_settle_refresh_tests.rs"]
+mod refresh_tests;
 #[cfg(test)]
 #[path = "action_settle_tests.rs"]
 mod tests;
