@@ -32,6 +32,13 @@ fn bridge_maps_native_status_and_delivery_evidence() {
                     DeliverySemantics::not_delivered()
                 }
             );
+            if status == 2 {
+                let retryable = error.is_explicitly_retryable();
+                let details = error.details.as_ref().unwrap();
+                assert_eq!(details["kind"], "activation_rejected");
+                assert_eq!(details["retryable"], true);
+                assert!(retryable);
+            }
             if code == ErrorCode::AppUnresponsive {
                 assert_eq!(error.details.unwrap()["status"], status);
             }
