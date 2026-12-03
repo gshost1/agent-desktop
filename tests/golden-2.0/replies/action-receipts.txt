@@ -1,0 +1,16 @@
+ok click [e1 button Save]
+no visible page change
+ok fill [e2 textbox Email = "ada"]
+no visible page change
+ok type [e2 textbox Email = "adax"]
+no visible page change
+ok select [e3 select Size = "M"]
+no visible page change
+ok check [e4 checkbox Terms (checked)]
+no visible page change
+ok uncheck [e4 checkbox Terms]
+no visible page change
+ok press Enter in [e2 textbox Email = "adax"]
+no visible page change
+ok scroll down
+no visible page change

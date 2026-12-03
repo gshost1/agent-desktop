@@ -5,7 +5,7 @@ mod dispatch;
 use std::{env, io, process::ExitCode};
 
 use agent_desktop_core::{Reply, VerbError};
-use clap::{Parser, error::ErrorKind};
+use clap::error::ErrorKind;
 
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -19,9 +19,8 @@ fn main() -> ExitCode {
     }
 
     let (command, json) = cli::error_context(&args);
-    let args = match cli::Cli::try_parse_from(
-        std::iter::once("deskref".into()).chain(cli::text_args(&args, command)),
-    ) {
+    let command = command.to_owned();
+    let args = match cli::parse(args) {
         Ok(args) => args,
         Err(error)
             if matches!(
@@ -32,11 +31,11 @@ fn main() -> ExitCode {
             print!("{error}");
             return ExitCode::SUCCESS;
         }
-        Err(error) => return emit_error(command, json, &cli::usage_error(error)),
+        Err(error) => return emit_error(&command, json, &cli::usage_error(error)),
     };
     let verb = match cli::verb(args.command, io::stdin().lock()) {
         Ok(verb) => verb,
-        Err(error) => return emit_error(command, args.json, &error),
+        Err(error) => return emit_error(&command, args.json, &error),
     };
     let session = args.session.or_else(|| env::var("DESKREF_SESSION").ok());
     let name = verb.name();
@@ -47,12 +46,12 @@ fn main() -> ExitCode {
         args.timeout,
         args.pointer,
     ) {
-        Ok(reply) => emit_reply(name, args.json, &reply),
+        Ok(mut reply) => emit_reply(name, args.json, &mut reply),
         Err(error) => emit_error(name, args.json, &error),
     }
 }
 
-fn emit_reply(command: &str, json: bool, reply: &Reply) -> ExitCode {
+fn emit_reply(command: &str, json: bool, reply: &mut Reply) -> ExitCode {
     if json {
         println!("{}", reply.json_line(command));
     } else if let Some(text) = reply.text() {
@@ -61,7 +60,7 @@ fn emit_reply(command: &str, json: bool, reply: &Reply) -> ExitCode {
         let envelope = reply.envelope(command);
         println!("{envelope:#}");
         if let Some(error) = reply.error() {
-            error_line(error);
+            print!("{}", error.text());
         }
     }
     reply
@@ -73,14 +72,7 @@ fn emit_error(command: &str, json: bool, error: &VerbError) -> ExitCode {
     if json {
         println!("{}", Reply::error_envelope(command, error));
     } else {
-        error_line(error);
+        print!("{}", error.text());
     }
     error.exit_code().into()
-}
-
-fn error_line(error: &VerbError) {
-    eprintln!("error {}: {}", error.code, error.message);
-    if let Some(hint) = &error.hint {
-        eprintln!("hint: {hint}");
-    }
 }

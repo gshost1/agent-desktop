@@ -51,15 +51,79 @@ pub(crate) fn usage_error(error: clap::Error) -> VerbError {
     VerbError::usage(message.strip_prefix("error: ").unwrap_or(message).trim())
 }
 
+pub(crate) fn parse(args: Vec<OsString>) -> Result<Cli, clap::Error> {
+    let args = lift_do_globals(&args);
+    let (command, _) = error_context(&args);
+    Cli::try_parse_from(std::iter::once("deskref".into()).chain(text_args(&args, command)))
+}
+
 pub(crate) fn verb(command: Command, mut stdin: impl Read) -> Result<Verb, VerbError> {
-    if matches!(command, Command::Do) {
-        let mut input = String::new();
-        stdin
-            .read_to_string(&mut input)
-            .map_err(|error| VerbError::usage(format!("could not read steps: {error}")))?;
-        return Ok(Verb::Do(script::parse(&input)?));
+    match command {
+        Command::Do { steps } if steps.is_empty() => {
+            let mut input = String::new();
+            stdin
+                .read_to_string(&mut input)
+                .map_err(|error| VerbError::usage(format!("could not read steps: {error}")))?;
+            Ok(Verb::Do(script::parse(&input)?))
+        }
+        Command::Do { steps } => script::step_words(steps, 1).map(|step| Verb::Do(vec![step])),
+        command => command.verb(),
     }
-    command.verb()
+}
+
+fn lift_do_globals(args: &[OsString]) -> Vec<OsString> {
+    let Some(position) = do_position(args) else {
+        return args.to_vec();
+    };
+    let mut lifted = Vec::new();
+    let mut rest = Vec::new();
+    let mut index = position + 1;
+    while index < args.len() {
+        let arg = &args[index];
+        let Some(word) = arg.to_str() else {
+            rest.push(arg.clone());
+            index += 1;
+            continue;
+        };
+        if matches!(word, "--json" | "--pointer")
+            || word.starts_with("--timeout=")
+            || word.starts_with("--session=")
+            || word.starts_with("--app=")
+        {
+            lifted.push(arg.clone());
+        } else if matches!(word, "--timeout" | "--session" | "--app") && index + 1 < args.len() {
+            lifted.push(arg.clone());
+            index += 1;
+            lifted.push(args[index].clone());
+        } else {
+            rest.push(arg.clone());
+        }
+        index += 1;
+    }
+    args[..position]
+        .iter()
+        .cloned()
+        .chain(lifted)
+        .chain(std::iter::once(args[position].clone()))
+        .chain(rest)
+        .collect()
+}
+
+fn do_position(args: &[OsString]) -> Option<usize> {
+    let mut skip = false;
+    for (index, arg) in args.iter().enumerate() {
+        let Some(word) = arg.to_str() else { continue };
+        if skip {
+            skip = false;
+        } else if word == "--" {
+            return None;
+        } else if matches!(word, "--timeout" | "--session" | "--app") {
+            skip = true;
+        } else if !word.starts_with('-') {
+            return (word == "do").then_some(index);
+        }
+    }
+    None
 }
 
 /// Clap's variadic positionals consume known flags after the first value when hyphens are allowed.
@@ -112,3 +176,7 @@ pub(crate) fn error_context(args: &[impl AsRef<OsStr>]) -> (&str, bool) {
 #[cfg(test)]
 #[path = "parser_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "parser_do_tests.rs"]
+mod do_tests;

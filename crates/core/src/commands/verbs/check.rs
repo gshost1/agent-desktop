@@ -1,6 +1,6 @@
-use crate::{EngineAction, Reply, VerbError};
+use crate::{EngineAction, Reply, RoleWord, VerbError};
 
-use super::{act, context::VerbContext, target, target_spec::TargetSpec};
+use super::{act, context::VerbContext, kind_check, target_spec::TargetSpec};
 
 pub fn execute(ctx: &mut VerbContext<'_>, spec: &TargetSpec) -> Result<Reply, VerbError> {
     checked(ctx, spec, true)
@@ -11,9 +11,12 @@ pub(crate) fn checked(
     spec: &TargetSpec,
     checked: bool,
 ) -> Result<Reply, VerbError> {
-    target::validate_ref(ctx, Some(spec))?;
-    let app = ctx.current_app()?;
-    let resolved = target::resolve(ctx, &app, spec)?;
-    let action = EngineAction::SetChecked { checked };
-    act::single(ctx, &app, &resolved, &action)
+    let (app, target, role) =
+        kind_check::resolve_control(ctx, spec, kind_check::ControlKind::Check { checked })?;
+    let action = if matches!(role, RoleWord::Disclosure | RoleWord::Row) {
+        EngineAction::Expand { expanded: checked }
+    } else {
+        EngineAction::SetChecked { checked }
+    };
+    act::single(ctx, &app, &target, &action)
 }

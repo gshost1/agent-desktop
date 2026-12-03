@@ -19,10 +19,25 @@ pub fn execute(
         .capped((remaining / 3).min(Duration::from_secs(3)));
     let result = ctx.engine.model(&app, None, &focus_deadline);
     let model = ctx.result(result, Some(&app))?;
-    let id = model
-        .focused
-        .ok_or_else(|| VerbError::new("locate_not_found", "no focused control"))?;
-    act::single(ctx, &app, &Target::Id { id }, &action)
+    let id = model.focused.or_else(|| {
+        model
+            .windows
+            .iter()
+            .find(|window| window.on_screen)
+            .or(model.windows.first())
+            .map(|window| window.id)
+    });
+    let Some(id) = id else {
+        return Err(VerbError::new("locate_not_found", "no focused control"));
+    };
+    let outcome = act::perform_with_before(ctx, &app, &Target::Id { id }, &action, Some(&model))?;
+    Ok(act::reply(
+        ctx,
+        &app,
+        &action,
+        vec![outcome],
+        (Some(model), true),
+    ))
 }
 
 #[cfg(test)]

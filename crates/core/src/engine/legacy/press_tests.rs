@@ -59,15 +59,17 @@ fn explicit_window_presses_route_by_fresh_focus() {
 
     let seams = engine.adapter.seams.lock().unwrap();
     let system = &seams.effects.system;
-    assert_eq!(system.app_keys.len(), 1);
+    assert_eq!(system.keys.app_keys.len(), 1);
     assert!(
         system
+            .keys
             .app_keys
             .iter()
             .all(|(process, combo)| { process.pid == app_info().pid && combo.key == "tab" })
     );
     assert_eq!(
         system
+            .keys
             .window_keys
             .iter()
             .map(|(window, combo)| (window.id.as_str(), combo.key.as_str()))
@@ -113,10 +115,10 @@ fn app_only_press_ignores_the_cli_selected_windows_focus() {
     assert!(reads[1..].iter().all(|window| window == "w-1"));
     let seams = engine.adapter.seams.lock().unwrap();
     let system = &seams.effects.system;
-    assert_eq!(system.app_keys.len(), 1);
-    assert_eq!(system.app_keys[0].0.pid, app_info().pid);
-    assert_eq!(system.app_keys[0].1.key, "tab");
-    assert!(system.window_keys.is_empty());
+    assert_eq!(system.keys.app_keys.len(), 1);
+    assert_eq!(system.keys.app_keys[0].0.pid, app_info().pid);
+    assert_eq!(system.keys.app_keys[0].1.key, "tab");
+    assert!(system.keys.window_keys.is_empty());
 }
 
 #[test]
@@ -135,6 +137,35 @@ fn app_only_press_settles_on_the_selected_window_when_none_is_focused() {
     let reads = engine.adapter.reads.lock().unwrap();
     assert!(reads.len() >= 2);
     assert!(reads.iter().all(|window| window == "w-2"));
+}
+
+#[test]
+fn window_type_sends_text_to_the_app_and_stays_unfocused_without_a_readback() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let window = engine.windows(&app, &deadline).unwrap()[0].id;
+
+    let outcome = engine
+        .act(
+            &app,
+            &Target::Id { id: window },
+            &EngineAction::Type {
+                text: "héllo".into(),
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert_eq!(outcome.target, window);
+    assert!(matches!(outcome.delivery, Delivery::Verified { .. }));
+    let seams = engine.adapter.seams.lock().unwrap();
+    let texts = &seams.effects.system.keys.app_texts;
+    assert_eq!(texts.len(), 1);
+    assert_eq!(texts[0].0.pid, app_info().pid);
+    assert_eq!(texts[0].1, "héllo");
 }
 
 #[test]
@@ -161,6 +192,7 @@ fn no_window_target_routes_directly_to_the_app() {
             .unwrap()
             .effects
             .system
+            .keys
             .app_keys
             .len(),
         1
@@ -209,6 +241,7 @@ fn assert_unsent_focus_refusal(focused: bool, refusal: AdapterError) {
         .unwrap()
         .effects
         .system
+        .keys
         .key_error = Some(refusal);
     let error = press(&engine, &app, window.id, !focused, &deadline).unwrap_err();
     assert_eq!(error.code, RefusalCode::ActionFailed);
@@ -219,10 +252,16 @@ fn assert_unsent_focus_refusal(focused: bool, refusal: AdapterError) {
             app.name
         ),
     );
-    assert_eq!(error.details, details);
+    let got = error.details.unwrap();
+    let expected = details.unwrap();
+    for (key, value) in expected.as_object().unwrap() {
+        assert_eq!(&got[key], value);
+    }
+    assert_eq!(got["operation"], "press");
+    assert!(got["node_id"].is_u64());
     let seams = engine.adapter.seams.lock().unwrap();
-    assert!(seams.effects.system.app_keys.is_empty());
-    assert!(seams.effects.system.window_keys.is_empty());
+    assert!(seams.effects.system.keys.app_keys.is_empty());
+    assert!(seams.effects.system.keys.window_keys.is_empty());
 }
 
 #[test]
@@ -255,6 +294,7 @@ fn press_maps_unsent_timeouts_and_preserves_errors_after_sending() {
                 .unwrap()
                 .effects
                 .system
+                .keys
                 .key_error = Some(error);
             press(&engine, &app, window.id, true, &deadline)
         };

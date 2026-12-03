@@ -1,4 +1,6 @@
-use crate::{AppWindows, RefusalCode, Reply, VerbError};
+use serde_json::json;
+
+use crate::{AppWindows, EngineError, RefusalCode, Reply, VerbError};
 
 use super::{context::VerbContext, snap_options::SnapOptions, view, window};
 
@@ -20,7 +22,10 @@ pub fn execute(
 
     let launched = name.is_some();
     let app = if let Some(name) = name {
-        let result = ctx.engine.launch(name, ctx.deadline);
+        let result = ctx
+            .engine
+            .launch(name, ctx.deadline)
+            .map_err(|error| launch_error(ctx, name, error));
         ctx.result(result, None)?
     } else {
         ctx.current_app()?
@@ -47,6 +52,22 @@ pub fn execute(
         observation,
         SnapOptions::default().render(selected, None),
     ))
+}
+
+fn launch_error(ctx: &mut VerbContext<'_>, name: &str, mut error: EngineError) -> EngineError {
+    if error.code != RefusalCode::AppNotFound {
+        return error;
+    }
+    let running: Vec<String> = ctx
+        .engine
+        .apps(ctx.deadline)
+        .map(|apps| apps.into_iter().map(|app| app.name).collect())
+        .unwrap_or_default();
+    let mut details = error.details.take().unwrap_or_else(|| json!({}));
+    details["name"] = json!(name);
+    details["running"] = json!(running);
+    error.details = Some(details);
+    error
 }
 
 #[cfg(test)]

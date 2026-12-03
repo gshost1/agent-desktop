@@ -108,23 +108,33 @@ fn menu_paths_and_bare_blocks_are_refused_without_asking_the_engine() {
 #[test]
 fn check_by_name_stops_before_reading_the_model_when_locate_refuses() {
     let app = app(1, "Editor");
-    let engine = replay(vec![RecordedCall {
-        call: EngineCall::Act {
-            app: app.clone(),
-            target: Target::Locate {
+    let engine = replay(vec![
+        RecordedCall {
+            call: EngineCall::Locate {
+                app: app.clone(),
                 locator: save(None, None),
             },
-            action: crate::EngineAction::SetChecked { checked: true },
-        },
-        result: RecordedResult::Err {
-            error: EngineError {
-                code: RefusalCode::LocateNotFound,
-                message: "no control matches \"Save\"".into(),
-                candidates: vec![NodeId(14)],
-                details: None,
+            result: RecordedResult::Err {
+                error: EngineError {
+                    code: RefusalCode::LocateNotFound,
+                    message: "no control matches \"Save\"".into(),
+                    candidates: vec![NodeId(14)],
+                    details: None,
+                },
             },
         },
-    }]);
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(
+                &app,
+                vec![control(14, "Save draft", crate::RoleWord::Button)],
+            )
+            .model,
+        ),
+    ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
     let deadline = Deadline::standard().unwrap();

@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 
+use self::cursor_entry::CursorEntry;
 use self::session_data::SessionData;
 use super::ref_number::RefNumber;
 use super::ref_owner::RefOwner;
@@ -11,14 +12,18 @@ use super::session_state::SessionState;
 use super::{MAX_NOTE_CHARS, MAX_NOTES};
 use crate::Deadline;
 use crate::contract::app_id::AppId;
+use crate::contract::app_model::AppModel;
 use crate::contract::node_id::NodeId;
 use crate::storage::file_lock::FileLock;
 use crate::storage::private_file::{read_private_bounded, write_atomic};
 
+pub(crate) mod cursor_entry;
 pub(crate) mod session_data;
 
 const MAX_OWNERS: usize = 50_000;
 const MAX_STATE_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_COMMIT_BYTES: usize = 8 * 1024 * 1024;
+const NULL_JSON_BYTES: usize = 4;
 const MAX_CURSORS: usize = 256;
 const WINDOWS_RESERVED_NAMES: [&str; 22] = [
     "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
@@ -31,7 +36,7 @@ pub struct DiskSessionState {
     path: PathBuf,
     _lock: FileLock,
     data: SessionData,
-    numbers: BTreeMap<(i32, NodeId), RefNumber>,
+    numbers: BTreeMap<(i32, u64, NodeId), RefNumber>,
     allocation_exhausted: bool,
 }
 
@@ -109,17 +114,22 @@ impl SessionState for DiskSessionState {
         }
         self.data.last_number = number.0;
         self.data.owners.push_back((number, owner.clone()));
-        self.numbers.insert((owner.app.pid, owner.id), number);
+        self.numbers
+            .insert((owner.app.pid, owner.app.started_ms, owner.id), number);
         if self.data.owners.len() > MAX_OWNERS
-            && let Some((_, evicted)) = self.data.owners.pop_front()
+            && let Some((previous, evicted)) = self.data.owners.pop_front()
         {
-            self.numbers.remove(&(evicted.app.pid, evicted.id));
+            self.numbers
+                .remove(&(evicted.app.pid, evicted.app.started_ms, evicted.id));
+            self.data.identities.remove(&previous);
         }
         number
     }
 
     fn existing(&self, owner: &RefOwner) -> Option<RefNumber> {
-        self.numbers.get(&(owner.app.pid, owner.id)).copied()
+        self.numbers
+            .get(&(owner.app.pid, owner.app.started_ms, owner.id))
+            .copied()
     }
 
     fn owner(&self, number: RefNumber) -> Option<RefOwner> {
@@ -128,24 +138,67 @@ impl SessionState for DiskSessionState {
         owners.get(index).map(|entry| entry.1.clone())
     }
 
+    fn ref_identity(&self, number: RefNumber) -> Option<String> {
+        self.data.identities.get(&number).cloned()
+    }
+
+    fn remember_ref_identity(&mut self, number: RefNumber, identity: String) {
+        if self
+            .data
+            .owners
+            .binary_search_by_key(&number, |entry| entry.0)
+            .is_ok()
+        {
+            self.data.identities.insert(number, identity);
+        }
+    }
+
     fn cursor(&self, app: &AppId) -> Option<u64> {
         self.data
             .cursors
             .iter()
-            .find(|(pid, started, _)| *pid == app.pid && *started == app.started_ms)
-            .map(|(_, _, version)| *version)
+            .find(|entry| entry.matches(app.pid, app.started_ms))
+            .and_then(CursorEntry::cursor)
     }
 
-    fn set_cursor(&mut self, app: &AppId, version: u64) {
-        self.data
+    fn record_view(&mut self, model: &AppModel) {
+        let existing = self
+            .data
             .cursors
-            .retain(|(pid, started, _)| !(*pid == app.pid && *started == app.started_ms));
-        self.data
-            .cursors
-            .push_back((app.pid, app.started_ms, version));
+            .iter()
+            .position(|entry| entry.matches(model.app.pid, model.app.started_ms));
+        if let Some(mut entry) = existing.and_then(|index| self.data.cursors.remove(index)) {
+            entry.record_view(model);
+            self.data.cursors.push_back(entry);
+        } else {
+            let mut entry = CursorEntry::new(model.app.pid, model.app.started_ms);
+            entry.record_view(model);
+            self.data.cursors.push_back(entry);
+        }
         while self.data.cursors.len() > MAX_CURSORS {
             self.data.cursors.pop_front();
         }
+    }
+
+    fn model(&self, app: &AppId, version: u64) -> Option<AppModel> {
+        self.data
+            .cursors
+            .iter()
+            .find(|entry| entry.matches(app.pid, app.started_ms))
+            .and_then(|entry| entry.model(version))
+            .cloned()
+    }
+
+    fn latest_model(&self, app: &AppId) -> Option<AppModel> {
+        self.data
+            .cursors
+            .iter()
+            .find(|entry| entry.matches(app.pid, app.started_ms))
+            .and_then(|entry| match entry {
+                CursorEntry::Version3(_) => None,
+                CursorEntry::Version4(parts) => parts.3.as_ref(),
+            })
+            .cloned()
     }
 
     fn current_app(&self) -> Option<AppId> {
@@ -154,6 +207,10 @@ impl SessionState for DiskSessionState {
 
     fn set_current_app(&mut self, app: &AppId) {
         self.data.current_app = Some(app.clone());
+    }
+
+    fn clear_current_app(&mut self) {
+        self.data.current_app = None;
     }
 
     fn notes(&self) -> Vec<String> {
@@ -181,9 +238,40 @@ impl SessionState for DiskSessionState {
         if self.allocation_exhausted {
             return Err(storage_error("write", &self.path, "ref counter exhausted"));
         }
-        let bytes = serde_json::to_vec(&self.data)
+        let mut bytes = serde_json::to_vec(&self.data)
             .map_err(|error| storage_error("encode", &self.path, error))?;
+        if bytes.len() > MAX_COMMIT_BYTES {
+            self.drop_models_within_budget(bytes.len())?;
+            bytes = serde_json::to_vec(&self.data)
+                .map_err(|error| storage_error("encode", &self.path, error))?;
+        }
+        if bytes.len() > MAX_COMMIT_BYTES {
+            return Err(storage_error(
+                "write",
+                &self.path,
+                format!("session state exceeds {MAX_COMMIT_BYTES} bytes without stored models"),
+            ));
+        }
         write_atomic(&self.path, &bytes).map_err(|error| storage_error("write", &self.path, error))
+    }
+}
+
+impl DiskSessionState {
+    fn drop_models_within_budget(&mut self, total: usize) -> Result<(), SessionError> {
+        let mut total = total;
+        for entry in &mut self.data.cursors {
+            if total <= MAX_COMMIT_BYTES {
+                return Ok(());
+            }
+            if let Some(model_len) = entry
+                .stored_model_len()
+                .map_err(|error| storage_error("encode", &self.path, error))?
+            {
+                entry.drop_model();
+                total = total.saturating_sub(model_len.saturating_sub(NULL_JSON_BYTES));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -233,6 +321,10 @@ fn storage_error(operation: &str, path: &Path, error: impl Display) -> SessionEr
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "model_cache_tests.rs"]
+mod model_cache_tests;
 
 #[cfg(test)]
 #[path = "session_state_tests.rs"]

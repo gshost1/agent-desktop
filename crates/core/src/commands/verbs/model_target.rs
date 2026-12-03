@@ -1,4 +1,7 @@
-use crate::{Anchor, AppId, EngineLocator, NodeId, RefusalCode, Target, VerbError};
+use crate::{
+    Anchor, AppId, AppModel, Block, Control, EngineLocator, Item, NodeId, RefusalCode, Target,
+    VerbError,
+};
 
 use super::context::VerbContext;
 
@@ -68,7 +71,10 @@ fn locate_one(
         EngineLocator::MenuPath { segments } => (segments.join(" > "), None),
     };
     let result = ctx.engine.locate(app, &locator, ctx.deadline);
-    let ids = ctx.result(result, Some(app))?;
+    let target = Target::Locate {
+        locator: locator.clone(),
+    };
+    let ids = ctx.result_for_target(result, Some(app), Some(&target))?;
     match ids.as_slice() {
         [] => Err(VerbError::new(
             "locate_not_found",
@@ -88,10 +94,29 @@ fn locate_one(
                 "locate_ambiguous",
                 format!("{} controls match {name:?}", many.len()),
             );
-            error.add_candidates(ctx.session, app, many.to_vec());
+            error.hint = Some("add nth N or in \"<text near it>\"".into());
+            let model = ctx.engine.model(app, None, ctx.deadline).ok();
+            error.add_candidates(ctx.session, app, many.to_vec(), model.as_ref());
             Err(error)
         }
     }
+}
+
+pub(crate) fn control_at(model: &AppModel, id: NodeId) -> Option<&Control> {
+    model
+        .windows
+        .iter()
+        .map(|window| &window.body)
+        .chain(model.menubar.iter())
+        .find_map(|block| control_in(block, id))
+}
+
+fn control_in(block: &Block, id: NodeId) -> Option<&Control> {
+    block.items.iter().find_map(|item| match item {
+        Item::Control(control) if control.id == id => Some(control),
+        Item::Block(inner) => control_in(inner, id),
+        _ => None,
+    })
 }
 
 #[cfg(test)]

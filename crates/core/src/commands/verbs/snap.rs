@@ -71,7 +71,15 @@ pub fn execute(ctx: &mut VerbContext<'_>, options: SnapOptions) -> Result<Reply,
     let result = ctx.engine.observe(&app, selected, None, &observe_deadline);
     let observation = ctx.result(result, Some(&app))?;
     let render_options = options.render(selected, root);
-    picture::validate_root(&observation.model, render_options)?;
+    if let Err(error) = picture::validate_root(&observation.model, render_options) {
+        let number = root.and_then(|id| {
+            ctx.session.existing(&crate::RefOwner {
+                app: app.clone(),
+                id,
+            })
+        });
+        return Err(ctx.stale_ref(error, Some(&app), number));
+    }
     if let Some(path) = &options.png {
         let result = ctx.engine.screenshot(&app, root.or(selected), ctx.deadline);
         let bytes = ctx.result(result, Some(&app))?;

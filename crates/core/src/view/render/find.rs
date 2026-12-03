@@ -2,7 +2,12 @@ use std::fmt::Write;
 
 use crate::{AppId, AppModel, BlockKind, RefNumber, SearchOut, SessionState};
 
-use super::{index::Index, literal, numbers::owner, token, truncation};
+use super::{
+    index::Index,
+    literal,
+    numbers::{owner, remember},
+    token, truncation,
+};
 
 const HIT_LIMIT: usize = 20;
 
@@ -51,6 +56,9 @@ pub(crate) fn render(
         if let Some(control) = hit.id.and_then(|id| index.as_ref()?.controls.get(&id)) {
             number = (hit.visible && control.state.visible)
                 .then(|| session.number(&owner(app, control.id)));
+            if let Some(number) = number {
+                remember(session, number, control);
+            }
             rendered.push_str(&token::control(control, number));
         } else {
             rendered.push_str(&literal::brackets(&literal::one_line(&hit.text)));
@@ -61,7 +69,9 @@ pub(crate) fn render(
                 .and_then(|id| index.as_ref()?.controls.get(&id))
                 .filter(|control| control.state.visible)
             {
-                number = Some(session.number(&owner(app, expander.id)));
+                let new_number = session.number(&owner(app, expander.id));
+                remember(session, new_number, expander);
+                number = Some(new_number);
                 let _ = write!(
                     rendered,
                     " (hidden; expand {})",

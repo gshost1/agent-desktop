@@ -1,0 +1,5 @@
+ok wait --text "Saved"
+too many changes: full view
+app "Editor" window "Report"
+4 items
+-- 1 line, 8 chars, all shown

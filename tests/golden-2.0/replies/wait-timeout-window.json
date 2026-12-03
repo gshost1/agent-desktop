@@ -1,0 +1,95 @@
+{
+  "command": [
+    "deskref",
+    "wait",
+    "--window",
+    "Export"
+  ],
+  "session": {
+    "current_app": {
+      "pid": 42,
+      "name": "Editor",
+      "started_ms": 1700000000000
+    },
+    "refs": [],
+    "notes": [],
+    "cursor": 7,
+    "models": [
+      {
+        "app": {
+          "pid": 42,
+          "name": "Editor",
+          "started_ms": 1700000000000
+        },
+        "version": 7,
+        "windows": []
+      }
+    ]
+  },
+  "recording": {
+    "contract_version": 19,
+    "calls": [
+      {
+        "call": {
+          "method": "wait",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "condition": {
+            "type": "window",
+            "title": "Export",
+            "kind": null
+          }
+        },
+        "result": "ok",
+        "value": {
+          "met": false,
+          "version": 8,
+          "elapsed_ms": 120,
+          "changes": {
+            "from": 7,
+            "to": 8,
+            "records": [],
+            "churn": [],
+            "overflow": false
+          }
+        }
+      },
+      {
+        "call": {
+          "method": "observe",
+          "app": {
+            "pid": 42,
+            "name": "Editor",
+            "started_ms": 1700000000000
+          },
+          "window": null,
+          "since": 7
+        },
+        "result": "ok",
+        "value": {
+          "model": {
+            "app": {
+              "pid": 42,
+              "name": "Editor",
+              "started_ms": 1700000000000
+            },
+            "version": 8,
+            "windows": []
+          },
+          "changes": {
+            "type": "changes",
+            "from": 7,
+            "to": 8,
+            "records": [],
+            "churn": [],
+            "overflow": false
+          }
+        }
+      }
+    ]
+  },
+  "exit": 1
+}

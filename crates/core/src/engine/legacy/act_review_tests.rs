@@ -307,9 +307,9 @@ fn window_key_accepts_the_window_id_and_a_non_ref_text_node() {
         .unwrap_err();
     assert_eq!(refused.code, RefusalCode::ActionNotSupported);
     let seams = engine.adapter.seams.lock().unwrap();
-    assert_eq!(seams.effects.system.app_keys.len(), 2);
-    assert_eq!(seams.effects.system.window_keys.len(), 1);
-    let (window, combo) = &seams.effects.system.window_keys[0];
+    assert_eq!(seams.effects.system.keys.app_keys.len(), 2);
+    assert_eq!(seams.effects.system.keys.window_keys.len(), 1);
+    let (window, combo) = &seams.effects.system.keys.window_keys[0];
     assert_eq!((window.id.as_str(), combo.key.as_str()), ("w-2", "tab"));
     assert!(engine.adapter.actions.lock().unwrap().is_empty());
 }

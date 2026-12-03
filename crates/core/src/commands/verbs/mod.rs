@@ -1,4 +1,5 @@
 pub(crate) mod act;
+pub(crate) mod action_error;
 pub(crate) mod check;
 pub(crate) mod click;
 pub mod context;
@@ -8,6 +9,7 @@ pub(crate) mod fill;
 pub(crate) mod find;
 pub(crate) mod focus;
 pub(crate) mod hover;
+pub(crate) mod kind_check;
 pub(crate) mod model_target;
 pub(crate) mod note;
 pub(crate) mod open;

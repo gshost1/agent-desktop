@@ -1,0 +1,2 @@
+ok wait --text "Saved"
+~ "3 items" -> "4 items"

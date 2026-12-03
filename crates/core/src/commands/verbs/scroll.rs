@@ -1,7 +1,6 @@
 use crate::{
-    ActionOutcome, ActionReply, AdapterError, AppId, EngineAction, EngineError, Readback,
-    RefusalCode, Reply, ReplyRefs, ScrollTo, Target, Truncation, VerbError,
-    WINDOW_INVENTORY_TIMEOUT_KIND,
+    ActionOutcome, AdapterError, AppId, AppModel, EngineAction, EngineError, Readback, RefusalCode,
+    Reply, ScrollTo, Target, Truncation, VerbError, WINDOW_INVENTORY_TIMEOUT_KIND,
 };
 
 use std::time::Duration;
@@ -53,18 +52,16 @@ pub fn execute(
     } else {
         1
     };
-    let mut reply = ActionReply {
-        outcomes: Vec::new(),
-        refs: ReplyRefs::default(),
-    };
+    let before = act::before(ctx, &app);
+    let mut outcomes = Vec::new();
     for _ in 0..steps {
-        let outcome = perform(ctx, &app, &target, &action)?;
+        let outcome = perform(ctx, &app, &target, &action, before.as_ref())?;
         let end = matches!(
             outcome.readback,
             Some(Readback::Scroll { at_end: true, .. })
         );
         let moved = matches!(outcome.readback, Some(Readback::Scroll { moved: true, .. }));
-        act::record(ctx, &app, &mut reply, outcome);
+        outcomes.push(outcome);
         let stop = if let Some(text) = until {
             search_until_conclusive(ctx, &app, text)? || !moved
         } else {
@@ -74,7 +71,22 @@ pub fn execute(
             break;
         }
     }
-    Ok(Reply::Action(reply))
+    aggregate_readbacks(&mut outcomes);
+    Ok(act::reply(ctx, &app, &action, outcomes, (before, false)))
+}
+
+fn aggregate_readbacks(outcomes: &mut [ActionOutcome]) {
+    let moved = outcomes
+        .iter()
+        .any(|outcome| matches!(outcome.readback, Some(Readback::Scroll { moved: true, .. })));
+    if let Some(Readback::Scroll {
+        moved: final_moved, ..
+    }) = outcomes
+        .last_mut()
+        .and_then(|outcome| outcome.readback.as_mut())
+    {
+        *final_moved |= moved;
+    }
 }
 
 fn window_target(ctx: &mut VerbContext<'_>, app: &AppId) -> Result<Target, VerbError> {
@@ -143,15 +155,18 @@ fn perform(
     app: &AppId,
     target: &Target,
     action: &EngineAction,
+    before: Option<&AppModel>,
 ) -> Result<ActionOutcome, VerbError> {
     if !matches!(target, Target::Block { .. }) {
-        return act::perform(ctx, app, target, action);
+        return act::perform_with_before(ctx, app, target, action, before);
     }
     let result = ctx.engine.act(app, target, action, ctx.deadline);
-    result.map_err(|mut error| {
+    result.map_err(|error| {
+        let mut error = super::action_error::refusal_context(error, target, action);
         error.candidates.clear();
         let ambiguous = error.code == RefusalCode::LocateAmbiguous;
-        let mut refusal = VerbError::engine(error, ctx.session, Some(app));
+        let mut refusal =
+            VerbError::engine_for_target(error, ctx.session, Some(app), before, Some(target));
         if ambiguous {
             refusal.hint = Some("scroll down <ref of a control inside it>".into());
         }

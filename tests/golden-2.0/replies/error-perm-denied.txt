@@ -1,0 +1,2 @@
+error perm_denied: Accessibility is off for this terminal
+hint: System Settings > Privacy & Security > Accessibility

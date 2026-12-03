@@ -31,6 +31,26 @@ pub(crate) fn press_for_app_impl(
         .map_err(|error| crate::actions::DeliveryTracker::default().annotate(error))
 }
 
+pub(crate) fn type_for_app_impl(
+    process: ProcessIdentity,
+    text: &str,
+    policy: InteractionPolicy,
+    deadline: Deadline,
+) -> Result<ActionResult, AdapterError> {
+    crate::input::keyboard::preflight_text(text, deadline)?;
+    let identity = crate::system::process::process_identity::require_core(&process)?;
+    if policy.allow_focus_steal {
+        crate::system::focus::verify_app_focused(identity.pid(), deadline)?;
+    }
+    crate::input::keyboard::synthesize_text(text, identity.pid(), deadline, |_| {
+        crate::system::process::process_identity::require_core(&process).map(|_| ())
+    })?;
+    let step = ActionStep::succeeded("CGEventPostToPid")
+        .with_mechanism(StepMechanism::PhysicalSynthetic)
+        .with_verified(false);
+    Ok(ActionResult::delivered_unverified("type_text").with_steps(vec![step]))
+}
+
 fn press_for_app(
     process: ProcessIdentity,
     combo: &KeyCombo,

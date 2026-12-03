@@ -1,9 +1,9 @@
 use serde_json::json;
 
 use crate::{
-    Anchor, Deadline, EngineAction, EngineCall, EngineError, EngineLocator, MemorySessionState,
-    NodeId, PointerButton, RecordedCall, RecordedResult, RefusalCode, RoleWord, SessionState,
-    Target,
+    Anchor, ChangeSet, ChangesSince, Deadline, EngineAction, EngineCall, EngineError,
+    EngineLocator, MemorySessionState, NodeId, PointerButton, RecordedCall, RecordedResult,
+    RefusalCode, RoleWord, SessionState, Target,
 };
 
 use super::{qualifier::Qualifier, target_spec::TargetSpec, test_support::*, verb::Verb};
@@ -150,6 +150,20 @@ fn menu_paths_stay_live_and_engine_codes_use_the_wire_name() {
                 },
             },
         },
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(
+                &app,
+                vec![
+                    control(44, "One", RoleWord::Button),
+                    control(45, "Two", RoleWord::Button),
+                ],
+            )
+            .model,
+        ),
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
@@ -158,7 +172,10 @@ fn menu_paths_stay_live_and_engine_codes_use_the_wire_name() {
     click(spec.clone()).execute(&mut ctx).unwrap();
     let error = click(spec).execute(&mut ctx).unwrap_err();
     assert_eq!(json!(error.code), json!(code));
-    assert_eq!(error.message, "not unique; candidates: e1, e2");
+    assert_eq!(
+        error.message,
+        "2 controls match \"File > Export > PDF\": [e1 button One], [e2 button Two]"
+    );
     assert_eq!(engine.remaining(), 0);
 }
 
@@ -197,6 +214,20 @@ fn read_resolves_names_through_the_engines_locate() {
     let engine = replay(vec![
         refused(locate("Unknown", None), RefusalCode::LocateNotFound),
         record(locate("Item", None), vec![NodeId(12), NodeId(13)]),
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(
+                &app,
+                vec![
+                    control(12, "First", RoleWord::Button),
+                    control(13, "Second", RoleWord::Button),
+                ],
+            )
+            .model,
+        ),
         refused(locate("Item", Some(3)), RefusalCode::LocateNthOutOfRange),
         record(locate("Item", Some(2)), vec![NodeId(13)]),
         record(
@@ -231,4 +262,86 @@ fn read_resolves_names_through_the_engines_locate() {
         .unwrap();
     assert_eq!(reply.data()["text"], "second");
     assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn a_stale_ref_with_a_cursor_and_no_visible_changes_attaches_the_current_view() {
+    let app = app(1, "Editor");
+    let mut seen = observation(&app, vec![control(12, "Save", RoleWord::Button)]);
+    seen.model.version = 8;
+    seen.changes = Some(ChangesSince::Changes(ChangeSet {
+        from: 7,
+        to: 8,
+        records: vec![],
+        churn: vec![],
+        overflow: false,
+    }));
+    let engine = replay(vec![record(
+        EngineCall::Observe {
+            app: app.clone(),
+            window: None,
+            since: Some(7),
+        },
+        seen,
+    )]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.seed_cursor(&app, 7);
+    let deadline = Deadline::standard().unwrap();
+    let error = click(TargetSpec::Ref("e9".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap_err();
+    let text = error.text();
+    assert!(text.starts_with("error stale_ref: e9 is gone\n"), "{text}");
+    assert!(
+        text.contains("app \"Editor\" window \"Window\"\n"),
+        "{text}"
+    );
+    assert!(text.contains("[e1 button Save]"), "{text}");
+    assert!(!text.contains("no visible page change"), "{text}");
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn a_reused_pid_is_another_app_instance_and_the_ref_is_refused_before_delivery() {
+    let old = app(1, "Editor");
+    let mut reused = old.clone();
+    reused.started_ms += 1;
+    let engine = replay(vec![]);
+    let mut state = MemorySessionState::new();
+    state.number(&crate::RefOwner {
+        app: old,
+        id: NodeId(12),
+    });
+    state.set_current_app(&reused);
+    let deadline = Deadline::standard().unwrap();
+    let error = click(TargetSpec::Ref("e1".into()))
+        .execute(&mut context(&engine, &mut state, &deadline))
+        .unwrap_err();
+    assert_eq!(error.code, "ref_other_app");
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn owner_numbers_are_scoped_to_the_app_instance() {
+    let old = app(1, "Editor");
+    let mut reused = old.clone();
+    reused.started_ms += 1;
+    let mut state = MemorySessionState::new();
+    let first = state.number(&crate::RefOwner {
+        app: old.clone(),
+        id: NodeId(12),
+    });
+    let second = state.number(&crate::RefOwner {
+        app: reused.clone(),
+        id: NodeId(12),
+    });
+    assert_ne!(first, second);
+    assert_eq!(
+        state.existing(&crate::RefOwner {
+            app: reused,
+            id: NodeId(12)
+        }),
+        Some(second)
+    );
 }
