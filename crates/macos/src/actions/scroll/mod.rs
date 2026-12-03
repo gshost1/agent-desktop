@@ -1,6 +1,4 @@
-use agent_desktop_core::{
-    AdapterError, Deadline, Direction, ErrorCode, InteractionPolicy, StepMechanism,
-};
+use agent_desktop_core::{AdapterError, Deadline, Direction, ErrorCode, StepMechanism};
 
 use crate::tree::AXElement;
 
@@ -11,6 +9,7 @@ mod scroll_page;
 mod scroll_plan;
 mod scroll_read;
 pub(crate) mod scroll_report;
+pub(crate) mod scroll_request;
 mod scroll_reveal;
 pub(crate) mod scroll_search;
 mod scroll_search_step;
@@ -21,47 +20,56 @@ mod scroll_target;
 const MAX_SCROLL_AMOUNT: u32 = 1_000;
 
 pub(crate) fn ax_scroll(
-    element: &AXElement,
-    direction: &Direction,
-    amount: u32,
-    policy: InteractionPolicy,
-    deadline: Deadline,
-    window_scroll: bool,
+    request: &scroll_request::ScrollRequest<'_>,
 ) -> Result<(StepMechanism, bool), AdapterError> {
-    validate_amount(amount)?;
-    let scroll_area = scroll_target::scroll_area_for(element, direction, deadline, window_scroll)?;
-    let target = scroll_area.as_ref().unwrap_or(element);
-    if policy.is_headed() {
-        physical_wheel(target, direction, amount, deadline)?;
+    validate_amount(request.amount)?;
+    let scroll_area = scroll_target::scroll_area_for(
+        request.element,
+        request.direction,
+        request.deadline,
+        request.window_scroll,
+    )?;
+    if scroll_area.is_none() && request.window_scroll {
+        return Err(window_scroll_unavailable());
+    }
+    let target = scroll_area.as_ref().unwrap_or(request.element);
+    if request.policy.is_headed() {
+        physical_wheel(target, request.direction, request.amount, request.deadline)?;
         return Ok((StepMechanism::PhysicalSynthetic, false));
     }
-    let (bar_attribute, increment_action) = scroll_bar_action(direction);
+    let (bar_attribute, increment_action) = scroll_bar_action(request.direction);
 
-    if let Some(bar) = scroll_read::element(target, bar_attribute, deadline)? {
-        if perform_repeated_action(&bar, increment_action, amount, deadline)? {
+    if let Some(bar) = scroll_read::element(target, bar_attribute, request.deadline)? {
+        if perform_repeated_action(&bar, increment_action, request.amount, request.deadline)? {
             return Ok((StepMechanism::SemanticApi, false));
         }
-        if try_value_shift(&bar, direction, amount, deadline)? {
+        if try_value_shift(&bar, request.direction, request.amount, request.deadline)? {
             return Ok((StepMechanism::SemanticApi, true));
         }
-        if try_sub_elements(&bar, direction, amount, deadline)? {
+        if try_sub_elements(&bar, request.direction, request.amount, request.deadline)? {
             return Ok((StepMechanism::SemanticApi, false));
         }
     }
-    let page = page_action(direction);
-    let before = scroll_page::capture(target, direction, deadline);
-    let answer_window = scroll_page::answer_window(deadline);
+    let page = page_action(request.direction);
+    let before = scroll_page::capture(target, request.direction, request.deadline);
+    let answer_window = scroll_page::answer_window(request.deadline);
     let started = std::time::Instant::now();
-    match perform_repeated_action(target, page, amount, deadline) {
+    match perform_repeated_action(target, page, request.amount, request.deadline) {
         Ok(true) => return Ok((StepMechanism::SemanticApi, false)),
         Ok(false) => {}
         Err(error) if !scroll_page::answered_in_time(started.elapsed(), answer_window) => {
             return Err(error);
         }
         Err(error) => {
-            scroll_page::settle_refusal(target, direction, before, error, deadline)?;
-            if amount > 1 {
-                return Err(partial_scroll_error(page, 1, amount, None));
+            scroll_page::settle_refusal(
+                target,
+                request.direction,
+                before,
+                error,
+                request.deadline,
+            )?;
+            if request.amount > 1 {
+                return Err(partial_scroll_error(page, 1, request.amount, None));
             }
             return Ok((StepMechanism::SemanticApi, true));
         }
@@ -78,6 +86,21 @@ pub(crate) fn ax_scroll(
          Try the parent container, or, if the user allows physical input, use '--headed' \
          instead for a physical wheel scroll.",
     ))
+}
+
+fn window_scroll_unavailable() -> AdapterError {
+    AdapterError::new(
+        ErrorCode::ActionNotSupported,
+        "No visible scroll area in the window can move in the requested direction",
+    )
+    .with_details(serde_json::json!({
+        "kind": agent_desktop_core::SCROLL_ACTION_UNAVAILABLE_KIND,
+        "scroll_area_at_end": true,
+    }))
+    .with_disposition(agent_desktop_core::DeliverySemantics::not_delivered())
+    .with_suggestion(
+        "Scroll in the other direction, or target an element inside a different scroll area.",
+    )
 }
 
 fn validate_amount(amount: u32) -> Result<(), AdapterError> {

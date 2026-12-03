@@ -174,12 +174,14 @@ mod imp {
 
             Action::Scroll(direction, amount) => {
                 let report = crate::actions::scroll::scroll_report::scroll_and_report(
-                    el,
-                    direction,
-                    *amount,
-                    request.policy,
-                    deadline,
-                    window_scroll,
+                    &crate::actions::scroll::scroll_request::ScrollRequest {
+                        element: el,
+                        direction,
+                        amount: *amount,
+                        policy: request.policy,
+                        deadline,
+                        window_scroll,
+                    },
                 )?;
                 steps.push(
                     ActionStep::succeeded("Scroll")
