@@ -1,4 +1,4 @@
-use super::menu_level::{MenuLevel, is_enabled, submenu_of};
+use super::menu_level::{MenuLevel, submenu_of};
 use super::menu_path_errors as errors;
 use super::menu_segment_walk::{SegmentLevel, walk_segments};
 use crate::actions::ax_helpers::try_ax_action_or_err;
@@ -57,7 +57,7 @@ fn walk(
         return Err(errors::segment_missing(0, first, &[]));
     };
     let bar = MenuLevel::read(&menubar, "AXMenuBarItem", until(deadline))?;
-    let top = pick(&bar, 0, first, deadline)?;
+    let top = pick(&bar, 0, first)?;
     let root = top.clone();
     walk_segments(
         top,
@@ -77,11 +77,13 @@ fn read_level(
         None => MenuLevel {
             items: Vec::new(),
             titles: Vec::new(),
+            enabled: Vec::new(),
         },
     };
     Ok(SegmentLevel {
         items: level.items,
         titles: level.titles,
+        enabled: level.enabled,
     })
 }
 
@@ -106,19 +108,13 @@ fn open_level(
     try_ax_action_or_err(item, "AXPress", deadline)
 }
 
-fn pick(
-    level: &MenuLevel,
-    index: usize,
-    segment: &str,
-    deadline: Deadline,
-) -> Result<AXElement, AdapterError> {
+fn pick(level: &MenuLevel, index: usize, segment: &str) -> Result<AXElement, AdapterError> {
     match pick_menu_item(&level.title_refs(), segment) {
         MenuPick::Found(found) => {
-            let item = level.items[found].clone();
-            if !is_enabled(&item, until(deadline))? {
+            if !level.enabled.get(found).copied().unwrap_or(true) {
                 return Err(errors::segment_disabled(index, segment));
             }
-            Ok(item)
+            Ok(level.items[found].clone())
         }
         MenuPick::Missing => Err(errors::segment_missing(index, segment, &level.titles)),
         MenuPick::Ambiguous(hits) => Err(errors::segment_ambiguous(

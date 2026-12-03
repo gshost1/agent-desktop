@@ -5,6 +5,7 @@ use agent_desktop_core::actions::{menu_pick::MenuPick, menu_title_match::pick_me
 pub(crate) struct SegmentLevel<T> {
     pub(crate) items: Vec<T>,
     pub(crate) titles: Vec<String>,
+    pub(crate) enabled: Vec<bool>,
 }
 
 impl<T> SegmentLevel<T> {
@@ -56,7 +57,12 @@ fn title_refs(titles: &[String]) -> Vec<&str> {
 
 fn pick<T: Clone>(level: &SegmentLevel<T>, index: usize, segment: &str) -> Result<T, AdapterError> {
     match pick_menu_item(&title_refs(&level.titles), segment) {
-        MenuPick::Found(found) => Ok(level.items[found].clone()),
+        MenuPick::Found(found) => {
+            if !level.enabled.get(found).copied().unwrap_or(true) {
+                return Err(errors::segment_disabled(index, segment));
+            }
+            Ok(level.items[found].clone())
+        }
         MenuPick::Missing => Err(errors::segment_missing(index, segment, &level.titles)),
         MenuPick::Ambiguous(hits) => Err(errors::segment_ambiguous(
             index,
