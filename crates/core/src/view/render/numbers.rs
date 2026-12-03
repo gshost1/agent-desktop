@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::{AppId, NodeId, RefNumber, RefOwner, ReplyRefs, SessionState};
 
+#[derive(Clone)]
 pub(super) struct Numbers<'a> {
     session: &'a dyn SessionState,
     app: &'a AppId,
@@ -48,6 +49,13 @@ impl<'a> Numbers<'a> {
         self.next = offset(self.next, staged);
         self.refs.extend(pending);
     }
+
+    pub(super) fn existing(&self, id: NodeId) -> Option<RefNumber> {
+        self.refs
+            .get(&id)
+            .copied()
+            .or_else(|| self.session.existing(&owner(self.app, id)))
+    }
 }
 
 fn offset(next: RefNumber, count: usize) -> RefNumber {
@@ -73,4 +81,12 @@ pub(super) fn assign(session: &mut dyn SessionState, app: &AppId, ordered: &[Nod
             .or_insert_with(|| session.number(&owner(app, id)));
     }
     refs
+}
+
+pub(super) fn remember(
+    session: &mut dyn SessionState,
+    number: RefNumber,
+    control: &crate::Control,
+) {
+    session.remember_ref_identity(number, super::token::identity(control, Some(number)));
 }

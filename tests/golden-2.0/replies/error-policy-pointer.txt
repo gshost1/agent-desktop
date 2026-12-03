@@ -1,0 +1,2 @@
+error policy_denied: hover moves the real pointer
+hint: add --pointer to let this command move it

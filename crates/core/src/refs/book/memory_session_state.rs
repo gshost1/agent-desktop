@@ -6,6 +6,7 @@ use super::session_error::SessionError;
 use super::session_state::SessionState;
 use super::{MAX_NOTE_CHARS, MAX_NOTES};
 use crate::contract::app_id::AppId;
+use crate::contract::app_model::AppModel;
 use crate::contract::node_id::NodeId;
 
 /// Session state for one process: tests, replays, and the in-process path before a persistent store exists. Changes
@@ -13,9 +14,9 @@ use crate::contract::node_id::NodeId;
 #[derive(Debug, Default)]
 pub struct MemorySessionState {
     last_number: u64,
-    numbers: BTreeMap<(i32, NodeId), RefNumber>,
-    owners: BTreeMap<RefNumber, RefOwner>,
-    cursors: BTreeMap<(i32, u64), u64>,
+    numbers: BTreeMap<(i32, u64, NodeId), RefNumber>,
+    owners: BTreeMap<RefNumber, (RefOwner, Option<String>)>,
+    cursors: BTreeMap<(i32, u64), (Option<u64>, Option<AppModel>)>,
     current_app: Option<AppId>,
     notes: VecDeque<String>,
     exhausted: bool,
@@ -24,6 +25,11 @@ pub struct MemorySessionState {
 impl MemorySessionState {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn seed_cursor(&mut self, app: &AppId, version: u64) {
+        self.cursors.entry((app.pid, app.started_ms)).or_default().0 = Some(version);
     }
 }
 
@@ -42,25 +48,58 @@ impl SessionState for MemorySessionState {
             return number;
         }
         self.last_number = number.0;
-        self.numbers.insert((owner.app.pid, owner.id), number);
-        self.owners.insert(number, owner.clone());
+        self.numbers
+            .insert((owner.app.pid, owner.app.started_ms, owner.id), number);
+        self.owners.insert(number, (owner.clone(), None));
         number
     }
 
     fn existing(&self, owner: &RefOwner) -> Option<RefNumber> {
-        self.numbers.get(&(owner.app.pid, owner.id)).copied()
+        self.numbers
+            .get(&(owner.app.pid, owner.app.started_ms, owner.id))
+            .copied()
     }
 
     fn owner(&self, number: RefNumber) -> Option<RefOwner> {
-        self.owners.get(&number).cloned()
+        self.owners.get(&number).map(|(owner, _)| owner.clone())
+    }
+
+    fn ref_identity(&self, number: RefNumber) -> Option<String> {
+        self.owners.get(&number)?.1.clone()
+    }
+
+    fn remember_ref_identity(&mut self, number: RefNumber, identity: String) {
+        if let Some((_, entry)) = self.owners.get_mut(&number) {
+            *entry = Some(identity);
+        }
     }
 
     fn cursor(&self, app: &AppId) -> Option<u64> {
-        self.cursors.get(&(app.pid, app.started_ms)).copied()
+        self.cursors.get(&(app.pid, app.started_ms))?.0
     }
 
-    fn set_cursor(&mut self, app: &AppId, version: u64) {
-        self.cursors.insert((app.pid, app.started_ms), version);
+    fn record_view(&mut self, model: &AppModel) {
+        self.cursors
+            .entry((model.app.pid, model.app.started_ms))
+            .or_default()
+            .0 = Some(model.version);
+        self.cursors
+            .entry((model.app.pid, model.app.started_ms))
+            .or_default()
+            .1 = Some(model.clone());
+    }
+
+    fn model(&self, app: &AppId, version: u64) -> Option<AppModel> {
+        self.cursors
+            .get(&(app.pid, app.started_ms))?
+            .1
+            .as_ref()
+            .filter(|model| model.version == version)
+            .cloned()
+    }
+
+    fn latest_model(&self, app: &AppId) -> Option<AppModel> {
+        self.cursors.get(&(app.pid, app.started_ms))?.1.clone()
     }
 
     fn current_app(&self) -> Option<AppId> {
@@ -69,6 +108,10 @@ impl SessionState for MemorySessionState {
 
     fn set_current_app(&mut self, app: &AppId) {
         self.current_app = Some(app.clone());
+    }
+
+    fn clear_current_app(&mut self) {
+        self.current_app = None;
     }
 
     fn notes(&self) -> Vec<String> {

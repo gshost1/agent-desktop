@@ -1,6 +1,7 @@
 use agent_desktop_core::{
-    AppId, EngineCall, EngineError, MemorySessionState, NodeId, RecordedCall, RecordedResult,
-    Recording, RefNumber, RefOwner, RefusalCode, ReplayEngine, SessionError, SessionState,
+    AppId, AppModel, EngineCall, EngineError, MemorySessionState, NodeId, RecordedCall,
+    RecordedResult, Recording, RefNumber, RefOwner, RefusalCode, ReplayEngine, SessionError,
+    SessionState,
 };
 use serde_json::json;
 
@@ -34,8 +35,8 @@ impl SessionState for RecordingSession {
         self.state.cursor(app)
     }
 
-    fn set_cursor(&mut self, app: &AppId, version: u64) {
-        self.state.set_cursor(app, version);
+    fn record_view(&mut self, model: &AppModel) {
+        self.state.record_view(model);
     }
 
     fn current_app(&self) -> Option<AppId> {
@@ -79,20 +80,44 @@ fn commits_refs_printed_by_locate_ambiguous_errors() {
     };
     let mut session = RecordingSession::default();
     session.set_current_app(&app);
-    let engine = ReplayEngine::new(Recording::new(vec![RecordedCall {
-        call: EngineCall::Read {
-            app: app.clone(),
-            scope: None,
-        },
-        result: RecordedResult::Err {
-            error: EngineError {
-                code: RefusalCode::LocateAmbiguous,
-                message: "choose a control".into(),
-                candidates: vec![NodeId(10), NodeId(20)],
-                details: None,
+    let control = |id: u64, name: &str| {
+        json!({
+            "type": "control", "id": id, "stable": {"key": format!("k{id}")},
+            "role": "button", "name": name, "state": {"visible": true}
+        })
+    };
+    let engine = ReplayEngine::new(Recording::new(vec![
+        RecordedCall {
+            call: EngineCall::Read {
+                app: app.clone(),
+                scope: None,
+            },
+            result: RecordedResult::Err {
+                error: EngineError {
+                    code: RefusalCode::LocateAmbiguous,
+                    message: "choose a control".into(),
+                    candidates: vec![NodeId(10), NodeId(20)],
+                    details: None,
+                },
             },
         },
-    }]));
+        RecordedCall {
+            call: EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            result: RecordedResult::Ok {
+                value: json!({
+                    "app": app,
+                    "version": 7,
+                    "windows": [{
+                        "id": 1, "kind": "window", "title": "Window", "on_screen": true,
+                        "body": {"id": 2, "kind": "group", "items": [control(10, "One"), control(20, "Two")]}
+                    }]
+                }),
+            },
+        },
+    ]));
     let deadline = Deadline::standard().unwrap();
     let mut context = VerbContext {
         engine: &engine,

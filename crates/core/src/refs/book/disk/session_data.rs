@@ -3,24 +3,26 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::{MAX_NOTE_CHARS, MAX_NOTES, MAX_OWNERS, storage_error};
+use super::{CursorEntry, MAX_NOTE_CHARS, MAX_NOTES, MAX_OWNERS, storage_error};
 use crate::contract::app_id::AppId;
 use crate::contract::node_id::NodeId;
 use crate::refs::book::ref_number::RefNumber;
 use crate::refs::book::ref_owner::RefOwner;
 use crate::refs::book::session_error::SessionError;
 
-const FORMAT_VERSION: u64 = 2;
+const FORMAT_VERSION: u64 = 4;
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct SessionData {
     format_version: u64,
     pub(super) last_number: u64,
     pub(super) owners: VecDeque<(RefNumber, RefOwner)>,
-    /// `(pid, started_ms, version)`, oldest write first.
-    pub(super) cursors: VecDeque<(i32, u64, u64)>,
+    /// `(pid, started_ms, cursor, model)`, oldest write first.
+    pub(super) cursors: VecDeque<CursorEntry>,
     pub(super) current_app: Option<AppId>,
     pub(super) notes: VecDeque<String>,
+    #[serde(default)]
+    pub(super) identities: BTreeMap<RefNumber, String>,
 }
 
 impl Default for SessionData {
@@ -32,6 +34,7 @@ impl Default for SessionData {
             cursors: VecDeque::new(),
             current_app: None,
             notes: VecDeque::new(),
+            identities: BTreeMap::new(),
         }
     }
 }
@@ -43,7 +46,7 @@ impl SessionData {
         let version = value
             .get("format_version")
             .and_then(serde_json::Value::as_u64);
-        if version != Some(FORMAT_VERSION) {
+        if !matches!(version, Some(2 | 3 | FORMAT_VERSION)) {
             let found = version.map_or_else(|| "none".to_string(), |v| v.to_string());
             return Err(storage_error(
                 "read",
@@ -51,8 +54,9 @@ impl SessionData {
                 format!("unsupported format version {found}"),
             ));
         }
-        let data: Self =
+        let mut data: Self =
             serde_json::from_value(value).map_err(|error| storage_error("decode", path, error))?;
+        data.format_version = FORMAT_VERSION;
         if data.notes.len() > MAX_NOTES
             || data
                 .notes
@@ -67,7 +71,7 @@ impl SessionData {
     pub(super) fn index_owners(
         &self,
         path: &Path,
-    ) -> Result<BTreeMap<(i32, NodeId), RefNumber>, SessionError> {
+    ) -> Result<BTreeMap<(i32, u64, NodeId), RefNumber>, SessionError> {
         let mut numbers = BTreeMap::new();
         let mut last = RefNumber(0);
         if self.owners.len() > MAX_OWNERS {
@@ -76,7 +80,9 @@ impl SessionData {
         for (number, owner) in &self.owners {
             if *number <= last
                 || number.0 > self.last_number
-                || numbers.insert((owner.app.pid, owner.id), *number).is_some()
+                || numbers
+                    .insert((owner.app.pid, owner.app.started_ms, owner.id), *number)
+                    .is_some()
             {
                 return Err(storage_error("read", path, "invalid ref owner map"));
             }

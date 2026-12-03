@@ -1,6 +1,8 @@
 //! LegacyEngine: the Engine contract on top of PlatformAdapter, snapshots and the ref-action pipeline.
 
 pub(crate) mod act;
+mod act_readback;
+mod act_scroll;
 mod act_target;
 pub(crate) mod action_for;
 mod action_settle;
@@ -40,9 +42,11 @@ pub(crate) mod locate;
 mod locate_read;
 pub(crate) mod locate_scope;
 pub(crate) mod locator_description;
+pub(crate) mod menu_path_error;
 pub(crate) mod merge_refs;
 pub(crate) mod model_walk;
 pub(crate) mod name_match;
+mod option_match;
 mod press;
 pub(crate) mod query;
 mod read_menubar;

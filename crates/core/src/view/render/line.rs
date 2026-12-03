@@ -28,6 +28,16 @@ impl<'a> Line<'a> {
         pending: &mut Vec<(NodeId, RefNumber)>,
         limit: usize,
     ) -> String {
+        self.render_as(numbers, pending, limit, true)
+    }
+
+    pub(super) fn render_as(
+        &self,
+        numbers: &Numbers<'_>,
+        pending: &mut Vec<(NodeId, RefNumber)>,
+        limit: usize,
+        options: bool,
+    ) -> String {
         let mut out = String::new();
         for part in &self.parts {
             let saved = pending.len();
@@ -36,7 +46,12 @@ impl<'a> Line<'a> {
                 Part::PageText(text) if out.trim_start().is_empty() => literal::line_start(text),
                 Part::PageText(text) => text.clone(),
                 Part::Control(control) => {
-                    token::control(control, Some(numbers.preview(control.id, pending)))
+                    let number = Some(numbers.preview(control.id, pending));
+                    if options {
+                        token::control(control, number)
+                    } else {
+                        token::delta(control, number)
+                    }
                 }
                 Part::Scroll(ids) => ids
                     .iter()

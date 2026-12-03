@@ -1,0 +1,3 @@
+ok click [e1 button Save]
+opened sheet "Save":
+  [e2 button Confirm] [e3 button Cancel]

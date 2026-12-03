@@ -1,0 +1,5 @@
+ok wait --text "Saved"
+opened sheet "Save":
+  [e1 button Confirm]
+closed menu
+~ "3 items" -> "4 items"

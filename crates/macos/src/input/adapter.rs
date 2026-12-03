@@ -1,6 +1,6 @@
 use agent_desktop_core::{
     AdapterError, ClipboardContent, ClipboardFormat, Deadline, DragParams, InputOps,
-    InteractionLease, KeyCombo, MouseEvent, OperationReport,
+    InteractionLease, InteractionPolicy, KeyCombo, MouseEvent, OperationReport, ProcessIdentity,
 };
 
 use crate::adapter::MacOSAdapter;
@@ -8,6 +8,16 @@ use crate::adapter::MacOSAdapter;
 impl InputOps for MacOSAdapter {
     fn prepare_keyboard_input(&self) -> Result<(), AdapterError> {
         crate::input::keyboard::prepare_keyboard_input()
+    }
+
+    fn type_text_for_app(
+        &self,
+        process: ProcessIdentity,
+        text: &str,
+        policy: InteractionPolicy,
+        lease: &InteractionLease,
+    ) -> Result<agent_desktop_core::ActionResult, AdapterError> {
+        crate::system::key_dispatch::type_for_app_impl(process, text, policy, lease.deadline())
     }
 
     fn mouse_event(

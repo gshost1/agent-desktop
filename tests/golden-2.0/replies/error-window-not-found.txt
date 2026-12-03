@@ -1,0 +1,2 @@
+error window_not_found: Editor has no window 3; it has 2
+hint: deskref open "Editor"

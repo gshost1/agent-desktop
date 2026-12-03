@@ -1,0 +1,6 @@
+ok click [e1 button Save]
+closed window "Report"
+page changed: full view
+app "Editor" window "Other"
+[e2 button OK]
+-- 1 line, 15 chars, all shown

@@ -87,3 +87,44 @@ fn a_window_that_is_ready_prints_the_view_with_no_pending_flag() {
     assert!(data.get("apps").is_none());
     assert_eq!(data["view"]["app"]["name"], "Editor");
 }
+
+#[test]
+fn a_launch_refusal_names_the_request_and_running_apps() {
+    let running = vec![app(1, "TextEdit"), app(2, "Finder")];
+    let requested = "Txt Edit";
+    let calls = vec![
+        RecordedCall {
+            call: EngineCall::Launch {
+                name: requested.into(),
+            },
+            result: RecordedResult::Err {
+                error: EngineError {
+                    code: RefusalCode::AppNotFound,
+                    message: "NSWorkspace failed to launch the requested application".into(),
+                    candidates: vec![],
+                    details: None,
+                },
+            },
+        },
+        record(EngineCall::Apps, running),
+    ];
+    let engine = replay(calls);
+    let mut state = MemorySessionState::new();
+    let deadline = Deadline::standard().unwrap();
+    let error = Verb::Open {
+        name: Some(requested.into()),
+        window: None,
+    }
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap_err();
+    assert_eq!(
+        error.text(),
+        "error app_not_found: no app named \"Txt Edit\"; running: TextEdit, Finder\n"
+    );
+    assert_eq!(error.details.as_ref().unwrap()["name"], json!("Txt Edit"));
+    assert_eq!(
+        error.details.as_ref().unwrap()["running"],
+        json!(["TextEdit", "Finder"])
+    );
+    assert_eq!(engine.remaining(), 0);
+}

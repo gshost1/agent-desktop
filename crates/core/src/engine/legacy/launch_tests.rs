@@ -45,7 +45,7 @@ fn launch_asks_the_adapter_to_activate_the_app() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let adapter = FakeAdapter::new();
-    adapter.seams.lock().unwrap().effects.system.launch_result = Some(Ok(started_launch()));
+    adapter.seams.lock().unwrap().effects.system.launch.result = Some(Ok(started_launch()));
     let engine = LegacyEngine::new(adapter);
 
     engine
@@ -59,7 +59,7 @@ fn launch_asks_the_adapter_to_activate_the_app() {
         .unwrap()
         .effects
         .system
-        .launch_presentations;
+        .launch.presentations;
     assert_eq!(presentations.len(), 1);
     assert!(presentations[0].activate);
 }
@@ -71,7 +71,7 @@ fn cold_launch_reserves_time_and_waits_for_a_readable_window() {
     let adapter = FakeAdapter::new();
     {
         let mut seams = adapter.seams.lock().unwrap();
-        seams.effects.system.launch_result = Some(Ok(started_launch()));
+        seams.effects.system.launch.result = Some(Ok(started_launch()));
         seams.effects.on_read = Some(|_| {
             assert!(Deadline::standard().unwrap().remaining_ms() <= 1_000);
         });
@@ -89,7 +89,7 @@ fn cold_launch_reserves_time_and_waits_for_a_readable_window() {
     assert_eq!(app.pid, i32::try_from(app_info().pid).unwrap());
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1"]);
     let seams = engine.adapter.seams.lock().unwrap();
-    assert_eq!(seams.effects.system.launch_budgets, [(4_250, 4_250)]);
+    assert_eq!(seams.effects.system.launch.budgets, [(4_250, 4_250)]);
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn launch_recovers_a_started_process_after_window_inventory_times_out() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let adapter = FakeAdapter::new();
-    adapter.seams.lock().unwrap().effects.system.launch_result = Some(Err(timed_out_launch()));
+    adapter.seams.lock().unwrap().effects.system.launch.result = Some(Err(timed_out_launch()));
     let engine = LegacyEngine::new(adapter);
     let app = engine
         .launch(&app_info().name, &Deadline::after(12_000).unwrap())
@@ -108,7 +108,7 @@ fn launch_recovers_a_started_process_after_window_inventory_times_out() {
     );
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1"]);
     let seams = engine.adapter.seams.lock().unwrap();
-    assert_eq!(seams.effects.system.launch_budgets, [(11_250, 11_250)]);
+    assert_eq!(seams.effects.system.launch.budgets, [(11_250, 11_250)]);
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn launch_recovers_a_running_app_when_attaching_cannot_read_its_windows() {
     let _clock = VirtualClock::freeze();
     let adapter = FakeAdapter::new();
     adapter.windows.lock().unwrap().clear();
-    adapter.seams.lock().unwrap().effects.system.launch_result = Some(Err(AdapterError::timeout(
+    adapter.seams.lock().unwrap().effects.system.launch.result = Some(Err(AdapterError::timeout(
         "Window inventory elapsed during attach",
     )
     .with_details(serde_json::json!({ "kind": crate::WINDOW_INVENTORY_TIMEOUT_KIND }))
@@ -137,7 +137,8 @@ fn launch_recovers_a_running_app_when_attaching_cannot_read_its_windows() {
             .unwrap()
             .effects
             .system
-            .launch_budgets
+            .launch
+            .budgets
             .len(),
         1
     );
@@ -150,8 +151,8 @@ fn launch_recovers_identity_after_the_adapter_uses_all_its_budget() {
     let adapter = FakeAdapter::new();
     {
         let mut seams = adapter.seams.lock().unwrap();
-        seams.effects.system.launch_result = Some(Err(timed_out_launch()));
-        seams.effects.system.launch_consumes_budget = true;
+        seams.effects.system.launch.result = Some(Err(timed_out_launch()));
+        seams.effects.system.launch.consumes_budget = true;
     }
     let engine = LegacyEngine::new(adapter);
     engine.adapter.windows.lock().unwrap().clear();
@@ -171,7 +172,7 @@ fn launch_returns_the_identified_app_when_its_window_surface_times_out() {
     let adapter = FakeAdapter::new();
     {
         let mut seams = adapter.seams.lock().unwrap();
-        seams.effects.system.launch_result = Some(Err(surface_timeout().unsent()));
+        seams.effects.system.launch.result = Some(Err(surface_timeout().unsent()));
         seams.effects.reads.snapshot_errors = vec![surface_timeout(); 3].into();
         seams.effects.on_read = Some(|_| sleep(Deadline::standard().unwrap().remaining()));
     }
@@ -200,7 +201,7 @@ fn windowless_launch_succeeds_after_at_most_three_seconds() {
         let clock = VirtualClock::freeze();
         let adapter = FakeAdapter::new();
         adapter.windows.lock().unwrap().clear();
-        adapter.seams.lock().unwrap().effects.system.launch_result = Some(Ok(started_launch()));
+        adapter.seams.lock().unwrap().effects.system.launch.result = Some(Ok(started_launch()));
         let engine = LegacyEngine::new(adapter);
         let deadline = Deadline::after(budget_ms).unwrap();
         let app = engine.launch(&app_info().name, &deadline).unwrap();
@@ -226,7 +227,7 @@ fn launch_checks_readiness_without_running_state_pruning() {
     let adapter = FakeAdapter::new();
     {
         let mut seams = adapter.seams.lock().unwrap();
-        seams.effects.system.launch_result = Some(Ok(started_launch()));
+        seams.effects.system.launch.result = Some(Ok(started_launch()));
         seams.effects.reads.other_processes.insert(
             ProcessId::new(90),
             Err(AdapterError::timeout("Slow process probe")),
@@ -258,7 +259,7 @@ fn launch_still_fails_when_no_process_started() {
     for timeout in [timed_out_launch(), surface_timeout().unsent()] {
         let adapter = FakeAdapter::new();
         *adapter.started_ms.lock().unwrap() = None;
-        adapter.seams.lock().unwrap().effects.system.launch_result = Some(Err(timeout));
+        adapter.seams.lock().unwrap().effects.system.launch.result = Some(Err(timeout));
         let engine = LegacyEngine::new(adapter);
         let error = engine
             .launch(&app_info().name, &Deadline::standard().unwrap())
@@ -273,7 +274,7 @@ fn a_focus_verification_timeout_is_not_recovered_as_a_window_timeout() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let adapter = FakeAdapter::new();
-    adapter.seams.lock().unwrap().effects.system.launch_result =
+    adapter.seams.lock().unwrap().effects.system.launch.result =
         Some(Err(focus_verification_timeout()));
     let engine = LegacyEngine::new(adapter);
 
@@ -297,7 +298,7 @@ fn a_focus_verification_timeout_is_not_recovered_as_a_window_timeout() {
             .unwrap()
             .effects
             .system
-            .focus_processes
+            .focus.processes
             .is_empty()
     );
     assert!(engine.adapter.reads.lock().unwrap().is_empty());
@@ -308,7 +309,7 @@ fn a_recovered_launch_verifies_activation_before_reporting_success() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();
     let adapter = FakeAdapter::new();
-    adapter.seams.lock().unwrap().effects.system.launch_result = Some(Err(timed_out_launch()));
+    adapter.seams.lock().unwrap().effects.system.launch.result = Some(Err(timed_out_launch()));
     let engine = LegacyEngine::new(adapter);
 
     engine
@@ -316,7 +317,7 @@ fn a_recovered_launch_verifies_activation_before_reporting_success() {
         .unwrap();
 
     let seams = engine.adapter.seams.lock().unwrap();
-    let focused = &seams.effects.system.focus_processes;
+    let focused = &seams.effects.system.focus.processes;
     assert_eq!(focused.len(), 1);
     assert_eq!(focused[0].pid, app_info().pid);
     assert_eq!(focused[0].instance, "fixture-instance");
@@ -329,9 +330,9 @@ fn a_recovered_launch_returns_focus_verification_failure_instead_of_success() {
     let adapter = FakeAdapter::new();
     {
         let system = &mut adapter.seams.lock().unwrap().effects.system;
-        system.launch_result = Some(Err(timed_out_launch()));
+        system.launch.result = Some(Err(timed_out_launch()));
         system
-            .focus_results
+            .focus.results
             .push_back(Err(focus_verification_timeout()));
     }
     let engine = LegacyEngine::new(adapter);
@@ -356,7 +357,7 @@ fn a_recovered_launch_returns_focus_verification_failure_instead_of_success() {
             .unwrap()
             .effects
             .system
-            .focus_processes
+            .focus.processes
             .len(),
         1
     );
