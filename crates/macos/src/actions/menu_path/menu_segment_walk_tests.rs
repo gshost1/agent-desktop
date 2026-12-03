@@ -17,21 +17,21 @@ fn level(items: &[(u32, &str)]) -> SegmentLevel<Stub> {
 fn opened_without_press() -> OpenOutcome {
     OpenOutcome {
         readable: true,
-        pressed: false,
+        input_sent: false,
     }
 }
 
 fn opened_by_press() -> OpenOutcome {
     OpenOutcome {
         readable: true,
-        pressed: true,
+        input_sent: true,
     }
 }
 
 fn unreadable_without_press() -> OpenOutcome {
     OpenOutcome {
         readable: false,
-        pressed: false,
+        input_sent: false,
     }
 }
 
@@ -51,7 +51,7 @@ fn each_level_is_opened_and_hydrated_before_the_next_segment_is_matched() {
         (2, vec![(8, "Cancel"), (3, "Run")]),
     ]);
     let opened = std::cell::RefCell::new(BTreeSet::new());
-    let target = walk_segments(
+    let walked = walk_segments(
         Stub(1),
         &["File".into(), "Fixture Actions".into(), "Run".into()],
         |Stub(id), _| {
@@ -66,7 +66,8 @@ fn each_level_is_opened_and_hydrated_before_the_next_segment_is_matched() {
     )
     .unwrap();
 
-    assert_eq!(target, Stub(3));
+    assert_eq!(walked.target, Stub(3));
+    assert!(walked.input_sent);
     assert_eq!(opened.into_inner(), BTreeSet::from([1, 2]));
 }
 
@@ -233,7 +234,7 @@ fn a_missing_segment_after_a_nested_submenu_press_is_delivery_uncertain() {
         |_, parent_index| {
             Ok(OpenOutcome {
                 readable: true,
-                pressed: parent_index == 1,
+                input_sent: parent_index == 1,
             })
         },
         |Stub(id), _| {

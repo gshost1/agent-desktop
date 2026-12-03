@@ -30,7 +30,7 @@ pub(crate) fn wait_for_open<T>(
         if missing_submenu_is_leaf(target.menu_bar_item, pressed) && menu.is_none() {
             return Ok(OpenOutcome {
                 readable: false,
-                pressed,
+                input_sent: pressed,
             });
         }
         let state = read_state(menu.as_ref()).map_err(|error| after_input(error, pressed))?;
@@ -43,14 +43,14 @@ pub(crate) fn wait_for_open<T>(
             MenuOpenStep::ReadItems => {
                 return Ok(OpenOutcome {
                     readable: true,
-                    pressed,
+                    input_sent: pressed,
                 });
             }
             MenuOpenStep::Press => {
                 if !press()? {
                     return Ok(OpenOutcome {
                         readable: false,
-                        pressed,
+                        input_sent: pressed,
                     });
                 }
                 pressed = true;

@@ -4,17 +4,18 @@ use super::menu_open_outcome::OpenOutcome;
 use super::menu_open_state::{self, MenuOpenState};
 use super::menu_open_wait::{OPEN_POLL, OPEN_WAIT, OpenTarget, wait_for_open};
 use super::menu_path_errors as errors;
-use super::menu_segment_walk::{SegmentLevel, walk_segments};
+use super::menu_segment_walk::{SegmentLevel, walk_path};
+use super::menu_segment_walk_outcome::SegmentWalkOutcome;
 use crate::actions::ax_helpers::try_ax_action_or_err;
 use crate::tree::{AXElement, properties::element::element_for_pid, surface_read};
-use agent_desktop_core::actions::{menu_pick::MenuPick, menu_title_match::pick_menu_item};
 use agent_desktop_core::{AdapterError, Deadline, DeliverySemantics};
 use std::time::Instant;
 
-/// The item a menu path ends at, and the menu-bar item the walk had to open to read lazily built items.
+/// The item a menu path ends at, the menu-bar item the walk opened, and whether any opener sent input.
 pub(crate) struct ResolvedMenuPath {
     pub(crate) target: AXElement,
     pub(crate) opened: Option<AXElement>,
+    pub(crate) input_sent: bool,
 }
 
 /// Resolves every segment before the target item is pressed. On a refusal, a menu the walk opened is closed again.
@@ -29,7 +30,11 @@ pub(crate) fn resolve(
         close(opened.as_ref());
     }
     result
-        .map(|target| ResolvedMenuPath { target, opened })
+        .map(|walked| ResolvedMenuPath {
+            target: walked.target,
+            opened,
+            input_sent: walked.input_sent,
+        })
         .map_err(resolution_error)
 }
 
@@ -48,7 +53,7 @@ fn walk(
     segments: &[String],
     deadline: Deadline,
     opened: &mut Option<AXElement>,
-) -> Result<AXElement, AdapterError> {
+) -> Result<SegmentWalkOutcome<AXElement>, AdapterError> {
     let Some(first) = segments.first() else {
         return Err(errors::empty_path());
     };
@@ -57,12 +62,15 @@ fn walk(
         return Err(errors::segment_missing(0, first, &[]));
     };
     let bar = MenuLevel::read(&menubar, "AXMenuBarItem", until(deadline))?;
-    let top = pick(&bar, 0, first)?;
-    let root = top.clone();
-    walk_segments(
-        top,
+    let bar = SegmentLevel {
+        items: bar.items,
+        titles: bar.titles,
+        enabled: bar.enabled,
+    };
+    walk_path(
+        bar,
         segments,
-        |item, parent_index| open_level(&root, item, parent_index, deadline, opened),
+        |item, parent_index| open_level(item, parent_index, deadline, opened),
         |item, segment| reread_after_open(item, segment, deadline),
     )
 }
@@ -87,13 +95,12 @@ fn read_level(
 }
 
 fn open_level(
-    root: &AXElement,
     item: &AXElement,
     parent_index: usize,
     deadline: Deadline,
     opened: &mut Option<AXElement>,
 ) -> Result<OpenOutcome, AdapterError> {
-    let menu_bar_item = crate::tree::same_element(root, item);
+    let menu_bar_item = parent_index == 0;
     wait_for_open(
         OpenTarget {
             menu_bar_item,
@@ -102,7 +109,7 @@ fn open_level(
         deadline,
         || submenu_of(item, until(deadline)),
         |menu| read_open_state(item, menu, menu_bar_item, deadline),
-        || press_level(root, item, menu_bar_item, deadline, opened),
+        || press_level(item, menu_bar_item, deadline, opened),
     )
 }
 
@@ -141,37 +148,18 @@ fn read_open_state(
 }
 
 fn press_level(
-    root: &AXElement,
     item: &AXElement,
     menu_bar_item: bool,
     deadline: Deadline,
     opened: &mut Option<AXElement>,
 ) -> Result<bool, AdapterError> {
-    if !menu_bar_item {
-        return try_ax_action_or_err(item, "AXPress", deadline);
-    }
-    if !try_ax_action_or_err(root, "AXPress", deadline)? {
+    if !try_ax_action_or_err(item, "AXPress", deadline)? {
         return Ok(false);
     }
-    *opened = Some(root.clone());
-    Ok(true)
-}
-
-fn pick(level: &MenuLevel, index: usize, segment: &str) -> Result<AXElement, AdapterError> {
-    match pick_menu_item(&level.title_refs(), segment) {
-        MenuPick::Found(found) => {
-            if !level.enabled.get(found).copied().unwrap_or(true) {
-                return Err(errors::segment_disabled(index, segment));
-            }
-            Ok(level.items[found].clone())
-        }
-        MenuPick::Missing => Err(errors::segment_missing(index, segment, &level.titles)),
-        MenuPick::Ambiguous(hits) => Err(errors::segment_ambiguous(
-            index,
-            segment,
-            hits.iter().map(|hit| level.titles[*hit].clone()).collect(),
-        )),
+    if menu_bar_item {
+        *opened = Some(item.clone());
     }
+    Ok(true)
 }
 
 fn reread_after_open(

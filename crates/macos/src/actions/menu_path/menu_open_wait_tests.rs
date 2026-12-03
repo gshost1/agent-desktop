@@ -43,7 +43,7 @@ fn a_lazily_vended_menu_bar_menu_is_pressed_then_polled_until_complete() {
     .unwrap();
 
     assert!(opened.readable);
-    assert!(opened.pressed);
+    assert!(opened.input_sent);
     assert_eq!(presses.get(), 1);
     assert_eq!(resolves.get(), 3);
 }
@@ -73,7 +73,7 @@ fn a_rebuilt_menu_element_is_resolved_fresh_between_polls() {
     .unwrap();
 
     assert!(opened.readable);
-    assert!(opened.pressed);
+    assert!(opened.input_sent);
     assert_eq!(presses.get(), 1);
     assert_eq!(seen.into_inner(), vec![Some(3), None, Some(4)]);
 }
@@ -90,7 +90,7 @@ fn a_nested_item_without_a_menu_element_is_not_pressed_as_a_guessed_submenu() {
     .unwrap();
 
     assert!(!opened.readable);
-    assert!(!opened.pressed);
+    assert!(!opened.input_sent);
 }
 
 #[test]
