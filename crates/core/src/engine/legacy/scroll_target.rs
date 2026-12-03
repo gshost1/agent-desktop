@@ -3,6 +3,11 @@ use crate::actions::capability::{SCROLL, contains};
 use crate::tree::state::{HIDDEN, has_state};
 use crate::{AppModel, Block, BlockKind, EngineError, Item, NodeId, Rect, RefEntry};
 
+pub(super) struct ScrollDispatch<'a> {
+    pub(super) entry: &'a RefEntry,
+    pub(super) window: bool,
+}
+
 /// The block kinds that scroll their content: collections, web areas, and the platform's scroll areas and
 /// regions. Both a labelled scroll target and the window's main scroll area are chosen from these; the main area
 /// counts a scroll area or region only when it scrolls itself, since a landmark region's bounds are its whole

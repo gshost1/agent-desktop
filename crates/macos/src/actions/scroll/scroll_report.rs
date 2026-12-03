@@ -30,9 +30,11 @@ pub(crate) fn scroll_and_report(
     amount: u32,
     policy: InteractionPolicy,
     deadline: Deadline,
+    window_scroll: bool,
 ) -> Result<ScrollReport, AdapterError> {
     if policy.is_headed() {
-        let (mechanism, verified) = super::ax_scroll(element, direction, amount, policy, deadline)?;
+        let (mechanism, verified) =
+            super::ax_scroll(element, direction, amount, policy, deadline, window_scroll)?;
         return Ok(ScrollReport {
             mechanism,
             verified,
@@ -40,13 +42,14 @@ pub(crate) fn scroll_and_report(
             at_end: None,
         });
     }
-    let area = super::scroll_target::scroll_area_for(element, direction, deadline)?;
+    let area = super::scroll_target::scroll_area_for(element, direction, deadline, window_scroll)?;
     let target = area.as_ref().unwrap_or(element);
     let read_within = |budget: Deadline| {
         super::scroll_page::capture_position(target, direction, budget.capped(POSITION_READ_BUDGET))
     };
     let before = read_within(deadline);
-    let (mechanism, verified) = super::ax_scroll(element, direction, amount, policy, deadline)?;
+    let (mechanism, verified) =
+        super::ax_scroll(element, direction, amount, policy, deadline, window_scroll)?;
     let after_budget = deadline.capped(AFTER_READS_BUDGET);
     let (moved, at_end) = position_after(
         before,

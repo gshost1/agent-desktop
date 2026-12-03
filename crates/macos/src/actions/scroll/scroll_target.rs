@@ -1,7 +1,10 @@
-use agent_desktop_core::{AdapterError, Deadline, Direction};
+use agent_desktop_core::{AdapterError, Deadline, Direction, Rect};
 use std::time::Duration;
 
 const POSITION_PROBE_BUDGET: Duration = Duration::from_millis(250);
+const CLAMPED: u8 = 0;
+const UNKNOWN: u8 = 1;
+const PROVEN_MOVABLE: u8 = 2;
 
 use crate::tree::AXElement;
 
@@ -9,19 +12,21 @@ pub(crate) fn scroll_area_for(
     element: &AXElement,
     direction: &Direction,
     deadline: Deadline,
+    window_scroll: bool,
 ) -> Result<Option<AXElement>, AdapterError> {
-    if super::scroll_read::string(element, "AXRole", deadline)?.as_deref() == Some("AXScrollArea") {
+    if window_scroll
+        && super::scroll_read::string(element, "AXRole", deadline)?.as_deref()
+            == Some("AXScrollArea")
+    {
         primary_scroll_area(element, direction, deadline)
     } else {
         super::find_scroll_area(element, deadline)
     }
 }
 
-/// The largest scroll area on the target's ancestor chain that has not shown
-/// itself clamped in the requested direction. The nearest area is the right
-/// target for a control inside an explicit scroller, but a window-level scroll
-/// can resolve to a small nested area; continuing up the chain lets the
-/// window's primary container win when the nested one is inert or at its end.
+/// The largest visibly movable scroll area on the window target's ancestor
+/// chain. Only the untargeted window-scroll path may promote the target this
+/// way; an explicit element or block scroll keeps its nearest scroll area.
 pub(crate) fn primary_scroll_area(
     element: &AXElement,
     direction: &Direction,
@@ -38,33 +43,46 @@ pub(crate) fn primary_scroll_area(
             == Some("AXScrollArea")
         {
             first.get_or_insert_with(|| candidate.clone());
-            let frame = super::scroll_frames::read_frame(&candidate, deadline)
+            let visible = crate::tree::hit_test::visible_bounds_ax_element(&candidate, deadline)
                 .ok()
                 .flatten();
-            let area = frame.map_or(0.0, |frame| frame.width * frame.height);
             let probe = deadline.capped(POSITION_PROBE_BUDGET);
             let position = super::scroll_page::capture_position(&candidate, direction, probe);
-            candidates.push((candidate.clone(), area, position.at_end != Some(true)));
+            candidates.push((candidate.clone(), candidate_rank(visible, position.at_end)));
         }
         current = super::scroll_read::element(&candidate, "AXParent", deadline)?;
     }
-    let choice = choose_primary(
-        &candidates
-            .iter()
-            .map(|(_, area, movable)| (*area, *movable))
-            .collect::<Vec<_>>(),
-    );
+    let choice = choose_primary(&candidates.iter().map(|(_, rank)| *rank).collect::<Vec<_>>());
     Ok(choice.map(|index| candidates[index].0.clone()).or(first))
 }
 
-pub(crate) fn choose_primary(candidates: &[(f64, bool)]) -> Option<usize> {
+/// Converts the live evidence into the rank `choose_primary` compares: the
+/// visibly clipped area and direction-specific movability. A scrollbar away
+/// from the requested end is proven movable, an undecided read is unknown,
+/// and a clamped read is never a candidate.
+pub(crate) fn candidate_rank(visible: Option<Rect>, at_end: Option<bool>) -> (f64, u8) {
+    let area = visible.map_or(0.0, |rect| rect.width * rect.height);
+    let movability = match at_end {
+        Some(false) => PROVEN_MOVABLE,
+        None => UNKNOWN,
+        Some(true) => CLAMPED,
+    };
+    (area, movability)
+}
+
+pub(crate) fn choose_primary(candidates: &[(f64, u8)]) -> Option<usize> {
     candidates
         .iter()
         .enumerate()
-        .filter(|(_, (area, movable))| *area > 0.0 && *movable)
-        .max_by(|(left_index, (left, _)), (right_index, (right, _))| {
-            left.total_cmp(right).then(right_index.cmp(left_index))
-        })
+        .filter(|(_, (area, movability))| *area > 0.0 && *movability != CLAMPED)
+        .max_by(
+            |(left_index, (left_area, left_move)), (right_index, (right_area, right_move))| {
+                left_move
+                    .cmp(right_move)
+                    .then(left_area.total_cmp(right_area))
+                    .then(right_index.cmp(left_index))
+            },
+        )
         .map(|(index, _)| index)
 }
 

@@ -26,9 +26,10 @@ pub(crate) fn ax_scroll(
     amount: u32,
     policy: InteractionPolicy,
     deadline: Deadline,
+    window_scroll: bool,
 ) -> Result<(StepMechanism, bool), AdapterError> {
     validate_amount(amount)?;
-    let scroll_area = scroll_target::scroll_area_for(element, direction, deadline)?;
+    let scroll_area = scroll_target::scroll_area_for(element, direction, deadline, window_scroll)?;
     let target = scroll_area.as_ref().unwrap_or(element);
     if policy.is_headed() {
         physical_wheel(target, direction, amount, deadline)?;

@@ -169,8 +169,16 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     let context = CommandContext::default().with_headed(self.pointer_input);
                     let request = action_for::request(&context, mapped, delivery_deadline);
                     let delivery = if scroll {
-                        let (delivery, position) =
-                            scroll_block(&self.adapter, live, entry, request, delivery_deadline)?;
+                        let (delivery, position) = scroll_block(
+                            &self.adapter,
+                            live,
+                            scroll_target::ScrollDispatch {
+                                entry,
+                                window: window_scroll,
+                            },
+                            request,
+                            delivery_deadline,
+                        )?;
                         scroll_position = position;
                         delivery
                     } else {
@@ -268,21 +276,22 @@ fn action_delivery_deadline(deadline: Deadline) -> Deadline {
 fn scroll_block(
     adapter: &dyn PlatformAdapter,
     live: &LiveApp,
-    entry: &crate::RefEntry,
+    target: scroll_target::ScrollDispatch<'_>,
     request: ActionRequest,
     deadline: Deadline,
 ) -> Result<(Delivery, Option<ScrollPosition>), EngineError> {
     let lease = crate::ref_action::ref_action_wait::acquire_lease(adapter, deadline)?;
     live.verify(adapter, lease.deadline())?;
     let handle = adapter
-        .resolve_element_strict(entry, lease.deadline())
+        .resolve_element_strict(target.entry, lease.deadline())
         .map_err(|error| delivery_for::adapter_refusal(&live.info.name, error))?;
     lease.deadline().ensure_remaining()?;
-    let result = adapter.execute_action(
-        &handle,
-        request.with_timeout_ms(Some(lease.deadline().remaining_ms())),
-        &lease,
-    );
+    let request = request.with_timeout_ms(Some(lease.deadline().remaining_ms()));
+    let result = if target.window {
+        adapter.execute_window_scroll(&handle, request, &lease)
+    } else {
+        adapter.execute_action(&handle, request, &lease)
+    };
     scroll_delivery(&live.info.name, result)
 }
 

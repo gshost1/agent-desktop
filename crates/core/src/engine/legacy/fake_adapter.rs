@@ -264,6 +264,16 @@ impl ActionOps for FakeAdapter {
             .unwrap_or_else(|| Ok(ActionResult::delivered_unverified("click")))
     }
 
+    fn execute_window_scroll(
+        &self,
+        handle: &NativeHandle,
+        request: ActionRequest,
+        lease: &InteractionLease,
+    ) -> Result<ActionResult, AdapterError> {
+        self.seams.lock().unwrap().window_scrolls += 1;
+        self.execute_action(handle, request, lease)
+    }
+
     fn press_menu_path(
         &self,
         request: &MenuPathRequest,

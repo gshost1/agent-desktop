@@ -148,6 +148,7 @@ fn untargeted_scroll_prefers_the_largest_visible_area_then_a_scroll_ref() {
     assert_eq!(error.code, RefusalCode::ActionNotSupported);
     let actions = engine.adapter.actions.lock().unwrap();
     assert_eq!(actions.len(), 2);
+    assert_eq!(engine.adapter.seams.lock().unwrap().window_scrolls, 2);
     assert!(matches!(
         actions[0].action,
         Action::Scroll(Direction::Down, 2)
