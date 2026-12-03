@@ -59,6 +59,46 @@ def record_ax_read(command, stdout, elapsed, status):
         log.write("\n")
 
 
+
+def finite_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def scroll_area_size(entry):
+    if not isinstance(entry, dict):
+        return 0
+    width, height = entry.get("width"), entry.get("height")
+    if not finite_number(width) or not finite_number(height) or width <= 0 or height <= 0:
+        return 0
+    return width * height
+
+
+def largest_offset_pair(actual, before):
+    if not isinstance(actual, list) or not isinstance(before, list):
+        return None
+    baseline_entries = [entry for entry in before if isinstance(entry, dict)]
+    baseline = max(baseline_entries, key=scroll_area_size, default=None)
+    if baseline is None or scroll_area_size(baseline) == 0:
+        return None
+    path = baseline.get("path")
+    if not isinstance(path, str) or not path:
+        return None
+    current = next((entry for entry in actual if isinstance(entry, dict) and entry.get("path") == path), None)
+    if current is None:
+        return None
+    before_offset, after_offset = baseline.get("offset"), current.get("offset")
+    if not finite_number(before_offset) or not finite_number(after_offset):
+        return None
+    return before_offset, after_offset
+
+
+def largest_offset_matches(actual, expected, direction):
+    pair = largest_offset_pair(actual, json.loads(expected))
+    if pair is None:
+        return False
+    before, after = pair
+    return after > before if direction == "higher" else after < before
+
 def matches(actual, expected):
     if expected == "@positive":
         return isinstance(actual, (int, float)) and not isinstance(actual, bool) and actual > 0
@@ -73,6 +113,10 @@ def matches(actual, expected):
         return isinstance(actual, list) and len(actual) == len(before) and any(
             new < old for new, old in zip(actual, before)
         )
+    for direction in ("higher", "lower"):
+        prefix = f"@largest-{direction}:"
+        if isinstance(expected, str) and expected.startswith(prefix):
+            return largest_offset_matches(actual, expected.removeprefix(prefix), direction)
     return type(actual) is type(expected) and actual == expected
 
 

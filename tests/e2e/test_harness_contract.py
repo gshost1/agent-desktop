@@ -79,6 +79,15 @@ class HarnessContract(unittest.TestCase):
                     self.assertTrue(following)
                     self.assertRegex(following[0], r"^oracle_(fixture|ax|resident_stopped)\b")
 
+    def test_ax_oracle_scroll_offsets_identify_the_owning_scroll_area(self):
+        source = (HERE / "oracle" / "ax_oracle.swift").read_text()
+        self.assertIn('var offsets: [[String: Any]] = []', source)
+        self.assertIn('"path": path', source)
+        self.assertIn('"offset": value.doubleValue', source)
+        self.assertIn('"width"] = Double(size.width)', source)
+        self.assertIn('"height"] = Double(size.height)', source)
+        self.assertIn('"AXVerticalScrollBar"', source)
+
     def test_scenarios_use_bounded_oracles_and_do_not_manage_files_or_processes(self):
         for path in sorted((HERE / "scenarios").glob("*.sh")):
             for number, line in statements(path.read_text()):

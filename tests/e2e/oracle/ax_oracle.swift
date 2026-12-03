@@ -78,11 +78,11 @@ struct Walk {
     private(set) var cap: String?
     private var visited = 0
 
-    mutating func visit(_ element: AXUIElement, depth: Int = 0,
-                        inspect: (AXUIElement) -> (found: Bool, descend: Bool)) -> Bool {
+    mutating func visit(_ element: AXUIElement, depth: Int = 0, path: String = "",
+                        inspect: (AXUIElement, String) -> (found: Bool, descend: Bool)) -> Bool {
         guard visited < 2_000 else { cap = "nodeLimit"; return false }
         visited += 1
-        let decision = inspect(element)
+        let decision = inspect(element, path)
         if decision.found { return true }
         guard decision.descend else { return false }
         var count: CFIndex = 0
@@ -97,8 +97,10 @@ struct Walk {
             check(AXUIElementCopyAttributeValues(element, "AXChildren" as CFString, offset, length, &values),
                   "AXChildren read")
             guard let children = values as? [AXUIElement], !children.isEmpty else { break }
-            for child in children {
-                if visit(child, depth: depth + 1, inspect: inspect) { return true }
+            for (index, child) in children.enumerated() {
+                let childIndex = offset + index
+                let childPath = path.isEmpty ? "\(childIndex)" : "\(path)/\(childIndex)"
+                if visit(child, depth: depth + 1, path: childPath, inspect: inspect) { return true }
                 if cap == "nodeLimit" { return false }
             }
             offset += children.count
@@ -107,6 +109,28 @@ struct Walk {
     }
 }
 
+
+func oracleValue(_ value: AnyObject?) -> Any {
+    value ?? missing
+}
+
+func pointValue(_ value: AnyObject?) -> CGPoint? {
+    guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+    let axValue = unsafeDowncast(value, to: AXValue.self)
+    guard AXValueGetType(axValue) == .cgPoint else { return nil }
+    var point = CGPoint.zero
+    guard AXValueGetValue(axValue, .cgPoint, &point) else { return nil }
+    return point
+}
+
+func sizeValue(_ value: AnyObject?) -> CGSize? {
+    guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+    let axValue = unsafeDowncast(value, to: AXValue.self)
+    guard AXValueGetType(axValue) == .cgSize else { return nil }
+    var size = CGSize.zero
+    guard AXValueGetValue(axValue, .cgSize, &size) else { return nil }
+    return size
+}
 func readTree(_ keys: Set<String>, _ window: AXUIElement, _ result: inout [String: Any]) {
     let wanted = keys.intersection(["text", "selection", "display", "sheetOpen", "scrollOffsets"])
     guard !wanted.isEmpty else { return }
@@ -117,9 +141,9 @@ func readTree(_ keys: Set<String>, _ window: AXUIElement, _ result: inout [Strin
         remaining.remove("sheetOpen")
     }
     guard !remaining.isEmpty else { return }
-    var offsets: [Double] = []
+    var offsets: [[String: Any]] = []
     var walk = Walk()
-    _ = walk.visit(window) { element in
+    _ = walk.visit(window) { element, path in
         let names = wanted.contains("scrollOffsets") ? ["AXRole", "AXVerticalScrollBar"] : ["AXRole"]
         let values = attributes(element, names)
         let role = values["AXRole"] as? String
@@ -147,7 +171,20 @@ func readTree(_ keys: Set<String>, _ window: AXUIElement, _ result: inout [Strin
         if wanted.contains("scrollOffsets"),
            let scrollbar = node(values["AXVerticalScrollBar"]),
            let value = attributes(scrollbar, ["AXValue"])["AXValue"] as? NSNumber {
-            offsets.append(value.doubleValue)
+            var entry: [String: Any] = ["path": path, "offset": value.doubleValue]
+            let owner = attributes(element, ["AXIdentifier", "AXDescription", "AXPosition", "AXSize"])
+            entry["identifier"] = oracleValue(owner["AXIdentifier"])
+            entry["description"] = oracleValue(owner["AXDescription"])
+            if let role { entry["role"] = role }
+            if let position = pointValue(owner["AXPosition"]) {
+                entry["x"] = Double(position.x)
+                entry["y"] = Double(position.y)
+            }
+            if let size = sizeValue(owner["AXSize"]) {
+                entry["width"] = Double(size.width)
+                entry["height"] = Double(size.height)
+            }
+            offsets.append(entry)
         }
         let rowContent = ["AXTable", "AXOutline", "AXList", "AXRow"].contains(role ?? "")
         return (remaining.isEmpty, !rowContent)

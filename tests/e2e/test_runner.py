@@ -109,7 +109,7 @@ case "$*" in
     click*) echo 'error locate_not_found: no such button' >&2; exit 1 ;;
     "--json click e01 --app TextEdit") echo '{"version":"2.0","ok":false,"error":{"code":"ref_malformed"}}'; exit 1 ;;
     "--json click e99999 --app TextEdit") echo '{"version":"2.0","ok":false,"error":{"code":"stale_ref"}}'; exit 1 ;;
-    *) echo 'error usage: invalid command' >&2; exit 2 ;;
+    *) echo 'error usage: invalid command'; exit 2 ;;
 esac
 """)
 
@@ -167,12 +167,24 @@ esac
                 self.assertTrue(all(row["diagnostic"] in failed[0]["diagnostic"] for row in pending))
                 self.assertTrue(result.stdout.endswith(f"14 passed, 1 failed, {len(pending)} pending (probe_setup)\n"))
 
-    def test_finder_offset_must_decrease_from_the_post_scroll_baseline(self):
-        self.assertTrue(fixture_state.matches([0, 0.2], "@any-lower:[0,0.4]"))
-        self.assertFalse(fixture_state.matches([0, 0.4], "@any-lower:[0,0.4]"))
-        self.assertFalse(fixture_state.matches([0, 0.5], "@any-lower:[0,0.4]"))
-        self.assertFalse(fixture_state.matches([0], "@any-lower:[0,0.4]"))
-        self.assertFalse(fixture_state.matches([], "@any-lower:[]"))
+    def test_finder_large_area_offset_must_move_from_the_same_area_baseline(self):
+        def entry(path, offset, width, height):
+            return {"path": path, "offset": offset, "width": width, "height": height}
+
+        before = [entry("0/1", 0.0, 180, 500), entry("0/2", 0.0, 760, 500)]
+        higher = "@largest-higher:" + json.dumps(before)
+        lower_before = [entry("0/1", 0.0, 180, 500), entry("0/2", 0.4, 760, 500)]
+        lower = "@largest-lower:" + json.dumps(lower_before)
+        sidebar_only = [entry("0/1", 0.5, 180, 500), entry("0/2", 0.0, 760, 500)]
+        icon_view = [entry("0/1", 0.0, 180, 500), entry("0/2", 0.4, 760, 500)]
+        missing_path = [entry("0/1", 0.5, 180, 500), entry("9/9", 0.4, 760, 500)]
+
+        self.assertFalse(fixture_state.matches(sidebar_only, higher))
+        self.assertTrue(fixture_state.matches(icon_view, higher))
+        self.assertFalse(fixture_state.matches(missing_path, higher))
+        self.assertTrue(fixture_state.matches(before, lower))
+        self.assertFalse(fixture_state.matches(lower_before, lower))
+        self.assertFalse(fixture_state.matches([], lower))
 
     def test_ax_poll_retries_timeout_then_nonzero_exit(self):
         count = self.root / "count"

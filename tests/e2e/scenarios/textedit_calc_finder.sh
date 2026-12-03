@@ -33,8 +33,9 @@ check 'open the owned Finder bench folder' finder_bench
 [ "$check_status" -eq 0 ] || return 1
 step_json ok open Finder
 oracle_ax com.apple.finder windowTitle "\"$finder_title\""
+finder_offsets_before="$(ax_value com.apple.finder scrollOffsets '@nonempty' "$finder_title")" || return 1
 effect scroll scroll down --app Finder
-oracle_ax com.apple.finder scrollOffsets '@any-positive' "$finder_title"
-finder_offsets="$(cat "$step_out")"
+oracle_ax com.apple.finder scrollOffsets "@largest-higher:${finder_offsets_before:-[]}" "$finder_title"
+finder_offsets_after_down="$(cat "$step_out")"
 effect scroll scroll up --app Finder
-oracle_ax com.apple.finder scrollOffsets "@any-lower:${finder_offsets:-[]}" "$finder_title"
+oracle_ax com.apple.finder scrollOffsets "@largest-lower:${finder_offsets_after_down:-[]}" "$finder_title"
