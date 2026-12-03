@@ -356,13 +356,7 @@ fn a_replacement_was_token_does_not_overwrite_the_stale_identity() {
 fn struct_field_count(source: &str, name: &str) -> usize {
     let start = source.find(&format!("struct {name}")).unwrap();
     let body = &source[start..];
-    let end = body
-        .find(
-            "
-}
-",
-        )
-        .unwrap();
+    let end = body.find("\n}").unwrap();
     body[..end]
         .lines()
         .filter(|line| line.starts_with("    pub"))
