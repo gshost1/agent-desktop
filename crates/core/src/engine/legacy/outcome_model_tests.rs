@@ -176,3 +176,54 @@ fn an_action_that_adds_a_top_level_menu_prints_it_in_the_reply() {
             >= 2
     );
 }
+
+fn change_then_quit_post_action_read(fake: &FakeAdapter) {
+    let action_reads = fake
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads_at_action
+        .unwrap_or(0);
+    let post_action_reads = fake
+        .reads
+        .lock()
+        .unwrap()
+        .len()
+        .saturating_sub(action_reads);
+    match post_action_reads {
+        3 => {
+            fake.trees.lock().unwrap().get_mut("w-1").unwrap().children[0].children[0]
+                .identity
+                .name = Some("Changed".into());
+        }
+        4 => *fake.started_ms.lock().unwrap() = None,
+        _ => {}
+    }
+}
+
+#[test]
+fn a_terminal_post_action_read_failure_drops_the_carried_model() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    verify_click(&engine);
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
+        fake.seams.lock().unwrap().effects.on_read = Some(change_then_quit_post_action_read);
+    });
+
+    let outcome = engine
+        .act(&app, &run_target(), &click(), &deadline)
+        .unwrap();
+
+    assert!(outcome.model.is_none());
+    let action_reads = engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads_at_action
+        .unwrap_or(0);
+    assert!(engine.adapter.reads.lock().unwrap().len() > action_reads + 1);
+}

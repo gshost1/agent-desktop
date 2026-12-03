@@ -14,8 +14,8 @@ use crate::engine::settle::settle_machine::{HARD_CAP, SettleMachine};
 use crate::storage::state_file::StateFile;
 use crate::wait::deadline::{now, sleep};
 use crate::{
-    AppModel, Change, ChangeSet, ChangesSince, Deadline, EngineTiming, NodeId, PlatformAdapter,
-    Settle,
+    AppModel, Change, ChangeSet, ChangesSince, Deadline, EngineError, EngineTiming, NodeId,
+    PlatformAdapter, RefusalCode, Settle,
 };
 use std::collections::HashSet;
 use std::time::Duration;
@@ -55,6 +55,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         machine.observe(Duration::ZERO, HashSet::new(), request.verified);
         let mut latest = None;
         let mut loop_failed = false;
+        let mut terminal_read_failed = false;
         let mut cg_stalled = false;
         let selection = |final_read, refresh_menubar| WindowRead::AfterAction {
             target: request.window,
@@ -98,6 +99,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 }
                 Err(error) => {
                     loop_failed = true;
+                    terminal_read_failed |= terminal_post_action_failure(&error);
                     cg_stalled |= read_retry::cg_stalled(&error);
                 }
             }
@@ -129,6 +131,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 Ok((model, _)) => latest = Some(model),
                 Err(error) => {
                     final_read_failed = true;
+                    terminal_read_failed |= terminal_post_action_failure(&error);
                     if read_retry::cg_stalled(&error) {
                         let windows =
                             final_accessibility_windows(&self.adapter, live, final_deadline);
@@ -151,7 +154,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 || cg_stalled
                 || state.observation_busy
                 || model.truncated.is_some();
-            return (settle, changes, Some(model));
+            let carry = (!terminal_read_failed).then_some(model);
+            return (settle, changes, carry);
         }
         let version = request.before.version;
         (
@@ -166,6 +170,13 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             None,
         )
     }
+}
+
+fn terminal_post_action_failure(error: &EngineError) -> bool {
+    matches!(
+        error.code,
+        RefusalCode::AppNotFound | RefusalCode::WindowNotFound
+    )
 }
 
 fn final_accessibility_windows(
