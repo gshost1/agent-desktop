@@ -3,7 +3,7 @@ use super::{
     degraded_inventory,
     legacy_engine::LegacyEngine,
     live_app::{LiveApp, before_verification},
-    read_retry, read_window, window_inventory,
+    read_menubar, read_reconcile, read_retry, read_snapshots, read_window, window_inventory,
     window_read::WindowRead,
 };
 use crate::adapter::accessibility_window::AccessibilityWindow;
@@ -116,35 +116,48 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         let mut final_read_failed = false;
         if !clean || cg_stalled || !latest_refreshed_menubar {
             let final_deadline = request.deadline.capped(reserve);
-            let remaining = final_deadline.remaining();
-            let probe_share = if cg_stalled {
-                remaining / 2
-            } else {
-                remaining * 3 / 4
-            };
-            let final_probe = final_deadline.capped(probe_share);
-            match read_window::read(
-                &self.adapter,
-                live,
-                state,
-                selection(true, false),
-                final_probe,
-            ) {
-                Ok((model, _)) => {
-                    latest_refreshed_menubar = true;
-                    latest = Some(model);
-                }
-                Err(error) => {
-                    final_read_failed = true;
-                    terminal_read_failed |= terminal_post_action_failure(&error);
-                    if read_retry::cg_stalled(&error) {
-                        let windows =
-                            final_accessibility_windows(&self.adapter, live, final_deadline);
-                        if let Ok(model) =
-                            degraded_inventory::bind_after_action(live, state, windows)
-                        {
-                            latest = Some(model);
+            if !clean || cg_stalled {
+                let remaining = final_deadline.remaining();
+                let probe_share = if cg_stalled {
+                    remaining / 2
+                } else {
+                    remaining * 3 / 4
+                };
+                let final_probe = final_deadline.capped(probe_share);
+                match read_window::read(
+                    &self.adapter,
+                    live,
+                    state,
+                    selection(true, false),
+                    final_probe,
+                ) {
+                    Ok((model, _)) => {
+                        latest_refreshed_menubar = true;
+                        latest = Some(model);
+                    }
+                    Err(error) => {
+                        final_read_failed = true;
+                        terminal_read_failed |= terminal_post_action_failure(&error);
+                        if read_retry::cg_stalled(&error) {
+                            let windows =
+                                final_accessibility_windows(&self.adapter, live, final_deadline);
+                            if let Ok(model) =
+                                degraded_inventory::bind_after_action(live, state, windows)
+                            {
+                                latest = Some(model);
+                            }
                         }
+                    }
+                }
+            } else {
+                match refresh_menubar_model(&self.adapter, live, state, final_deadline) {
+                    Ok(model) => {
+                        latest_refreshed_menubar = true;
+                        latest = Some(model);
+                    }
+                    Err(error) => {
+                        final_read_failed = true;
+                        terminal_read_failed |= terminal_post_action_failure(&error);
                     }
                 }
             }
@@ -175,6 +188,46 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             None,
         )
     }
+}
+
+fn refresh_menubar_model(
+    adapter: &dyn PlatformAdapter,
+    live: &LiveApp,
+    state: &mut LegacyAppState,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    let infos =
+        window_inventory::list_for_model(adapter, &live.info, before_verification(deadline))?;
+    let inventory = window_inventory::bind(adapter, &mut state.table, &live.info, infos, deadline)?;
+    let force_renderer_accessibility = state.renderer.request_accessibility(
+        adapter,
+        live,
+        !inventory.summaries.is_empty(),
+        deadline,
+    );
+    let remaining = deadline.remaining();
+    let menubar_deadline = deadline.capped(Duration::from_millis(400).min(remaining / 2));
+    let menubar = read_menubar::read(
+        adapter,
+        live,
+        menubar_deadline,
+        force_renderer_accessibility,
+    )?;
+    live.verify(adapter, deadline)?;
+    let truncated = state
+        .history
+        .latest()
+        .and_then(|model| model.truncated.clone());
+    let snapshots = read_snapshots::WindowSnapshots {
+        captured: Vec::new(),
+        inaccessible: Vec::new(),
+        truncated: None,
+    };
+    let mut model =
+        read_reconcile::reconcile(state, live.id.clone(), &inventory, snapshots, Some(menubar))?;
+    model.truncated = truncated;
+    state.history.push(model.clone());
+    Ok(model)
 }
 
 fn terminal_post_action_failure(error: &EngineError) -> bool {

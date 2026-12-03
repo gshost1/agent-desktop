@@ -19,6 +19,91 @@ fn row_free_window_skips_final_read_on_clean_quiet() {
     assert_eq!(inventory_reads, 3);
 }
 
+fn slow_first_post_action_read(adapter: &FakeAdapter) {
+    let action_reads = adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads_at_action
+        .unwrap_or(0);
+    let post_action_reads = adapter
+        .reads
+        .lock()
+        .unwrap()
+        .len()
+        .saturating_sub(action_reads);
+    if post_action_reads == 1 {
+        sleep(Duration::from_millis(150));
+        adapter.seams.lock().unwrap().effects.on_read = None;
+    }
+}
+
+#[test]
+fn a_settle_completed_inside_a_poll_does_not_reread_the_window_for_the_menubar() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(30_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut menubar = crate::adapter::minimal_accessibility_node("menubar", "Menu bar");
+    menubar
+        .children
+        .push(crate::adapter::minimal_accessibility_node(
+            "menuitem", "File",
+        ));
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("menubar".into(), menubar);
+    *engine.adapter.next_action.lock().unwrap() = Some(Ok(ActionResult::delivered_unverified(
+        "click",
+    )
+    .with_verified_delivery()));
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|adapter| {
+        adapter.seams.lock().unwrap().effects.on_read = Some(slow_first_post_action_read);
+    });
+
+    let outcome = engine
+        .act(
+            &app,
+            &Target::Locate {
+                locator: EngineLocator::Match {
+                    name: Some("Run".into()),
+                    role: None,
+                    text: None,
+                    within: None,
+                    nth: None,
+                    after: None,
+                },
+            },
+            &EngineAction::Click {
+                count: 1,
+                button: PointerButton::Left,
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert_eq!(outcome.settle, Settle::Quiet { ms: 150 });
+    assert!(outcome.model.is_some());
+    assert_eq!(engine.adapter.reads.lock().unwrap().len(), 2);
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .reads
+            .menubar
+            .count,
+        1
+    );
+}
+
 #[test]
 fn a_mid_settle_timeout_reports_overflow_even_when_the_app_goes_quiet() {
     let _clock = VirtualClock::freeze();

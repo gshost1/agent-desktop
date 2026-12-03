@@ -41,6 +41,40 @@ fn a_click_with_a_carried_outcome_model_makes_no_read_calls() {
 }
 
 #[test]
+fn a_targeted_type_with_a_carried_outcome_model_makes_no_read_calls() {
+    let app = app(1, "Editor");
+    let mut before = observation(&app, vec![control(12, "Email", RoleWord::Textbox)]).model;
+    before.version = 7;
+    let mut after = before.clone();
+    after.version = 8;
+    let engine = counting_engine(&before, &after);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.record_view(&before);
+    state.number(&RefOwner {
+        app: app.clone(),
+        id: NodeId(12),
+    });
+    let deadline = Deadline::standard().unwrap();
+    let reply = Verb::Type {
+        target: Some(TargetSpec::Ref("e1".into())),
+        text: "x".into(),
+    }
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap();
+
+    assert!(
+        reply
+            .text()
+            .unwrap()
+            .starts_with("ok type [e1 textbox Email]\n")
+    );
+    assert_eq!(engine.read_counts(), (0, 0));
+    assert_eq!(state.cursor(&app), Some(8));
+    assert_eq!(state.model(&app, 8), Some(after));
+}
+
+#[test]
 fn a_click_without_a_carried_outcome_model_observes_the_reply_view() {
     let app = app(1, "Editor");
     let mut before = observation(&app, vec![control(12, "Save", RoleWord::Button)]).model;
