@@ -72,7 +72,17 @@ fn a_rowless_pass_leaves_rows_unread_without_failing_the_rest_of_the_walk() {
 
 #[test]
 fn macos_deferred_scan_marks_rows_unread_after_draining_lists() {
-    let mut walk = traversal(true);
+    let mut walk = traversal(false);
+    walk.request.observation_mode.deferred_scan = agent_desktop_core::DeferredRowScan::for_locator(
+        &agent_desktop_core::EngineLocator::Match {
+            name: Some("Run".into()),
+            role: None,
+            text: None,
+            within: None,
+            nth: None,
+            after: None,
+        },
+    );
     walk.deferred.push_back(list_of_unread_rows());
     let list = ObservedSubtree::new(
         super::super::node_evidence::unknown(),
