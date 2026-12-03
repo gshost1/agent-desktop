@@ -19,7 +19,7 @@ fn snap_refuses_a_root_ref_whose_control_is_absent_or_hidden() {
     };
     hidden.state.visible = false;
     for items in [vec![], vec![Item::Control(hidden)]] {
-        let engine = replay(vec![observed(&app, None, items)]);
+        let engine = replay(vec![observed(&app, Some(NodeId(12)), items)]);
         let mut session = MemorySessionState::new();
         session.set_current_app(&app);
         let number = session.number(&RefOwner {

@@ -143,13 +143,10 @@ fn decisive_targets<'a>(
     targets: &'a [(Vec<usize>, usize)],
     scan: &DeferredRowScan,
 ) -> Vec<&'a (Vec<usize>, usize)> {
-    let Some(best) = targets.iter().map(|(_, rank)| *rank).min() else {
-        return Vec::new();
-    };
-    targets
-        .iter()
-        .filter(|(_, rank)| *rank == best)
-        .take(scan.match_cap())
+    let ranks = targets.iter().map(|(_, rank)| *rank).collect::<Vec<_>>();
+    scan.decisive_match_indices(&ranks)
+        .into_iter()
+        .map(|index| &targets[index])
         .collect()
 }
 
@@ -183,14 +180,12 @@ fn collect_matches(
         .map(|role| crate::tree::roles::ax_role_and_subrole_to_str(role, node.subrole.as_deref()))
         .unwrap_or("");
     let candidate = ScanCandidate::for_role(canonical);
-    let uncapped = scan.scoped() || targets.len() < scan.match_cap();
     if let Some(rank) = scan.matches_candidate(
         candidate,
         canonical,
         node.name.as_deref(),
         node.value.as_deref(),
-    ) && uncapped
-    {
+    ) {
         targets.push((path.to_vec(), rank));
     }
     if scan.matches_scope(node.name.as_deref(), node.value.as_deref()) && scopes.len() < 2 {

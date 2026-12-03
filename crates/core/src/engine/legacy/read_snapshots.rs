@@ -3,11 +3,16 @@ use super::{
     window_inventory::{self, WindowInventory},
     window_read::WindowRead,
 };
+use crate::engine::model::{
+    project::project, project_request::ProjectRequest, window_source::WindowSource,
+};
+use crate::locator::live_locator::{ObservationRequest, ObservationRoot};
 use crate::snapshot::{SnapshotResult, build_for_owners_scanned};
 use crate::wait::deadline::enter_scope;
 use crate::{
-    Deadline, EngineError, ErrorCode, NodeId, PlatformAdapter, SURFACE_RESOLUTION_TIMEOUT_KIND,
-    SnapshotOwner, TreeOptions, Truncation, WindowSummary,
+    AccessibilityNode, AppModel, Deadline, EngineError, ErrorCode, NodeId, PlatformAdapter,
+    SURFACE_RESOLUTION_TIMEOUT_KIND, SnapshotOwner, TreeOptions, Truncation, WindowKind,
+    WindowSummary,
 };
 use std::time::Duration;
 
@@ -146,6 +151,99 @@ pub(super) fn read<'a>(
         truncated: truncated.clone(),
         locator_scan_complete: scan_requested && locator_scan_complete && truncated.is_none(),
     })
+}
+
+pub(super) fn read_root_subtree(
+    adapter: &dyn PlatformAdapter,
+    app: &super::live_app::LiveApp,
+    state: &mut super::app_state::LegacyAppState,
+    root: NodeId,
+    deadline: Deadline,
+) -> Result<AppModel, EngineError> {
+    let entry = state
+        .entry(root)
+        .cloned()
+        .ok_or_else(super::locate::stale)?;
+    let handle = adapter
+        .resolve_element_strict(&entry, deadline)
+        .map_err(EngineError::from)?;
+    let options = TreeOptions {
+        include_bounds: true,
+        max_depth: crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH,
+        ..TreeOptions::default()
+    };
+    let observation_root = ObservationRoot::Element {
+        handle: &handle,
+        entry: &entry,
+        root_ref: None,
+    };
+    let request = ObservationRequest::snapshot(&options, deadline).validate()?;
+    let observed = crate::tree::renderer_accessibility::observe_tree(
+        adapter,
+        observation_root,
+        &request,
+        None,
+    )
+    .map_err(|error| crate::AdapterError::internal(error.to_string()))?;
+    let (tree, complete, nodes_read) = observed.into_accessibility_tree_partial()?;
+    if !complete {
+        return Err(EngineError {
+            code: crate::RefusalCode::Timeout,
+            message: "the root subtree read was incomplete".into(),
+            candidates: Vec::new(),
+            details: None,
+        });
+    }
+    let wrapper = AccessibilityNode {
+        ref_id: None,
+        role: "group".into(),
+        identity: Default::default(),
+        presentation: Default::default(),
+        children_count: None,
+        subtree_truncated: false,
+        children: vec![tree],
+    };
+    let window = state.window_for_node(root).unwrap_or(root);
+    let previous = state.history.latest();
+    let source = previous.and_then(|model| model.windows.iter().find(|known| known.id == window));
+    let key = entry
+        .source
+        .source_window_id
+        .clone()
+        .unwrap_or_else(|| format!("root-{}", root.0));
+    let projection = project(
+        ProjectRequest {
+            app: app.id.clone(),
+            version: previous.map_or(0, |model| model.version),
+            windows: vec![WindowSource {
+                root: &wrapper,
+                key,
+                kind: source.map_or(WindowKind::Window, |window| window.kind),
+                title: source.map_or_else(|| "Window".into(), |window| window.title.clone()),
+                on_screen: source.is_none_or(|window| window.on_screen),
+            }],
+            menubar: None,
+            truncated: None,
+        },
+        &mut super::window_ids::WindowIds {
+            table: &mut state.table,
+            window,
+            root_assigned: false,
+        },
+    )?;
+    let mut model = projection.model;
+    model.version = previous.map_or(0, |model| model.version).saturating_add(1);
+    state.locator_scan_complete = true;
+    state.history.push(model.clone());
+    if nodes_read == 0 {
+        return Err(EngineError {
+            code: crate::RefusalCode::Timeout,
+            message: "the root subtree read observed no nodes".into(),
+            candidates: Vec::new(),
+            details: None,
+        });
+    }
+    Ok(model)
 }
 
 #[cfg(test)]

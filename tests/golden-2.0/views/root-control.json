@@ -33,7 +33,7 @@
             "name": "Editor",
             "started_ms": 1
           },
-          "window": null,
+          "window": 3,
           "since": null
         },
         "result": "ok",

@@ -2,7 +2,7 @@ use super::{
     degraded_inventory,
     legacy_engine::LegacyEngine,
     live_app::{LiveApp, started_ms},
-    locate, locate_read, query, read_window, read_window_refresh, window_inventory,
+    locate, locate_read, query, read_snapshots, read_window, read_window_refresh, window_inventory,
     window_read::WindowRead,
 };
 use crate::{
@@ -58,13 +58,20 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<Observation, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
-            let (model, _) = read_window::read(
-                &self.adapter,
-                live,
-                state,
-                WindowRead::Observation(window),
-                *deadline,
-            )?;
+            let root_scoped =
+                window.is_some_and(|id| state.window_id(id).is_none() && state.entry(id).is_some());
+            let model = if let (true, Some(root)) = (root_scoped, window) {
+                read_snapshots::read_root_subtree(&self.adapter, live, state, root, *deadline)?
+            } else {
+                read_window::read(
+                    &self.adapter,
+                    live,
+                    state,
+                    WindowRead::Observation(window),
+                    *deadline,
+                )?
+                .0
+            };
             let changes = since.map(|version| match state.history.changes_since(version) {
                 ChangesSince::Changes(mut changes) if state.observation_busy => {
                     changes.records.clear();

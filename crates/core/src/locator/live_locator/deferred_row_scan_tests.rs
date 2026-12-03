@@ -97,3 +97,20 @@ fn scoped_locators_retain_every_match_but_unscoped_locators_stop_at_the_proof() 
     scan.scoped = true;
     assert_eq!(scan.match_cap(), usize::MAX);
 }
+
+#[test]
+fn weak_matches_before_an_exact_match_do_not_fill_the_retention_cap() {
+    let scan = scan_for("Save", None);
+    assert_eq!(scan.decisive_match_indices(&[2, 3, 0, 0]), vec![2, 3]);
+    assert_eq!(scan.decisive_match_indices(&[2, 3, 1]), vec![2]);
+}
+
+#[test]
+fn scan_values_wait_for_positive_nonsecure_role_evidence() {
+    use super::scan_value_permitted;
+    assert!(scan_value_permitted(true, true, false, true));
+    assert!(!scan_value_permitted(false, true, false, true));
+    assert!(!scan_value_permitted(true, false, false, true));
+    assert!(!scan_value_permitted(true, true, true, true));
+    assert!(!scan_value_permitted(true, true, false, false));
+}

@@ -57,7 +57,7 @@ mod selection_completeness;
 mod validate;
 
 pub use cardinality::{classify_query_result, require_unique};
-pub use deferred_row_scan::DeferredRowScan;
+pub use deferred_row_scan::{DeferredRowScan, scan_value_permitted};
 pub use deferred_scan_outcome::DeferredScanOutcome;
 pub use evaluate::evaluate_locator_tree;
 pub use evidence_requirements::EvidenceRequirements;

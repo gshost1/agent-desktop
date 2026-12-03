@@ -45,7 +45,7 @@ fn a_snap_root_with_a_chosen_window_is_looked_for_only_inside_that_window() {
         locate(save(Some(Anchor::Id { id: NodeId(10) }), None), vec![12]),
         observed(
             &app,
-            Some(NodeId(10)),
+            Some(NodeId(12)),
             vec![control(12, "Save", RoleWord::Button)],
         ),
     ]);

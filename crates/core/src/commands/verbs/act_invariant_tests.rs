@@ -301,7 +301,14 @@ fn stale_ref_all_paths_attach_was_identity_and_view() {
 
     let (mut state, after) = stale_view_case_setup(&app);
     let engine = replay(vec![
-        observe_after(&app, None, after.clone()),
+        record(
+            EngineCall::Observe {
+                app: app.clone(),
+                window: Some(NodeId(12)),
+                since: None,
+            },
+            after.clone(),
+        ),
         observe_after(&app, Some(7), after),
     ]);
     let error = Verb::Snap(super::super::snap_options::SnapOptions {

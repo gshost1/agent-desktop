@@ -10,7 +10,7 @@ use super::{
 };
 
 #[test]
-fn check_and_uncheck_delegate_role_dispatch_to_the_engine() {
+fn check_uses_expand_for_disclosure_and_row_but_not_checkbox() {
     let app = app(1, "Editor");
     let pairs = [
         (
@@ -21,12 +21,12 @@ fn check_and_uncheck_delegate_role_dispatch_to_the_engine() {
         (
             RoleWord::Disclosure,
             "disclosure",
-            EngineAction::SetChecked { checked: true },
+            EngineAction::Expand { expanded: true },
         ),
         (
             RoleWord::Row,
             "row",
-            EngineAction::SetChecked { checked: false },
+            EngineAction::Expand { expanded: false },
         ),
     ];
     let mut calls = Vec::new();
@@ -102,45 +102,63 @@ fn check_and_uncheck_untyped_names_use_the_role_from_the_model() {
     }
 }
 
-fn replay_model_check_pair(role: RoleWord, spec: TargetSpec) {
+fn replay_model_check_pair(role: RoleWord, target: TargetSpec) {
     let app = app(1, "Editor");
     let id = NodeId(12);
-    let target = match &spec {
-        TargetSpec::Ref(_) => Target::Id { id },
-        TargetSpec::Name { name, .. } => Target::Locate {
-            locator: EngineLocator::Match {
-                name: Some(name.clone()),
-                role: None,
-                text: None,
-                within: None,
-                nth: None,
-                after: None,
-            },
-        },
-        TargetSpec::Menu(_) => unreachable!(),
+    let model = observation(&app, vec![control(id.0, "Option", role)]).model;
+    let actions = match role {
+        RoleWord::Checkbox => [
+            EngineAction::SetChecked { checked: true },
+            EngineAction::SetChecked { checked: false },
+        ],
+        _ => [
+            EngineAction::Expand { expanded: true },
+            EngineAction::Expand { expanded: false },
+        ],
     };
-    assert!(matches!(
-        role,
-        RoleWord::Checkbox | RoleWord::Disclosure | RoleWord::Row
-    ));
-    let calls = [
-        EngineAction::SetChecked { checked: true },
-        EngineAction::SetChecked { checked: false },
-    ]
-    .into_iter()
-    .enumerate()
-    .map(|(index, expected)| action(&app, target.clone(), expected, 8 + index as u64, None))
-    .collect();
+    let mut calls = Vec::new();
+    for (index, expected) in actions.into_iter().enumerate() {
+        if let TargetSpec::Name { name, .. } = &target {
+            calls.push(record(
+                EngineCall::Locate {
+                    app: app.clone(),
+                    locator: EngineLocator::Match {
+                        name: Some(name.clone()),
+                        role: None,
+                        text: None,
+                        within: None,
+                        nth: None,
+                        after: None,
+                    },
+                },
+                vec![id],
+            ));
+        }
+        calls.push(record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            &model,
+        ));
+        calls.push(action(
+            &app,
+            Target::Id { id },
+            expected,
+            8 + index as u64,
+            None,
+        ));
+    }
     let engine = replay(calls);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
-    if matches!(&spec, TargetSpec::Ref(_)) {
+    if matches!(&target, TargetSpec::Ref(_)) {
         assert_eq!(state.number(&RefOwner { app, id }).to_string(), "e1");
     }
     let deadline = Deadline::standard().unwrap();
     let mut ctx = context(&engine, &mut state, &deadline);
-    Verb::Check(spec.clone()).execute(&mut ctx).unwrap();
-    Verb::Uncheck(spec).execute(&mut ctx).unwrap();
+    Verb::Check(target.clone()).execute(&mut ctx).unwrap();
+    Verb::Uncheck(target).execute(&mut ctx).unwrap();
     assert_eq!(engine.remaining(), 0);
 }
 

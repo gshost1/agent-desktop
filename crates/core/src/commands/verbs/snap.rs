@@ -68,7 +68,9 @@ pub fn execute(ctx: &mut VerbContext<'_>, options: SnapOptions) -> Result<Reply,
     let observe_deadline = ctx
         .deadline
         .capped(ctx.deadline.remaining().saturating_sub(png_reserve));
-    let result = ctx.engine.observe(&app, selected, None, &observe_deadline);
+    let result = ctx
+        .engine
+        .observe(&app, root.or(selected), None, &observe_deadline);
     let observation = ctx.result(result, Some(&app))?;
     let render_options = options.render(selected, root);
     if let Err(error) = picture::validate_root(&observation.model, render_options) {

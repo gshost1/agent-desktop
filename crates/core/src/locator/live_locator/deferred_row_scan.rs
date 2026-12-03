@@ -212,6 +212,34 @@ impl DeferredRowScan {
             self.matches_needed().max(2)
         }
     }
+
+    /// The retained matches after the best rank is known. Capping before this
+    /// choice can hide an exact match behind earlier weak ones, so the cap is
+    /// applied only inside the winning rank.
+    pub fn decisive_match_indices(&self, ranks: &[usize]) -> Vec<usize> {
+        let Some(best) = ranks.iter().copied().min() else {
+            return Vec::new();
+        };
+        ranks
+            .iter()
+            .enumerate()
+            .filter(|(_, rank)| **rank == best)
+            .take(self.match_cap())
+            .map(|(index, _)| index)
+            .collect()
+    }
+}
+
+/// Whether a deferred scan may read a value for locator evidence. Value reads
+/// wait for positive, complete role and subrole evidence; uncertainty fails the
+/// node closed instead of risking a secure-field read.
+pub fn scan_value_permitted(
+    role_complete: bool,
+    subrole_complete: bool,
+    secure: bool,
+    wanted: bool,
+) -> bool {
+    role_complete && subrole_complete && !secure && wanted
 }
 
 pub fn normalize(text: &str) -> String {
