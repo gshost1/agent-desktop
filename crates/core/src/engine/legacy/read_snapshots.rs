@@ -152,8 +152,8 @@ pub(super) fn read<'a>(
     {
         return Err(error.into());
     }
-    let ephemeral = rows_unread
-        || (scan_requested && captured.iter().any(|(_, _, snapshot)| !snapshot.complete));
+    let scan_incomplete = captured.iter().any(|(_, _, snapshot)| !snapshot.complete);
+    let ephemeral = ephemeral_read(rows_unread, scan_requested, scan_incomplete);
     Ok(WindowSnapshots {
         captured,
         inaccessible,
@@ -330,9 +330,17 @@ fn index_root_references<'a>(
     }
 }
 
+fn ephemeral_read(rows_unread: bool, scan_requested: bool, scan_incomplete: bool) -> bool {
+    rows_unread || (scan_requested && scan_incomplete)
+}
+
 #[cfg(test)]
 #[path = "read_snapshots_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "read_snapshots_ephemeral_tests.rs"]
+mod ephemeral_tests;
 
 #[cfg(test)]
 #[path = "read_snapshots_regression_tests.rs"]
