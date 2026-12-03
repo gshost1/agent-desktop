@@ -18,7 +18,6 @@ mod imp {
         el: &AXElement,
         request: &ActionRequest,
         deadline: Deadline,
-        window_scroll: bool,
     ) -> Result<ActionResult, AdapterError> {
         let budget = ChainContext {
             dynamic_value: None,
@@ -174,14 +173,11 @@ mod imp {
 
             Action::Scroll(direction, amount) => {
                 let report = crate::actions::scroll::scroll_report::scroll_and_report(
-                    &crate::actions::scroll::scroll_request::ScrollRequest {
-                        element: el,
-                        direction,
-                        amount: *amount,
-                        policy: request.policy,
-                        deadline,
-                        window_scroll,
-                    },
+                    el,
+                    direction,
+                    *amount,
+                    request.policy,
+                    deadline,
                 )?;
                 steps.push(
                     ActionStep::succeeded("Scroll")

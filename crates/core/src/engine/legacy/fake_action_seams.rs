@@ -10,6 +10,5 @@ pub(super) struct FakeActionSeams {
     pub(super) text_result: Option<Result<ActionResult, AdapterError>>,
     pub(super) strict_error: Option<AdapterError>,
     pub(super) menu_focus: Option<String>,
-    pub(super) window_scrolls: usize,
     pub(super) effects: FakeActionEffects,
 }

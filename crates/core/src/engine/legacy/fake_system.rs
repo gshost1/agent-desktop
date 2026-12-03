@@ -21,8 +21,14 @@ pub(super) struct FakeKeyEffects {
 pub(super) struct FakeLaunchEffects {
     pub(super) result: Option<Result<LaunchResult, AdapterError>>,
     pub(super) consumes_budget: bool,
+    pub(super) attempts: FakeLaunchAttemptEffects,
+}
+
+#[derive(Default)]
+pub(super) struct FakeLaunchAttemptEffects {
     pub(super) budgets: Vec<(u64, u64)>,
     pub(super) presentations: Vec<LaunchPresentation>,
+    pub(super) focus: FakeFocusEffects,
 }
 
 #[derive(Default)]
@@ -35,7 +41,6 @@ pub(super) struct FakeFocusEffects {
 pub(super) struct FakeSystemEffects {
     pub(super) keys: FakeKeyEffects,
     pub(super) launch: FakeLaunchEffects,
-    pub(super) focus: FakeFocusEffects,
     pub(super) window_lists: VecDeque<Vec<WindowInfo>>,
 }
 
@@ -79,9 +84,14 @@ impl SystemOps for FakeAdapter {
         let system = &mut self.seams.lock().unwrap().effects.system;
         system
             .launch
+            .attempts
             .budgets
             .push((options.timeout_ms, lease.deadline().remaining_ms()));
-        system.launch.presentations.push(options.presentation);
+        system
+            .launch
+            .attempts
+            .presentations
+            .push(options.presentation);
         if system.launch.consumes_budget {
             crate::wait::deadline::sleep(lease.deadline().remaining());
         }
@@ -98,8 +108,14 @@ impl SystemOps for FakeAdapter {
         _lease: &InteractionLease,
     ) -> Result<(), AdapterError> {
         let system = &mut self.seams.lock().unwrap().effects.system;
-        system.focus.processes.push(process);
-        system.focus.results.pop_front().unwrap_or(Ok(()))
+        system.launch.attempts.focus.processes.push(process);
+        system
+            .launch
+            .attempts
+            .focus
+            .results
+            .pop_front()
+            .unwrap_or(Ok(()))
     }
 
     fn activate_renderer_accessibility(

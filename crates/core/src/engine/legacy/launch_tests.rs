@@ -59,7 +59,9 @@ fn launch_asks_the_adapter_to_activate_the_app() {
         .unwrap()
         .effects
         .system
-        .launch.presentations;
+        .launch
+        .attempts
+        .presentations;
     assert_eq!(presentations.len(), 1);
     assert!(presentations[0].activate);
 }
@@ -89,7 +91,10 @@ fn cold_launch_reserves_time_and_waits_for_a_readable_window() {
     assert_eq!(app.pid, i32::try_from(app_info().pid).unwrap());
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1"]);
     let seams = engine.adapter.seams.lock().unwrap();
-    assert_eq!(seams.effects.system.launch.budgets, [(4_250, 4_250)]);
+    assert_eq!(
+        seams.effects.system.launch.attempts.budgets,
+        [(4_250, 4_250)]
+    );
 }
 
 #[test]
@@ -108,7 +113,10 @@ fn launch_recovers_a_started_process_after_window_inventory_times_out() {
     );
     assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1"]);
     let seams = engine.adapter.seams.lock().unwrap();
-    assert_eq!(seams.effects.system.launch.budgets, [(11_250, 11_250)]);
+    assert_eq!(
+        seams.effects.system.launch.attempts.budgets,
+        [(11_250, 11_250)]
+    );
 }
 
 #[test]
@@ -138,6 +146,7 @@ fn launch_recovers_a_running_app_when_attaching_cannot_read_its_windows() {
             .effects
             .system
             .launch
+            .attempts
             .budgets
             .len(),
         1
@@ -298,7 +307,10 @@ fn a_focus_verification_timeout_is_not_recovered_as_a_window_timeout() {
             .unwrap()
             .effects
             .system
-            .focus.processes
+            .launch
+            .attempts
+            .focus
+            .processes
             .is_empty()
     );
     assert!(engine.adapter.reads.lock().unwrap().is_empty());
@@ -317,7 +329,7 @@ fn a_recovered_launch_verifies_activation_before_reporting_success() {
         .unwrap();
 
     let seams = engine.adapter.seams.lock().unwrap();
-    let focused = &seams.effects.system.focus.processes;
+    let focused = &seams.effects.system.launch.attempts.focus.processes;
     assert_eq!(focused.len(), 1);
     assert_eq!(focused[0].pid, app_info().pid);
     assert_eq!(focused[0].instance, "fixture-instance");
@@ -332,7 +344,10 @@ fn a_recovered_launch_returns_focus_verification_failure_instead_of_success() {
         let system = &mut adapter.seams.lock().unwrap().effects.system;
         system.launch.result = Some(Err(timed_out_launch()));
         system
-            .focus.results
+            .launch
+            .attempts
+            .focus
+            .results
             .push_back(Err(focus_verification_timeout()));
     }
     let engine = LegacyEngine::new(adapter);
@@ -357,7 +372,10 @@ fn a_recovered_launch_returns_focus_verification_failure_instead_of_success() {
             .unwrap()
             .effects
             .system
-            .focus.processes
+            .launch
+            .attempts
+            .focus
+            .processes
             .len(),
         1
     );

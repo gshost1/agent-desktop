@@ -31,19 +31,6 @@ pub trait ActionOps: Send + Sync {
         Err(AdapterError::not_supported("execute_action"))
     }
 
-    /// Executes a scroll whose target core chose for the window's main area.
-    /// The default keeps the element scroll behavior; an adapter that can
-    /// rank the window's live scroll containers may use that evidence here.
-    /// Explicit element and block scrolls always use `execute_action`.
-    fn execute_window_scroll(
-        &self,
-        handle: &NativeHandle,
-        request: ActionRequest,
-        lease: &InteractionLease,
-    ) -> Result<ActionResult, AdapterError> {
-        self.execute_action(handle, request, lease)
-    }
-
     fn scroll_into_view(
         &self,
         handle: &NativeHandle,
