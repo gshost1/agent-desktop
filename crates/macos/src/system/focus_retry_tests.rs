@@ -1,6 +1,21 @@
 use super::*;
 use agent_desktop_core::ErrorCode;
 use std::cell::Cell;
+use std::rc::Rc;
+
+struct TestClock {
+    now: Rc<Cell<Instant>>,
+}
+
+impl FocusClock for TestClock {
+    fn now(&mut self) -> Instant {
+        self.now.get()
+    }
+
+    fn sleep(&mut self, duration: Duration) {
+        self.now.set(self.now.get() + duration);
+    }
+}
 
 #[test]
 fn already_frontmost_does_not_activate() {
@@ -52,6 +67,31 @@ fn transient_system_focus_is_retried_until_the_target_is_frontmost() {
 
     assert!(delivered);
     assert!(activations.get() >= 2);
+}
+
+#[test]
+fn activation_verification_uses_the_caller_deadline_instead_of_a_short_local_cap() {
+    let started = Instant::now();
+    let now = Rc::new(Cell::new(started));
+    let mut clock = TestClock { now: now.clone() };
+    let frontmost_at = started + Duration::from_millis(1_500);
+    let read_clock = now.clone();
+    let activations = Cell::new(0);
+    let delivered = focus_until_with_clock(
+        Deadline::after(5_000).unwrap(),
+        move || Ok(read_clock.get() >= frontmost_at),
+        || {
+            activations.set(activations.get() + 1);
+            Ok(true)
+        },
+        &mut clock,
+    )
+    .unwrap();
+
+    assert!(delivered);
+    assert!(now.get() >= frontmost_at);
+    assert!(now.get() < started + Duration::from_millis(5_000));
+    assert!(activations.get() > 1);
 }
 
 #[test]

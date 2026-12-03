@@ -2,7 +2,9 @@ use agent_desktop_core::{AdapterError, Deadline, DeliverySemantics, ErrorCode, W
 
 use std::time::{Duration, Instant};
 
-use super::focus_retry::{VERIFY_LIMIT, after_delivery, before_activation, focus_until};
+use super::focus_retry::{after_delivery, before_activation, focus_until};
+
+const VERIFY_LIMIT: Duration = Duration::from_millis(500);
 
 pub(crate) fn focused_app(
     deadline: Deadline,
