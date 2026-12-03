@@ -1,4 +1,6 @@
+use super::menu_close_deadline::close_deadline;
 use super::menu_level::{MenuLevel, submenu_of};
+use super::menu_open_outcome::OpenOutcome;
 use super::menu_open_state::{self, MenuOpenState};
 use super::menu_open_wait::{OPEN_POLL, OPEN_WAIT, OpenTarget, wait_for_open};
 use super::menu_path_errors as errors;
@@ -9,15 +11,13 @@ use agent_desktop_core::actions::{menu_pick::MenuPick, menu_title_match::pick_me
 use agent_desktop_core::{AdapterError, Deadline, DeliverySemantics};
 use std::time::Instant;
 
-const CLOSE_BUDGET_MS: u64 = 250;
-
 /// The item a menu path ends at, and the menu-bar item the walk had to open to read lazily built items.
 pub(crate) struct ResolvedMenuPath {
     pub(crate) target: AXElement,
     pub(crate) opened: Option<AXElement>,
 }
 
-/// Resolves every segment before anything is pressed. On a refusal, a menu the walk opened is closed again.
+/// Resolves every segment before the target item is pressed. On a refusal, a menu the walk opened is closed again.
 pub(crate) fn resolve(
     pid: i32,
     segments: &[String],
@@ -30,12 +30,12 @@ pub(crate) fn resolve(
     }
     result
         .map(|target| ResolvedMenuPath { target, opened })
-        .map_err(refused_before_press)
+        .map_err(resolution_error)
 }
 
-/// A read that failed while resolving sent nothing; only opening a lazily built menu touches the app, and that
-/// press carries its own disposition.
-fn refused_before_press(error: AdapterError) -> AdapterError {
+/// A read error that reaches resolution without a delivery disposition did not itself send input. Errors
+/// after an opener press already carry `delivery_uncertain` from the segment walk and are preserved.
+fn resolution_error(error: AdapterError) -> AdapterError {
     if error.disposition == DeliverySemantics::unknown() {
         error.with_disposition(DeliverySemantics::not_delivered())
     } else {
@@ -92,7 +92,7 @@ fn open_level(
     parent_index: usize,
     deadline: Deadline,
     opened: &mut Option<AXElement>,
-) -> Result<bool, AdapterError> {
+) -> Result<OpenOutcome, AdapterError> {
     let menu_bar_item = crate::tree::same_element(root, item);
     wait_for_open(
         OpenTarget {
@@ -199,7 +199,7 @@ pub(crate) fn close(opened: Option<&AXElement>) {
     let Some(top) = opened else {
         return;
     };
-    let Ok(deadline) = Deadline::after(CLOSE_BUDGET_MS) else {
+    let Ok(deadline) = close_deadline() else {
         return;
     };
     let cancelled = submenu_of(top, until(deadline))

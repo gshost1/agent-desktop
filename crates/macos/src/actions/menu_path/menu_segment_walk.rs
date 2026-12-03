@@ -1,3 +1,5 @@
+use super::menu_delivery::after_input;
+use super::menu_open_outcome::OpenOutcome;
 use super::menu_path_errors as errors;
 use agent_desktop_core::AdapterError;
 use agent_desktop_core::actions::{menu_pick::MenuPick, menu_title_match::pick_menu_item};
@@ -25,14 +27,17 @@ pub(crate) fn walk_segments<T, O, H>(
 ) -> Result<T, AdapterError>
 where
     T: Clone,
-    O: FnMut(&T, usize) -> Result<bool, AdapterError>,
+    O: FnMut(&T, usize) -> Result<OpenOutcome, AdapterError>,
     H: FnMut(&T, &str) -> Result<SegmentLevel<T>, AdapterError>,
 {
     let mut item = first;
+    let mut input_sent = false;
     for (index, segment) in segments.iter().enumerate().skip(1) {
         let previous = &segments[index - 1];
-        let level = if open(&item, index - 1)? {
-            hydrate(&item, segment)?
+        let outcome = open(&item, index - 1).map_err(|error| after_input(error, input_sent))?;
+        input_sent |= outcome.pressed;
+        let level = if outcome.readable {
+            hydrate(&item, segment).map_err(|error| after_input(error, input_sent))?
         } else {
             SegmentLevel {
                 items: Vec::new(),
@@ -41,9 +46,12 @@ where
             }
         };
         if level.is_empty() {
-            return Err(errors::not_a_submenu(index - 1, previous));
+            return Err(after_input(
+                errors::not_a_submenu(index - 1, previous),
+                input_sent,
+            ));
         }
-        item = pick(&level, index, segment)?;
+        item = pick(&level, index, segment).map_err(|error| after_input(error, input_sent))?;
     }
     Ok(item)
 }

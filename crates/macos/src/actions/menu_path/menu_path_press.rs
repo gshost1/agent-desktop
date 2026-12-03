@@ -2,8 +2,8 @@ use super::{menu_path_errors as errors, menu_path_walk};
 use agent_desktop_core::actions::menu_path_request::MenuPathRequest;
 use agent_desktop_core::{Action, ActionResult, ActionStep, AdapterError, Deadline};
 
-/// Resolves the whole path, then presses its last item once. Nothing is pressed when any segment is missing,
-/// ambiguous or disabled.
+/// Resolves the whole path, then presses its last item once. The final item is not pressed when any segment is
+/// missing, ambiguous or disabled, although resolving a lazily built menu may already have pressed its opener.
 pub(crate) fn press_menu_path(
     request: &MenuPathRequest,
     deadline: Deadline,

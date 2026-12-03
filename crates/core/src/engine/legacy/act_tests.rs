@@ -116,6 +116,7 @@ fn directional_block_scroll_uses_its_own_ref_with_only_text_children() {
     ));
     let seams = engine.adapter.seams.lock().unwrap();
     assert_eq!(seams.effects.last_token.as_deref(), Some("axtok1:messages"));
+    assert_eq!(seams.window_scrolls, 0);
 }
 
 #[test]
