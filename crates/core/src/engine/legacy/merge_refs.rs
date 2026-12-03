@@ -77,6 +77,36 @@ pub(super) fn update(
     state.descriptions.extend(descriptions);
 }
 
+/// Merges evidence from a read that is only locator evidence. Existing ids
+/// survive untouched; freshly observed ids replace only their own binding,
+/// and descriptions outside the observed rows are never cleared.
+pub(super) fn upsert_ephemeral(
+    state: &mut LegacyAppState,
+    model: &AppModel,
+    refs: Vec<RefBinding>,
+    descriptions: BTreeMap<NodeId, LocatorDescription>,
+) {
+    let mut observed = HashSet::new();
+    model_walk::visit(model, |_, _, node| {
+        observed.insert(node.id());
+    });
+    let described: HashSet<_> = descriptions.keys().copied().collect();
+    for binding in refs {
+        match state
+            .refs
+            .iter_mut()
+            .find(|existing| existing.id == binding.id)
+        {
+            Some(existing) => *existing = binding,
+            None => state.refs.push(binding),
+        }
+    }
+    state
+        .descriptions
+        .retain(|id, _| !observed.contains(id) || described.contains(id));
+    state.descriptions.extend(descriptions);
+}
+
 pub(super) fn preserve_rebound(items: &mut [Item], rebound: &HashSet<NodeId>) {
     for item in items {
         match item {

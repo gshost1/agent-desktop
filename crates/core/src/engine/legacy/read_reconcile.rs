@@ -217,6 +217,10 @@ pub(super) fn reconcile(
         super::merge_refs::preserve_rebound(&mut window.body.items, &rebound);
     }
 
+    if snapshots.ephemeral {
+        super::merge_refs::upsert_ephemeral(state, &model, bindings, descriptions);
+        return Ok(model);
+    }
     let renames = previous
         .map(|before| rebind(before, &mut model, &mut state.table))
         .unwrap_or_default();
@@ -237,9 +241,7 @@ pub(super) fn reconcile(
             .checked_add(1)
             .ok_or_else(|| AdapterError::internal("Legacy model version exhausted"))?;
     }
-    if !snapshots.rows_unread {
-        state.history.push(model.clone());
-    }
+    state.history.push(model.clone());
     Ok(model)
 }
 

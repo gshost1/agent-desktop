@@ -223,7 +223,7 @@ pub use system::window_state::WindowState;
 #[doc(hidden)]
 pub use trace::engine_timing::EngineTiming;
 pub use trace::trace_sanitize::sanitize_trace_value;
-pub use tree::accname::{resolve_description, resolve_name};
+pub use tree::accname::{description_supplies_name, resolve_description, resolve_name};
 pub use tree::bounds_space::BoundsSpace;
 pub use tree::element_identifier::ElementIdentifier;
 pub use tree::element_state::ElementState;

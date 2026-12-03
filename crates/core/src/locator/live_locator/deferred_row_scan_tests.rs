@@ -21,9 +21,12 @@ fn scan_matching_uses_engine_normalization_and_tiers() {
     assert_eq!(scope_rank("before", Some("after"), "after"), Some(1));
 
     let scan = scan_for("Save", None);
-    assert!(scan.is_tier_zero("button", Some("Save"), None));
-    assert!(!scan.is_tier_zero("button", Some("Save As"), None));
-    assert_eq!(scan.matches_target("link", Some("Save"), None), Some(0));
+    assert!(scan.is_tier_zero("button", Some("Save"), None, None));
+    assert!(!scan.is_tier_zero("button", Some("Save As"), None, None));
+    assert_eq!(
+        scan.matches_target("link", Some("Save"), None, None),
+        Some(0)
+    );
 }
 
 #[test]
@@ -74,7 +77,7 @@ fn platform_roles_are_compared_in_the_contract_role_vocabulary() {
         let mut scan = scan_for("Save", None);
         scan.role = Some(contract.into());
         assert!(
-            scan.is_tier_zero(platform, Some("Save"), None),
+            scan.is_tier_zero(platform, Some("Save"), None, None),
             "{platform} must match {contract}"
         );
     }
@@ -157,4 +160,19 @@ fn scan_child_labels_fail_closed_when_overflow_content_can_change_them() {
         scan_child_label_result(vec!["one".into()], true),
         (Some("one".into()), false)
     );
+}
+
+#[test]
+fn scan_ranking_uses_the_same_description_evidence_as_locate() {
+    let scan = scan_for("Save draft", None);
+
+    let description = scan
+        .matches_target("button", Some("Save"), Some("Save draft"), None)
+        .unwrap();
+    let weak_name = scan
+        .matches_target("button", Some("Save draft now"), None, None)
+        .unwrap();
+    assert_eq!(description, 1);
+    assert_eq!(weak_name, 2);
+    assert!(description < weak_name);
 }

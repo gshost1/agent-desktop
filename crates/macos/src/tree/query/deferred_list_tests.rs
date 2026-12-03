@@ -69,3 +69,19 @@ fn a_rowless_pass_leaves_rows_unread_without_failing_the_rest_of_the_walk() {
     assert_eq!(walk.arena.stats.reads.health.deadline_exhausted, 0);
     assert_eq!(walk.arena.stats.traversal.nodes_visited, 0);
 }
+
+#[test]
+fn macos_deferred_scan_marks_rows_unread_after_draining_lists() {
+    let mut walk = traversal(true);
+    walk.deferred.push_back(list_of_unread_rows());
+    let list = ObservedSubtree::new(
+        super::super::node_evidence::unknown(),
+        Vec::new(),
+        true,
+        None,
+    );
+
+    let _ = walk.read_deferred_lists(Some(list)).unwrap();
+
+    assert!(walk.rows_unread);
+}

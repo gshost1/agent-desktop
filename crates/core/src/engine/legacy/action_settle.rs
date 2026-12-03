@@ -25,7 +25,8 @@ const FINAL_READ_RESERVE: Duration = Duration::from_millis(1_500);
 const POLL_READ_CAP: Duration = Duration::from_millis(1_500);
 
 pub(super) struct ActionSettle<'a> {
-    pub(super) before: &'a AppModel,
+    pub(super) committed_before: Option<&'a AppModel>,
+    pub(super) locate_before: &'a AppModel,
     pub(super) window: Option<NodeId>,
     pub(super) target: NodeId,
     pub(super) deadline: Deadline,
@@ -58,25 +59,50 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         let mut cg_stalled = false;
         let selection = |final_read| WindowRead::AfterAction {
             target: request.window,
-            before: request.before,
+            before: request.locate_before,
             final_read,
         };
+        let initial_before = request.committed_before.unwrap_or(request.locate_before);
+        let mut first_poll = true;
+        let mut committed_after = None;
         let settle = loop {
             if let Some(settle) = machine.capped(now().saturating_duration_since(started)) {
                 break settle;
             }
             let poll = deadline.capped(POLL_READ_CAP.min(deadline.remaining()));
             match read_window::read(&self.adapter, live, state, selection(false), poll) {
-                Ok((model, focused)) => {
+                Ok(read) => {
+                    let model = read.model;
                     cg_stalled |= degraded_inventory::cg_truncated(&model);
-                    let previous = latest.as_ref().unwrap_or(request.before);
-                    let changed =
-                        changed_ids(previous, &model, request.window, focused, request.before);
+                    let changed = if first_poll && request.committed_before.is_none() {
+                        let (stripped_before, stripped_after) =
+                            strip_row_containers(request.locate_before, &model);
+                        changed_ids(
+                            &stripped_before,
+                            &stripped_after,
+                            request.window,
+                            read.focused,
+                            request.locate_before,
+                        )
+                    } else {
+                        let previous = latest.as_ref().unwrap_or(initial_before);
+                        changed_ids(
+                            previous,
+                            &model,
+                            request.window,
+                            read.focused,
+                            initial_before,
+                        )
+                    };
+                    first_poll = false;
                     let done = machine.observe(
                         now().saturating_duration_since(started),
                         changed,
                         request.verified,
                     );
+                    if read.committed {
+                        committed_after = Some(model.clone());
+                    }
                     latest = Some(model);
                     if let Some(settle) = done {
                         break settle;
@@ -106,7 +132,12 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             };
             let final_probe = final_deadline.capped(probe_share);
             match read_window::read(&self.adapter, live, state, selection(true), final_probe) {
-                Ok((model, _)) => latest = Some(model),
+                Ok(read) => {
+                    if read.committed {
+                        committed_after = Some(read.model.clone());
+                    }
+                    latest = Some(read.model);
+                }
                 Err(error) => {
                     final_read_failed = true;
                     if read_retry::cg_stalled(&error) {
@@ -121,19 +152,30 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 }
             }
         }
-        if let Some(model) = latest
+        if let Some(after) = committed_after
             && state.save(file).is_ok()
         {
-            let mut changes = net_changes(state, request.before, &model);
-            changes.overflow |= request.before.truncated.is_some()
+            let mut changes = match request.committed_before {
+                Some(before) => net_changes(state, before, &after),
+                None => ChangeSet {
+                    from: after.version,
+                    to: after.version,
+                    records: Vec::new(),
+                    churn: Vec::new(),
+                    overflow: true,
+                },
+            };
+            changes.overflow |= request
+                .committed_before
+                .is_some_and(|before| before.truncated.is_some())
                 || loop_failed
                 || final_read_failed
                 || cg_stalled
                 || state.observation_busy
-                || model.truncated.is_some();
-            return (settle, changes, Some(model));
+                || after.truncated.is_some();
+            return (settle, changes, latest.or(Some(after)));
         }
-        let version = request.before.version;
+        let version = request.committed_before.map_or(0, |model| model.version);
         (
             settle,
             ChangeSet {
@@ -170,6 +212,39 @@ fn final_read_reserve(deadline: Deadline) -> Duration {
 fn settle_deadline(deadline: Deadline, reserve: Duration) -> Deadline {
     let remaining = deadline.remaining();
     deadline.capped(HARD_CAP.min(remaining.saturating_sub(reserve)))
+}
+
+fn strip_row_containers(before: &AppModel, after: &AppModel) -> (AppModel, AppModel) {
+    let mut ids = HashSet::new();
+    super::model_walk::visit(before, |_, _, node| {
+        if let super::model_walk::ModelNode::Block(block) = node
+            && block.rows_below.is_some()
+        {
+            ids.insert(block.id);
+        }
+    });
+    let mut before = before.clone();
+    let mut after = after.clone();
+    for model in [&mut before, &mut after] {
+        for window in &mut model.windows {
+            strip_row_items(&mut window.body.items, &ids);
+        }
+    }
+    (before, after)
+}
+
+fn strip_row_items(items: &mut [crate::Item], ids: &HashSet<NodeId>) {
+    for item in items {
+        let crate::Item::Block(block) = item else {
+            continue;
+        };
+        if ids.contains(&block.id) || block.rows_below.is_some() {
+            block.items.clear();
+            block.rows_below = None;
+        } else {
+            strip_row_items(&mut block.items, ids);
+        }
+    }
 }
 
 #[cfg(test)]

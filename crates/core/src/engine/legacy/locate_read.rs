@@ -1,6 +1,6 @@
 use super::{
     app_state::LegacyAppState, degraded_inventory, live_app::LiveApp, locate, read_window,
-    read_window_refresh, window_read::WindowRead,
+    read_window::ReadResult, read_window_refresh, window_read::WindowRead,
 };
 use crate::locator::live_locator::DeferredRowScan;
 use crate::{
@@ -16,19 +16,19 @@ pub(super) fn refresh(
     state: &mut LegacyAppState,
     locator: &EngineLocator,
     deadline: Deadline,
-) -> Result<AppModel, EngineError> {
-    let model = read_window_refresh::refresh_locator(adapter, app, state, locator, deadline)?;
-    let model = if deadline.remaining() >= std::time::Duration::from_millis(250)
-        && may_be_incomplete(&model)
-        && locate::candidates(&model, &state.descriptions, locator)
+) -> Result<ReadResult, EngineError> {
+    let read = read_window_refresh::refresh_locator(adapter, app, state, locator, deadline)?;
+    let read = if deadline.remaining() >= std::time::Duration::from_millis(250)
+        && may_be_incomplete(&read.model)
+        && locate::candidates(&read.model, &state.descriptions, locator)
             .is_err_and(|error| error.code == RefusalCode::LocateNotFound)
     {
         read_window_refresh::refresh_locator(adapter, app, state, locator, deadline)?
     } else {
-        model
+        read
     };
-    ensure_exhaustive(&model, state.locator_scan_complete)?;
-    Ok(model)
+    ensure_exhaustive(&read.model, state.locator_scan_complete)?;
+    Ok(read)
 }
 
 pub(super) fn ensure_exhaustive(model: &AppModel, scan_complete: bool) -> Result<(), EngineError> {
@@ -56,16 +56,16 @@ pub(super) fn refresh_action(
     state: &mut LegacyAppState,
     locator: &EngineLocator,
     deadline: Deadline,
-) -> Result<AppModel, EngineError> {
-    let model = refresh_action_once(adapter, app, state, locator, deadline)?;
+) -> Result<ReadResult, EngineError> {
+    let read = refresh_action_once(adapter, app, state, locator, deadline)?;
     if deadline.remaining() >= std::time::Duration::from_millis(250)
-        && may_be_incomplete(&model)
-        && locate::candidates(&model, &state.descriptions, locator)
+        && may_be_incomplete(&read.model)
+        && locate::candidates(&read.model, &state.descriptions, locator)
             .is_err_and(|error| error.code == RefusalCode::LocateNotFound)
     {
         return refresh_action_once(adapter, app, state, locator, deadline);
     }
-    Ok(model)
+    Ok(read)
 }
 
 fn refresh_action_once(
@@ -74,7 +74,7 @@ fn refresh_action_once(
     state: &mut LegacyAppState,
     locator: &EngineLocator,
     deadline: Deadline,
-) -> Result<AppModel, EngineError> {
+) -> Result<ReadResult, EngineError> {
     if state.observation_busy {
         if let EngineLocator::Match { within, after, .. } = locator
             && let Some(crate::Anchor::Id { id }) = within.as_ref().or(after.as_ref())
@@ -89,8 +89,7 @@ fn refresh_action_once(
                 DeferredRowScan::for_locator(locator),
             );
         }
-        return read_window::read(adapter, app, state, WindowRead::OnScreenForAction, deadline)
-            .map(|(model, _)| model);
+        return read_window::read(adapter, app, state, WindowRead::OnScreenForAction, deadline);
     }
     let window = state
         .history

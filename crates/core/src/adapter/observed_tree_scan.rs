@@ -121,7 +121,7 @@ fn scan_deferred(
         } else {
             DeferredScanOutcome::Complete
         };
-    } else if !complete {
+    } else if stats.reads.locator_scan != DeferredScanOutcome::AmbiguousEarlyExit && !complete {
         stats.reads.locator_scan = DeferredScanOutcome::Incomplete;
     }
     shell_source.subtree_truncated = false;
@@ -144,6 +144,18 @@ fn scan_name(node: &AccessibilityNode) -> Option<&str> {
     })
 }
 
+fn scan_match_name(node: &AccessibilityNode) -> Option<&str> {
+    let fallback = node.identity.description.as_deref().is_some_and(|text| {
+        !text.trim().is_empty()
+            && node
+                .identity
+                .name
+                .as_deref()
+                .is_none_or(|name| name.trim().is_empty())
+    });
+    if fallback { None } else { scan_name(node) }
+}
+
 fn collect_chrome_tier_zero(
     node: &AccessibilityNode,
     scan: &DeferredRowScan,
@@ -155,7 +167,12 @@ fn collect_chrome_tier_zero(
     }
     let candidate = ScanCandidate::for_role(&node.role);
     if scan.admits(candidate)
-        && scan.is_tier_zero(&node.role, scan_name(node), node.identity.value.as_deref())
+        && scan.is_tier_zero(
+            &node.role,
+            scan_match_name(node),
+            node.identity.description.as_deref(),
+            node.identity.value.as_deref(),
+        )
     {
         matches.push(path.to_vec());
     }
@@ -169,10 +186,12 @@ fn collect_chrome_tier_zero(
 fn scan_summary(node: &AccessibilityNode, scan: &DeferredRowScan) -> (usize, usize, usize, bool) {
     let candidate = ScanCandidate::for_role(&node.role);
     let scan_name = scan_name(node);
+    let match_name = scan_match_name(node);
     let rank = scan.matches_candidate(
         candidate,
         &node.role,
-        scan_name,
+        match_name,
+        node.identity.description.as_deref(),
         node.identity.value.as_deref(),
     );
     let target = rank.is_some() as usize;

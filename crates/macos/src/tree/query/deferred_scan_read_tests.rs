@@ -4,9 +4,14 @@ fn node(role: &str, label: Option<&str>, children: Vec<ScanNode>) -> ScanNode {
     ScanNode {
         role: Some(role.into()),
         subrole: None,
+        evidence: NameEvidence {
+            native_title: label.map(str::to_owned),
+            ..NameEvidence::default()
+        },
         name: None,
-        value: None,
-        label_text: label.map(str::to_owned),
+        value: (role == "AXStaticText")
+            .then(|| label.map(str::to_owned))
+            .flatten(),
         children,
         complete: true,
     }

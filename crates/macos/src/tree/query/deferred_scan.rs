@@ -16,6 +16,7 @@ impl LocatorTraversal {
         if self.remaining_budget().is_none() {
             self.note_deadline_exhausted();
             self.arena.stats.reads.locator_scan = DeferredScanOutcome::Incomplete;
+            self.rows_unread |= list.children.total_count > 0 || !list.children.complete;
             self.arena.drop_handles(list.children.elements.len());
             let total = u32::try_from(list.children.total_count)
                 .ok()
@@ -86,7 +87,8 @@ impl LocatorTraversal {
         } else {
             self.note_scan_outcome(scan_evidence_complete && hydration_complete, false);
         }
-        let omitted = children.len() < total_count;
+        let omitted =
+            children.len() < total_count || !list.children.complete || list.children.truncated();
         self.rows_unread |= omitted;
         let children_count = omitted
             .then(|| u32::try_from(total_count).ok())
@@ -104,10 +106,8 @@ impl LocatorTraversal {
             DeferredScanOutcome::Complete
         };
         self.arena.stats.reads.locator_scan = match self.arena.stats.reads.locator_scan {
+            DeferredScanOutcome::AmbiguousEarlyExit => DeferredScanOutcome::AmbiguousEarlyExit,
             DeferredScanOutcome::Incomplete => DeferredScanOutcome::Incomplete,
-            DeferredScanOutcome::AmbiguousEarlyExit if outcome == DeferredScanOutcome::Complete => {
-                DeferredScanOutcome::AmbiguousEarlyExit
-            }
             _ => outcome,
         };
     }
@@ -137,9 +137,10 @@ fn collect_chrome_tier_zero(
         .map(String::as_str)
         .unwrap_or("");
     let name = node.evidence().name.known().map(String::as_str);
+    let description = node.evidence().description.known().map(String::as_str);
     let value = node.evidence().value.known().map(String::as_str);
     let candidate = ScanCandidate::for_role(role);
-    if scan.admits(candidate) && scan.is_tier_zero(role, name, value) {
+    if scan.admits(candidate) && scan.is_tier_zero(role, name, description, value) {
         matches.push(path.to_vec());
     }
     for (index, child) in node.children().iter().enumerate() {
@@ -190,15 +191,21 @@ fn collect_matches(
         .map(|role| crate::tree::roles::ax_role_and_subrole_to_str(role, node.subrole.as_deref()))
         .unwrap_or("");
     let candidate = ScanCandidate::for_role(canonical);
+    let name = if agent_desktop_core::description_supplies_name(&node.evidence) {
+        None
+    } else {
+        node.name.as_deref()
+    };
     if let Some(rank) = scan.matches_candidate(
         candidate,
         canonical,
-        node.name.as_deref(),
+        name,
+        node.evidence.description.as_deref(),
         node.value.as_deref(),
     ) {
         targets.push((path.to_vec(), rank));
     }
-    if scan.matches_scope(node.name.as_deref(), node.value.as_deref()) && scopes.len() < 2 {
+    if scan.matches_scope(name, node.value.as_deref()) && scopes.len() < 2 {
         scopes.push(path.to_vec());
     }
     for (index, child) in node.children.iter().enumerate() {
@@ -207,3 +214,7 @@ fn collect_matches(
         collect_matches(child, scan, &child_path, targets, scopes);
     }
 }
+
+#[cfg(test)]
+#[path = "deferred_scan_tests.rs"]
+mod tests;

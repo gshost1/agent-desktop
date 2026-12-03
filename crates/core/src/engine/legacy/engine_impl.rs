@@ -70,7 +70,7 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
                     WindowRead::Observation(window),
                     *deadline,
                 )?
-                .0
+                .model
             };
             let changes = since.map(|version| match state.history.changes_since(version) {
                 ChangesSince::Changes(mut changes) if state.observation_busy => {
@@ -123,7 +123,7 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<Vec<NodeId>, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
-            let model = locate_read::refresh(&self.adapter, live, state, locator, *deadline)?;
+            let model = locate_read::refresh(&self.adapter, live, state, locator, *deadline)?.model;
             state.save(file)?;
             if state.locator_scan_ambiguous && !degraded_inventory::cg_truncated(&model) {
                 return Err(locate::ambiguous(Vec::new()));
@@ -154,7 +154,8 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
     ) -> Result<SearchOut, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
             let model =
-                read_window_refresh::refresh_on_screen(&self.adapter, live, state, *deadline)?;
+                read_window_refresh::refresh_on_screen(&self.adapter, live, state, *deadline)?
+                    .model;
             state.save(file)?;
             Ok(SearchOut {
                 hits: query::search(&model, text, role),

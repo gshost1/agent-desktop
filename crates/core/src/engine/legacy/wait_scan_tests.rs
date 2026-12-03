@@ -95,3 +95,93 @@ fn gone_locator_is_not_proven_when_the_deferred_scan_is_incomplete() {
 
     assert!(!outcome.met);
 }
+
+fn saving_window(rows: Vec<crate::AccessibilityNode>) -> crate::AccessibilityNode {
+    let mut root = tree("Saving", "axtok1:run");
+    let mut table = node("table", "Files");
+    table.children = rows;
+    root.children[0].children.push(table);
+    root
+}
+
+fn saving_row(name: &str, token: &str) -> crate::AccessibilityNode {
+    let mut row = node("row", "");
+    row.identity.name = None;
+    let mut cell = node("cell", "");
+    cell.identity.name = None;
+    let mut control = node("button", name);
+    control.identity.retained_object = Some(token.into());
+    cell.children = vec![control];
+    row.children = vec![cell];
+    row
+}
+
+fn remove_saving_after_first_wait_read(adapter: &FakeAdapter) {
+    if adapter.reads.lock().unwrap().len() < 2 {
+        return;
+    }
+    let mut trees = adapter.trees.lock().unwrap();
+    let root = trees.get_mut("w-1").unwrap();
+    if root.children[0].children[0].identity.name.as_deref() == Some("Saving") {
+        root.children[0].children.remove(0);
+    }
+}
+
+#[test]
+fn wait_gone_scanned_polls_run_final_full_read_without_false_removed_rows() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    engine.adapter.trees.lock().unwrap().insert(
+        "w-1".into(),
+        saving_window(vec![
+            saving_row("RowA", "axtok1:row-a"),
+            saving_row("RowB", "axtok1:row-b"),
+            saving_row("RowC", "axtok1:row-c"),
+        ]),
+    );
+    let before = engine.model(&app, None, &deadline).unwrap();
+    engine.adapter.reads.lock().unwrap().clear();
+    engine.adapter.seams.lock().unwrap().effects.on_read =
+        Some(remove_saving_after_first_wait_read);
+
+    let outcome = engine
+        .wait(
+            &app,
+            &WaitCondition::Gone {
+                target: Target::Locate {
+                    locator: named("Saving"),
+                },
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert!(outcome.met);
+    assert_eq!(outcome.changes.from, before.version);
+    assert_eq!(outcome.changes.to, before.version + 1);
+    assert_eq!(
+        outcome
+            .changes
+            .records
+            .iter()
+            .filter(|record| matches!(record, crate::Change::Removed { .. }))
+            .count(),
+        1
+    );
+    assert!(
+        !outcome
+            .changes
+            .records
+            .iter()
+            .any(|record| matches!(record, crate::Change::Added { .. }))
+    );
+    let latest = engine
+        .with_state(&app, deadline, |_, state, _| {
+            Ok(state.history.latest().cloned().unwrap())
+        })
+        .unwrap();
+    let replayed =
+        crate::engine::model::apply(&before, &outcome.changes.records, outcome.changes.to).unwrap();
+    assert_eq!(replayed, latest);
+}

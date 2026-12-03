@@ -76,6 +76,21 @@ pub fn resolve_description(
     }
 }
 
+/// Whether a description is the strongest nonblank naming evidence, and so
+/// supplied the accessible name rather than remaining an independent
+/// description for ranking.
+pub fn description_supplies_name(evidence: &NameEvidence) -> bool {
+    non_blank(evidence.description.as_deref()).is_some()
+        && [
+            evidence.explicit_label.as_deref(),
+            evidence.labelled_by_text.as_deref(),
+            evidence.native_title.as_deref(),
+            evidence.static_value.as_deref(),
+        ]
+        .into_iter()
+        .all(|candidate| non_blank(candidate).is_none())
+}
+
 /// The precedence itself: strongest first.
 fn ordered_sources<'a>(
     evidence: &'a NameEvidence,

@@ -12,13 +12,20 @@ use std::collections::HashSet;
 use std::time::Duration;
 const MAX_STALE_READS: u32 = 3;
 const FINAL_AX_READ_RESERVE: Duration = Duration::from_millis(150);
+#[derive(Debug)]
+pub(super) struct ReadResult {
+    pub(super) model: AppModel,
+    pub(super) focused: Option<NodeId>,
+    pub(super) committed: bool,
+}
+
 pub(super) fn read(
     adapter: &dyn PlatformAdapter,
     app: &LiveApp,
     state: &mut LegacyAppState,
     selection: WindowRead<'_>,
     deadline: Deadline,
-) -> Result<(AppModel, Option<NodeId>), EngineError> {
+) -> Result<ReadResult, EngineError> {
     WindowReader {
         adapter,
         app,
@@ -36,7 +43,7 @@ struct WindowReader<'a> {
 }
 
 impl WindowReader<'_> {
-    fn read(self, state: &mut LegacyAppState) -> Result<(AppModel, Option<NodeId>), EngineError> {
+    fn read(self, state: &mut LegacyAppState) -> Result<ReadResult, EngineError> {
         let result = window_inventory::list_for_model(
             self.adapter,
             &self.app.info,
@@ -78,7 +85,7 @@ impl WindowReader<'_> {
         &self,
         state: &mut LegacyAppState,
         mut cg_error: EngineError,
-    ) -> Result<(AppModel, Option<NodeId>), EngineError> {
+    ) -> Result<ReadResult, EngineError> {
         if let Some(details) = cg_error
             .details
             .as_mut()
@@ -140,7 +147,7 @@ impl WindowReader<'_> {
         &self,
         state: &mut LegacyAppState,
         mut inventory: WindowInventory,
-    ) -> Result<(AppModel, Option<NodeId>), EngineError> {
+    ) -> Result<ReadResult, EngineError> {
         let adapter = self.adapter;
         let app = self.app;
         let selection = self.selection.clone();
@@ -178,7 +185,11 @@ impl WindowReader<'_> {
             let model =
                 inventory_model::truncated(app, state.history.latest(), &inventory, truncated);
             state.windows = inventory.bindings;
-            return Ok((model, focused));
+            return Ok(ReadResult {
+                model,
+                focused,
+                committed: false,
+            });
         }
         let menubar = if refresh_menubar {
             let remaining = deadline.remaining();
@@ -211,9 +222,12 @@ impl WindowReader<'_> {
                 .map(|(summary, _, _)| summary.id)
                 .collect::<HashSet<_>>()
         });
+        let ephemeral = snapshots.ephemeral;
         let mut model =
             read_reconcile::reconcile(state, app.id.clone(), &inventory, snapshots, menubar)?;
-        state.observation_busy = inventory.accessibility_only;
+        if !ephemeral || inventory.accessibility_only {
+            state.observation_busy = inventory.accessibility_only;
+        }
         if inventory.accessibility_only {
             for binding in state.windows.drain(..) {
                 if !inventory
@@ -227,9 +241,11 @@ impl WindowReader<'_> {
         }
         state.windows = inventory.bindings;
         let keep = state.refs.iter().map(|binding| binding.id).collect();
-        state
-            .table
-            .retain_after_read(&scope, &state.history, &keep, MAX_STALE_READS);
+        if !ephemeral {
+            state
+                .table
+                .retain_after_read(&scope, &state.history, &keep, MAX_STALE_READS);
+        }
         if let Some(read) = query_windows {
             if !refreshed_menubar {
                 model.menubar = None;
@@ -246,7 +262,11 @@ impl WindowReader<'_> {
                 }
             }
         }
-        Ok((model, focused))
+        Ok(ReadResult {
+            model,
+            focused,
+            committed: !ephemeral,
+        })
     }
 }
 

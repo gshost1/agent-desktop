@@ -51,15 +51,15 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         }
         let mut version = 0;
         let mut start: Option<AppModel> = None;
-        let mut changes: Option<ChangeSet> = None;
+        let mut last_committed: Option<AppModel> = None;
+        let mut last_poll_ephemeral = false;
+        let mut last_window = None;
         let mut overflow = false;
+        let mut met_now = false;
         while !condition_deadline.is_expired() {
-            let model = self.with_state(app, condition_deadline, |live, state, file| {
-                let previous = state.history.latest();
-                version = previous.map_or(version, |model| model.version);
-                if start.is_none() {
-                    start = previous.cloned();
-                }
+            let poll = self.with_state(app, condition_deadline, |live, state, file| {
+                let previous = state.history.latest().cloned();
+                version = previous.as_ref().map_or(version, |model| model.version);
                 let window = match condition {
                     WaitCondition::Gone {
                         target: Target::Id { id },
@@ -74,6 +74,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     WaitCondition::Gone { target }
                     | WaitCondition::State { target, .. }
                     | WaitCondition::Focus { target } => previous
+                        .as_ref()
                         .and_then(|model| locate::window_hint(model, &state.descriptions, target)),
                     _ => None,
                 };
@@ -81,7 +82,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     WaitCondition::Gone { target } => DeferredRowScan::for_target(target),
                     _ => None,
                 };
-                let model = if matches!(condition, WaitCondition::Text { .. }) {
+                let read = if matches!(condition, WaitCondition::Text { .. }) {
                     read_window_refresh::refresh_on_screen(
                         &self.adapter,
                         live,
@@ -99,23 +100,30 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     )?
                 };
                 state.save(file)?;
-                version = model.version;
-                let base = start.get_or_insert_with(|| model.clone());
-                overflow |= state.observation_busy || model.truncated.is_some();
-                let mut current = net_changes(state, base, &model);
-                current.overflow |= overflow;
-                changes = Some(current);
+                if start.is_none() {
+                    start = previous
+                        .clone()
+                        .or_else(|| read.committed.then(|| read.model.clone()));
+                }
+                if read.committed {
+                    version = read.model.version;
+                    last_committed = Some(read.model.clone());
+                }
+                last_poll_ephemeral = !read.committed;
+                last_window = window;
+                overflow |=
+                    state.observation_busy || super::degraded_inventory::cg_truncated(&read.model);
                 met(
-                    &model,
+                    &read.model,
                     &state.descriptions,
                     condition,
                     state.locator_scan_complete,
                 )
             });
-            match model {
+            match poll {
                 Ok(true) => {
-                    let changes = changes.unwrap_or_else(|| unchanged(version));
-                    return Ok(outcome(true, version, started, changes));
+                    met_now = true;
+                    break;
                 }
                 Ok(false) => {}
                 Err(error) if error.code == RefusalCode::Timeout => {
@@ -131,8 +139,63 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     .min(Duration::from_millis(100)),
             );
         }
-        let changes = changes.unwrap_or_else(|| unchanged(version));
-        Ok(outcome(false, version, started, changes))
+        let (version, changes) = self.with_state(app, deadline, |live, state, file| {
+            let mut after = if last_poll_ephemeral {
+                None
+            } else {
+                last_committed
+            };
+            if last_poll_ephemeral {
+                let final_deadline = deadline.capped(FINAL_READ_RESERVE.min(deadline.remaining()));
+                if let Ok(read) = read_window_refresh::refresh_or_default_scanned(
+                    &self.adapter,
+                    live,
+                    state,
+                    last_window,
+                    final_deadline,
+                    None,
+                ) {
+                    if read.committed {
+                        after = Some(read.model);
+                    }
+                }
+                let _ = state.save(file);
+            }
+            let before = start.or_else(|| state.history.latest().cloned());
+            let (version, mut changes) = match (before, after) {
+                (Some(before), Some(after)) => {
+                    let mut changes = net_changes(state, &before, &after);
+                    changes.overflow |= before.truncated.is_some() || after.truncated.is_some();
+                    (after.version, changes)
+                }
+                (None, Some(after)) => (
+                    after.version,
+                    ChangeSet {
+                        from: after.version,
+                        to: after.version,
+                        records: Vec::new(),
+                        churn: Vec::new(),
+                        overflow: true,
+                    },
+                ),
+                (before, None) => {
+                    let version = before.map_or(0, |model| model.version);
+                    (
+                        version,
+                        ChangeSet {
+                            from: version,
+                            to: version,
+                            records: Vec::new(),
+                            churn: Vec::new(),
+                            overflow: true,
+                        },
+                    )
+                }
+            };
+            changes.overflow |= overflow;
+            Ok((version, changes))
+        })?;
+        Ok(outcome(met_now, version, started, changes))
     }
 }
 

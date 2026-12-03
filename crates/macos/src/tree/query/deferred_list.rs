@@ -50,7 +50,7 @@ impl LocatorTraversal {
                 )
             });
             let (children, complete, children_count) = if skip_outcome.is_some() {
-                self.rows_unread = true;
+                self.rows_unread |= list.children.total_count > 0 || !list.children.complete;
                 self.note_scan_outcome(true, false);
                 self.arena.drop_handles(list.children.elements.len());
                 let total = u32::try_from(list.children.total_count)
@@ -83,6 +83,9 @@ impl LocatorTraversal {
                 self.note_deadline_exhausted();
             }
             let empty = list.children.total_count == 0 && list.children.complete;
+            if leave_unread {
+                self.rows_unread |= list.children.total_count > 0 || !list.children.complete;
+            }
             self.arena.drop_handles(list.children.elements.len());
             let total = u32::try_from(list.children.total_count)
                 .ok()

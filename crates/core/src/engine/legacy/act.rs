@@ -53,22 +53,27 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         let mut input_sent = false;
         self.with_state(app, deadline, |live, state, file| {
             let locate_deadline = action_locate_deadline(deadline);
-            let (before, focused_window) = if menu.is_some() {
+            let locate_read = if menu.is_some() {
                 read_window_refresh::refresh_with_focus(&self.adapter, live, state, None, locate_deadline)?
             } else {
-                (
-                    act_target::refresh_target(
-                        &self.adapter,
-                        live,
-                        state,
-                        act_target::TargetRefresh {
-                            target,
-                            action,
-                            deadline: locate_deadline,
-                        },
-                    )?,
-                    None,
-                )
+                act_target::refresh_target(
+                    &self.adapter,
+                    live,
+                    state,
+                    act_target::TargetRefresh {
+                        target,
+                        action,
+                        deadline: locate_deadline,
+                    },
+                )?
+            };
+            let focused_window = locate_read.focused;
+            let committed_locate = locate_read.committed;
+            let before = locate_read.model;
+            let committed_before = if committed_locate {
+                Some(before.clone())
+            } else {
+                state.history.latest().cloned()
             };
             state.save(file)?;
             let _scope = enter_scope(Some(deadline));
@@ -247,7 +252,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 state,
                 file,
                 ActionSettle {
-                    before: &before,
+                    committed_before: committed_before.as_ref(),
+                    locate_before: &before,
                     window,
                     target: id,
                     deadline,
@@ -318,6 +324,10 @@ mod truncated_tests;
 #[cfg(test)]
 #[path = "act_scan_tests.rs"]
 mod scan_tests;
+
+#[cfg(test)]
+#[path = "act_lineage_tests.rs"]
+mod lineage_tests;
 
 #[cfg(test)]
 #[path = "act_drag_tests.rs"]

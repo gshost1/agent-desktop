@@ -26,7 +26,7 @@ pub(super) struct WindowSnapshots<'a> {
     pub(super) truncated: Option<Truncation>,
     pub(super) locator_scan_complete: bool,
     pub(super) locator_scan_ambiguous: bool,
-    pub(super) rows_unread: bool,
+    pub(super) ephemeral: bool,
 }
 
 pub(super) fn read<'a>(
@@ -152,13 +152,15 @@ pub(super) fn read<'a>(
     {
         return Err(error.into());
     }
+    let ephemeral = rows_unread
+        || (scan_requested && captured.iter().any(|(_, _, snapshot)| !snapshot.complete));
     Ok(WindowSnapshots {
         captured,
         inaccessible,
         truncated: truncated.clone(),
         locator_scan_complete: scan_requested && locator_scan_complete && truncated.is_none(),
         locator_scan_ambiguous: scan_requested && locator_scan_ambiguous && truncated.is_none(),
-        rows_unread,
+        ephemeral,
     })
 }
 

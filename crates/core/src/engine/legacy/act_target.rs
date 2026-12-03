@@ -1,6 +1,7 @@
 use super::{
     action_for, app_state::LegacyAppState, live_app::LiveApp, locate, locate_read,
-    locator_description::LocatorDescription, model_walk, read_window_refresh,
+    locator_description::LocatorDescription, model_walk, read_window::ReadResult,
+    read_window_refresh,
 };
 use crate::locator::live_locator::DeferredRowScan;
 use crate::refs::ref_identity::element_token;
@@ -55,22 +56,32 @@ pub(super) fn refresh_target(
     live: &LiveApp,
     state: &mut LegacyAppState,
     refresh: TargetRefresh<'_>,
-) -> Result<AppModel, EngineError> {
+) -> Result<ReadResult, EngineError> {
     match refresh.target {
         Target::Id { id } => {
             if !state.table.knows(*id) {
                 return Err(locate::stale());
             }
             if can_skip_target_refresh(adapter, state, *id, refresh.action) {
-                return state.history.latest().cloned().ok_or_else(locate::stale);
+                return state
+                    .history
+                    .latest()
+                    .cloned()
+                    .map(|model| ReadResult {
+                        model,
+                        focused: None,
+                        committed: true,
+                    })
+                    .ok_or_else(locate::stale);
             }
             let window = state.window_for_node(*id);
-            let model = read_window_refresh::refresh_for_action(
+            let read = read_window_refresh::refresh_for_action_scanned(
                 adapter,
                 live,
                 state,
                 window,
                 refresh.deadline,
+                None,
             )
             .map_err(|error| {
                 if error.code == RefusalCode::WindowNotFound {
@@ -83,33 +94,33 @@ pub(super) fn refresh_target(
                 && matches!(to, Target::Locate { .. } | Target::Block { .. })
             {
                 ensure_action_evidence(
-                    &model,
+                    &read.model,
                     &state.descriptions,
                     to,
                     state.locator_scan_complete,
                     state.locator_scan_ambiguous,
                 )?;
             }
-            Ok(model)
+            Ok(read)
         }
         Target::Locate { locator } => {
-            let model =
+            let read =
                 locate_read::refresh_action(adapter, live, state, locator, refresh.deadline)?;
             ensure_action_evidence(
-                &model,
+                &read.model,
                 &state.descriptions,
                 refresh.target,
                 state.locator_scan_complete,
                 state.locator_scan_ambiguous,
             )?;
-            Ok(model)
+            Ok(read)
         }
         Target::Block { .. } => {
             let window = state
                 .history
                 .latest()
                 .and_then(|model| locate::window_hint(model, &state.descriptions, refresh.target));
-            let model = read_window_refresh::refresh_action_or_default_scanned(
+            let read = read_window_refresh::refresh_action_or_default_scanned(
                 adapter,
                 live,
                 state,
@@ -118,13 +129,13 @@ pub(super) fn refresh_target(
                 DeferredRowScan::for_target(refresh.target),
             )?;
             ensure_action_evidence(
-                &model,
+                &read.model,
                 &state.descriptions,
                 refresh.target,
                 state.locator_scan_complete,
                 state.locator_scan_ambiguous,
             )?;
-            Ok(model)
+            Ok(read)
         }
     }
 }

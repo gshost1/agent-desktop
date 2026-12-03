@@ -7,9 +7,9 @@ use core_foundation::{array::CFArray, base::CFType};
 pub(super) struct ScanNode {
     pub(super) role: Option<String>,
     pub(super) subrole: Option<String>,
+    pub(super) evidence: NameEvidence,
     pub(super) name: Option<String>,
     pub(super) value: Option<String>,
-    pub(super) label_text: Option<String>,
     pub(super) children: Vec<ScanNode>,
     pub(super) complete: bool,
 }
@@ -136,18 +136,12 @@ pub(super) fn scan_node(
             None
         }
     };
-    let label_text = scan_label_text(
-        &texts,
-        role.as_deref(),
-        subrole.as_deref(),
-        value.as_deref(),
-    );
     ScanNode {
         role,
         subrole,
+        evidence,
         name,
         value,
-        label_text,
         children,
         complete,
     }
@@ -158,9 +152,9 @@ impl ScanNode {
         Self {
             role: None,
             subrole: None,
+            evidence: NameEvidence::default(),
             name: None,
             value: None,
-            label_text: None,
             children: Vec::new(),
             complete: false,
         }
@@ -301,22 +295,6 @@ fn scan_name_evidence(
     (evidence, label_complete)
 }
 
-fn scan_label_text(
-    texts: &[Option<String>; 23],
-    role: Option<&str>,
-    subrole: Option<&str>,
-    value: Option<&str>,
-) -> Option<String> {
-    use crate::tree::properties::node_attribute_status::TITLE;
-    let title = texts[TITLE].as_deref();
-    let text = match role {
-        Some("AXStaticText") if subrole != Some("AXSecureTextField") => value.or(title),
-        Some("AXCell") | Some("AXGroup") => title,
-        _ => None,
-    }?;
-    (!text.trim().is_empty()).then(|| text.to_owned())
-}
-
 fn scan_child_label(children: &[ScanNode]) -> (Option<String>, bool) {
     let cap = crate::tree::child_labels::MAX_LABEL_ELEMENTS;
     let mut labels = Vec::new();
@@ -339,11 +317,23 @@ fn scan_child_label(children: &[ScanNode]) -> (Option<String>, bool) {
 }
 
 fn scan_label_overflow(node: &ScanNode) -> bool {
-    node.label_text.is_some() || node.children.iter().any(scan_label_overflow)
+    scan_label_text(node).is_some() || node.children.iter().any(scan_label_overflow)
+}
+
+fn scan_label_text(node: &ScanNode) -> Option<&str> {
+    let title = node.evidence.native_title.as_deref();
+    let text = match node.role.as_deref() {
+        Some("AXStaticText") if node.subrole.as_deref() != Some("AXSecureTextField") => {
+            node.value.as_deref().or(title)
+        }
+        Some("AXCell") | Some("AXGroup") => title,
+        _ => None,
+    }?;
+    (!text.trim().is_empty()).then_some(text)
 }
 
 fn push_label(labels: &mut Vec<String>, node: &ScanNode) {
-    if let Some(label) = node.label_text.as_deref()
+    if let Some(label) = scan_label_text(node)
         && !labels.iter().any(|existing| existing == label)
     {
         labels.push(label.to_owned());

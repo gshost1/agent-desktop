@@ -129,6 +129,7 @@ impl DeferredRowScan {
         &self,
         role: &str,
         name: Option<&str>,
+        description: Option<&str>,
         value: Option<&str>,
     ) -> Option<usize> {
         if let Some(expected) = &self.role {
@@ -146,13 +147,19 @@ impl DeferredRowScan {
             return None;
         }
         match &self.name {
-            Some(query) => rank(name.unwrap_or_default(), None, &normalize(query)),
+            Some(query) => rank(name.unwrap_or_default(), description, &normalize(query)),
             None => Some(0),
         }
     }
 
-    pub fn is_tier_zero(&self, role: &str, name: Option<&str>, value: Option<&str>) -> bool {
-        self.matches_target(role, name, value) == Some(0)
+    pub fn is_tier_zero(
+        &self,
+        role: &str,
+        name: Option<&str>,
+        description: Option<&str>,
+        value: Option<&str>,
+    ) -> bool {
+        self.matches_target(role, name, description, value) == Some(0)
     }
 
     /// Whether resolution may consider this candidate kind for the target.
@@ -177,10 +184,11 @@ impl DeferredRowScan {
         candidate: ScanCandidate,
         role: &str,
         name: Option<&str>,
+        description: Option<&str>,
         value: Option<&str>,
     ) -> Option<usize> {
         (self.is_block_scan() || self.admits(candidate))
-            .then(|| self.matches_target(role, name, value))
+            .then(|| self.matches_target(role, name, description, value))
             .flatten()
     }
 

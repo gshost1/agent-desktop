@@ -1,6 +1,6 @@
 use super::{
     app_state::LegacyAppState, inventory_model::empty_window, live_app::LiveApp,
-    window_binding::WindowBinding, window_inventory,
+    read_window::ReadResult, window_binding::WindowBinding, window_inventory,
 };
 use crate::adapter::accessibility_window::AccessibilityWindow;
 use crate::{
@@ -32,7 +32,7 @@ pub(super) fn retain_known(
     adapter: &dyn PlatformAdapter,
     app: &LiveApp,
     state: &mut LegacyAppState,
-) -> Result<(AppModel, Option<NodeId>), EngineError> {
+) -> Result<ReadResult, EngineError> {
     let mut model = partial_model(app, state.history.latest());
     let windows = adapter.cached_windows(&app.info).unwrap_or_default();
     for info in windows
@@ -52,7 +52,11 @@ pub(super) fn retain_known(
                 .push(empty_window(&summarize(binding.id, info)));
         }
     }
-    save_partial(state, model).map(|model| (model, None))
+    save_partial(state, model).map(|model| ReadResult {
+        model,
+        focused: None,
+        committed: true,
+    })
 }
 
 pub(super) fn bind_after_action(
