@@ -12,6 +12,7 @@ mod child_values_read;
 mod deferred_list;
 mod deferred_scan;
 mod deferred_scan_read;
+mod deferred_scan_value;
 mod evidence_fields;
 mod node_evidence;
 pub(crate) mod node_read;

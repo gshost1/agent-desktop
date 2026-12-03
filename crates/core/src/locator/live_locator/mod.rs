@@ -50,16 +50,21 @@ mod predicate;
 mod ref_evidence_requirements;
 mod resolve;
 mod resolve_errors;
+mod row_assessment;
+mod row_filter;
 mod row_proof;
 mod row_reading;
 mod scan_candidate;
+mod scan_match;
+mod scan_mode;
+mod scan_query;
 mod select;
 mod selection_completeness;
 mod validate;
 
 pub use ancestor_path::ancestor_path_contains;
 pub use cardinality::{classify_query_result, require_unique};
-pub use deferred_row_scan::{DeferredRowScan, scan_child_label_result, scan_value_permitted};
+pub use deferred_row_scan::DeferredRowScan;
 pub use deferred_scan_outcome::DeferredScanOutcome;
 pub use evaluate::evaluate_locator_tree;
 pub use evidence_requirements::EvidenceRequirements;
@@ -102,11 +107,23 @@ pub(crate) use resolve::{
     resolve_query_allowing_partial, resolve_query_from, resolve_query_from_allowing_partial,
     resolve_query_keeping_observed_matches,
 };
+pub use row_assessment::RowAssessment;
+pub use row_filter::{MAX_SCAN_HYDRATIONS, RowFilter, chrome_matches, select_hydrations};
 pub(crate) use row_reading::RowReading;
 pub(crate) use scan_candidate::admits_candidate;
 pub use scan_candidate::{ScanCandidate, column_children_duplicate};
+pub use scan_match::ScanMatch;
+pub use scan_mode::ScanMode;
+pub use scan_query::ScanQuery;
 pub(crate) use select::is_exact_name;
 pub use validate::{validate_query, validate_request};
+
+pub(crate) fn deferred_role_for_scan(node: &ObservedSubtree) -> bool {
+    node.evidence()
+        .role
+        .known()
+        .is_some_and(|role| matches!(role.as_str(), "list" | "table" | "outline" | "browser"))
+}
 
 #[cfg(test)]
 mod evaluator_identifier_tests;

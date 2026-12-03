@@ -118,11 +118,11 @@ pub use locator::live_locator::{
     LocatorCardinality, LocatorEvidence, LocatorField, LocatorIdentifierStats, LocatorLimitStats,
     LocatorMaterialization, LocatorReadCounts, LocatorReadHealth, LocatorReadStats,
     LocatorRefEvidence, LocatorResolution, LocatorResolveRequest, LocatorSelection,
-    LocatorSemanticReadStats, LocatorStats, LocatorTraversalStats, ObservationBudget,
-    ObservationMode, ObservationRequest, ObservationRoot, ObservationSource, ObservedSubtree,
-    ObservedTree, ScanCandidate, ancestor_path_contains, classify_query_result,
-    column_children_duplicate, evaluate_locator_tree, require_unique, resolve_query,
-    scan_child_label_result, scan_value_permitted,
+    LocatorSemanticReadStats, LocatorStats, LocatorTraversalStats, MAX_SCAN_HYDRATIONS,
+    ObservationBudget, ObservationMode, ObservationRequest, ObservationRoot, ObservationSource,
+    ObservedSubtree, ObservedTree, RowAssessment, RowFilter, ScanCandidate, ScanMatch,
+    ancestor_path_contains, chrome_matches, classify_query_result, column_children_duplicate,
+    evaluate_locator_tree, require_unique, resolve_query, select_hydrations,
 };
 pub use locator::state_predicate::StatePredicate;
 pub use locator::{LocatorQuery, accessibility_node_matches};

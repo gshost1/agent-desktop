@@ -1,4 +1,4 @@
-pub(super) fn normalize(text: &str) -> String {
+pub(crate) fn normalize(text: &str) -> String {
     let collapsed = text
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -7,7 +7,7 @@ pub(super) fn normalize(text: &str) -> String {
     collapsed.trim_end_matches([':', '*']).trim_end().to_owned()
 }
 
-pub(super) fn rank(name: &str, description: Option<&str>, query: &str) -> Option<usize> {
+pub(crate) fn rank(name: &str, description: Option<&str>, query: &str) -> Option<usize> {
     if query.is_empty() {
         return None;
     }
@@ -28,7 +28,7 @@ pub(super) fn rank(name: &str, description: Option<&str>, query: &str) -> Option
     }
 }
 
-pub(super) fn scope_rank(name: &str, value: Option<&str>, query: &str) -> Option<u8> {
+pub(crate) fn scope_rank(name: &str, value: Option<&str>, query: &str) -> Option<u8> {
     if query.is_empty() {
         return None;
     }

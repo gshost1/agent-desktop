@@ -7,7 +7,7 @@ pub(super) struct LocatorDescription {
     pub(super) supplies_name: bool,
 }
 
-pub(super) fn uses_fallback_name(node: &AccessibilityNode) -> bool {
+pub(crate) fn uses_fallback_name(node: &AccessibilityNode) -> bool {
     node.identity
         .description
         .as_ref()

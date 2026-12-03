@@ -122,8 +122,7 @@ fn build_for_owners_with_text(
         identity_unproven,
         channel: observed.channel().cloned(),
         locator_scan_complete: observed.stats.reads.locator_scan.complete(),
-        locator_scan_ambiguous: observed.stats.reads.locator_scan
-            == crate::DeferredScanOutcome::AmbiguousEarlyExit,
+        locator_scan_ambiguous: false,
         rows_unread: observed.rows_unread(),
         ..crate::SnapshotNotes::default()
     };

@@ -58,7 +58,7 @@ mod read_window_refresh;
 pub(crate) mod ref_binding;
 mod renderer_cache;
 pub(crate) mod screenshot;
-mod scroll_target;
+pub(crate) mod scroll_target;
 mod state_lock;
 mod state_prune;
 mod state_root;

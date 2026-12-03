@@ -11,7 +11,7 @@ pub(super) struct ScrollDispatch<'a> {
 /// The block kinds that scroll their content: collections, web areas, and the platform's scroll areas and
 /// regions. A labelled scroll target is chosen from these; an untargeted window scroll needs only one live
 /// scroll-capable seed, because the platform adapter ranks the window's live scroll areas.
-pub(super) fn is_scrollable_block(kind: &BlockKind) -> bool {
+pub(crate) fn is_scrollable_block(kind: &BlockKind) -> bool {
     match kind {
         BlockKind::List | BlockKind::Table | BlockKind::Outline | BlockKind::WebArea => true,
         BlockKind::Other(role) => matches!(role.as_str(), "region" | "scrollarea"),

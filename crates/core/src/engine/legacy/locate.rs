@@ -241,11 +241,11 @@ fn menu_unsupported() -> EngineError {
     )
 }
 
-pub(super) fn parse_role(role: &str) -> Option<RoleWord> {
+pub(crate) fn parse_role(role: &str) -> Option<RoleWord> {
     serde_json::from_value(serde_json::Value::String(role.to_ascii_lowercase())).ok()
 }
 
-pub(super) fn matches_text(name: &str, value: Option<&str>, folded: &str) -> bool {
+pub(crate) fn matches_text(name: &str, value: Option<&str>, folded: &str) -> bool {
     name.to_lowercase().contains(folded)
         || value.is_some_and(|value| value.to_lowercase().contains(folded))
 }

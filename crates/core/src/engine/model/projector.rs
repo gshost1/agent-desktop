@@ -47,7 +47,7 @@ fn is_control(node: &AccessibilityNode) -> bool {
 
 /// A scroll bar and its value indicator are how the platform draws a scroll area's position. Scrolling goes
 /// through the area, so the bar is no target for an agent and is left out of the model with everything in it.
-fn is_scroll_bar(node: &AccessibilityNode) -> bool {
+pub(crate) fn is_scroll_bar(node: &AccessibilityNode) -> bool {
     Role::from_token(&node.role) == Role::ScrollBar
 }
 

@@ -125,18 +125,9 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
     ) -> Result<Vec<NodeId>, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
             let read = locate_read::refresh(&self.adapter, live, state, locator, *deadline)?;
-            let scan_ambiguous = read.locator_scan_ambiguous;
             let model = read.model;
             state.save(file)?;
             let candidates = locate::candidates(&model, &state.descriptions, locator);
-            if scan_ambiguous && !degraded_inventory::cg_truncated(&model) {
-                if let Err(error) = candidates {
-                    if error.code == RefusalCode::LocateAmbiguous {
-                        return Err(error);
-                    }
-                }
-                return Err(locate::ambiguous(Vec::new()));
-            }
             if degraded_inventory::cg_truncated(&model)
                 && candidates.as_ref().is_err_and(|error| {
                     matches!(
@@ -161,15 +152,7 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<SearchOut, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
-            let locator = EngineLocator::Match {
-                name: None,
-                role: role.map(str::to_owned),
-                text: Some(text.to_owned()),
-                within: None,
-                nth: None,
-                after: None,
-            };
-            let scan = DeferredRowScan::for_locator(&locator);
+            let scan = Some(DeferredRowScan::for_search(text, role));
             let read = read_window::read(
                 &self.adapter,
                 live,

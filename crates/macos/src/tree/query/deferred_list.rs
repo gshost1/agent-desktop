@@ -43,11 +43,11 @@ impl LocatorTraversal {
             };
             let path = list.path.clone();
             let scan = self.request.observation_mode.deferred_scan.clone();
+            let chrome = scan
+                .as_ref()
+                .map(|scan| agent_desktop_core::chrome_matches(tree, scan));
             let skip_outcome = scan.as_ref().and_then(|scan| {
-                scan.skipped_list_outcome(
-                    &path,
-                    &super::deferred_scan::chrome_tier_zero(Some(tree), scan),
-                )
+                scan.skipped_list_outcome(&path, chrome.as_deref().unwrap_or(&[]))
             });
             let (children, complete, children_count) = if skip_outcome.is_some() {
                 self.rows_unread |= list.children.total_count > 0 || !list.children.complete;
@@ -58,7 +58,7 @@ impl LocatorTraversal {
                     .filter(|count| *count > 0);
                 (Vec::new(), false, total)
             } else {
-                self.read_rows(list)?
+                self.read_rows(list, chrome.as_deref().unwrap_or(&[]))?
             };
             if !tree.attach_deferred_children(&path, children, complete, children_count) {
                 return Err(AdapterError::internal(
@@ -72,10 +72,11 @@ impl LocatorTraversal {
     fn read_rows(
         &mut self,
         list: DeferredList,
+        chrome: &[(Vec<usize>, usize, bool)],
     ) -> Result<(Vec<ObservedSubtree>, bool, Option<u32>), AdapterError> {
         let scan = self.request.observation_mode.deferred_scan.clone();
         if let Some(scan) = scan {
-            return self.scan_rows(list, &scan);
+            return self.scan_rows(list, &scan, chrome);
         }
         let leave_unread = self.request.observation_mode.leave_rows_unread;
         if leave_unread || self.remaining_budget().is_none() {
