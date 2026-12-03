@@ -96,6 +96,7 @@ class HarnessContract(unittest.TestCase):
         self.assertIn('"width"] = Double(size.width)', source)
         self.assertIn('"height"] = Double(size.height)', source)
         self.assertIn('"AXVerticalScrollBar"', source)
+        self.assertIn('["AXTable", "AXOutline", "AXList", "AXRow", "AXCollection"]', source)
 
     def test_scenarios_use_bounded_oracles_and_do_not_manage_files_or_processes(self):
         for path in sorted((HERE / "scenarios").glob("*.sh")):

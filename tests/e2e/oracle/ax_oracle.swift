@@ -186,7 +186,7 @@ func readTree(_ keys: Set<String>, _ window: AXUIElement, _ result: inout [Strin
             }
             offsets.append(entry)
         }
-        let rowContent = ["AXTable", "AXOutline", "AXList", "AXRow"].contains(role ?? "")
+        let rowContent = ["AXTable", "AXOutline", "AXList", "AXRow", "AXCollection"].contains(role ?? "")
         return (remaining.isEmpty, !rowContent)
     }
     if let cap = walk.cap, !remaining.isEmpty {
