@@ -13,7 +13,7 @@ fn level(items: &[(u32, &str)]) -> SegmentLevel<Stub> {
 }
 
 #[test]
-fn each_lazy_level_is_opened_before_the_next_segment_is_matched() {
+fn each_level_is_opened_and_hydrated_before_the_next_segment_is_matched() {
     let closed = BTreeMap::from([(1, vec![(9, "New")]), (2, vec![(8, "Cancel")])]);
     let opened_titles = BTreeMap::from([
         (1, vec![(9, "New"), (2, "Fixture Actions")]),
@@ -24,19 +24,12 @@ fn each_lazy_level_is_opened_before_the_next_segment_is_matched() {
         Stub(1),
         &["File".into(), "Fixture Actions".into(), "Run".into()],
         |Stub(id)| {
-            let items = if opened.borrow().contains(id) {
-                &opened_titles[id]
-            } else {
-                &closed[id]
-            };
-            Ok(level(items))
-        },
-        |Stub(id)| {
+            assert!(closed.contains_key(id));
             opened.borrow_mut().insert(*id);
             Ok(true)
         },
         |Stub(id), _| {
-            opened.borrow_mut().insert(*id);
+            assert!(opened.borrow().contains(id));
             Ok(level(&opened_titles[id]))
         },
     )
@@ -47,11 +40,74 @@ fn each_lazy_level_is_opened_before_the_next_segment_is_matched() {
 }
 
 #[test]
+fn an_opened_duplicate_is_refused_even_when_the_closed_menu_had_one_match() {
+    let closed = [(2, "Export")];
+    let opened = vec![(2, "Export"), (3, "Export")];
+    assert_eq!(closed.len(), 1);
+    let error = walk_segments(
+        Stub(1),
+        &["File".into(), "Export".into()],
+        |_| Ok(true),
+        |_, _| Ok(level(&opened)),
+    )
+    .unwrap_err();
+
+    assert_eq!(error.code, agent_desktop_core::ErrorCode::AmbiguousTarget);
+    assert_eq!(
+        error
+            .details
+            .as_ref()
+            .map(|details| details["kind"].as_str()),
+        Some(Some("menu_path_ambiguous"))
+    );
+}
+
+#[test]
+fn an_opened_disabled_item_is_refused_even_when_the_closed_menu_had_it_enabled() {
+    let closed = SegmentLevel {
+        items: vec![Stub(2)],
+        titles: vec!["Export".into()],
+        enabled: vec![true],
+    };
+    let opened = SegmentLevel {
+        items: closed.items.clone(),
+        titles: closed.titles.clone(),
+        enabled: vec![false],
+    };
+    assert!(closed.enabled[0]);
+    let error = walk_segments(
+        Stub(1),
+        &["File".into(), "Export".into()],
+        |_| Ok(true),
+        |_, _| {
+            Ok(SegmentLevel {
+                items: opened.items.clone(),
+                titles: opened.titles.clone(),
+                enabled: opened.enabled.clone(),
+            })
+        },
+    )
+    .unwrap_err();
+
+    assert_eq!(error.code, agent_desktop_core::ErrorCode::ActionFailed);
+    assert_eq!(
+        error
+            .details
+            .as_ref()
+            .map(|details| details["kind"].as_str()),
+        Some(Some("target_disabled"))
+    );
+    assert_eq!(
+        error.disposition,
+        agent_desktop_core::DeliverySemantics::NotDelivered
+    );
+}
+
+#[test]
 fn an_unopened_lazy_level_reports_the_next_level_as_missing() {
     let error = walk_segments(
         Stub(1),
         &["File".into(), "Fixture Actions".into()],
-        |_| Ok(level(&[])),
         |_| Ok(false),
         |_, _| Ok(level(&[])),
     )
@@ -70,9 +126,8 @@ fn a_disabled_nested_segment_is_refused_before_delivery() {
     let error = walk_segments(
         Stub(1),
         &["File".into(), "Fixture Actions".into()],
-        move |_| Ok(disabled()),
-        |_| Ok(false),
-        |_, _| Ok(level(&[])),
+        |_| Ok(true),
+        |_, _| Ok(disabled()),
     )
     .unwrap_err();
 

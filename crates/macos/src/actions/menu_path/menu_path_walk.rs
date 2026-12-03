@@ -62,7 +62,6 @@ fn walk(
     walk_segments(
         top,
         segments,
-        |item| read_level(item, deadline),
         |item| open_level(&root, item, deadline, opened),
         |item, segment| reread_after_open(item, segment, deadline),
     )

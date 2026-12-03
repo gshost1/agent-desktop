@@ -14,30 +14,31 @@ impl<T> SegmentLevel<T> {
     }
 }
 
-/// Walks each segment below the menu-bar item. Before a missing segment is
-/// refused, that level's parent is opened once and the level is read again,
-/// because macOS menu items can be materialized only while their menu is open.
-pub(crate) fn walk_segments<T, R, O, H>(
+/// Walks each segment below the menu-bar item. Every level is opened and read
+/// while open before its segment is matched, because macOS can materialize,
+/// remove, disable or duplicate items when the menu opens.
+pub(crate) fn walk_segments<T, O, H>(
     first: T,
     segments: &[String],
-    mut read: R,
     mut open: O,
     mut hydrate: H,
 ) -> Result<T, AdapterError>
 where
     T: Clone,
-    R: FnMut(&T) -> Result<SegmentLevel<T>, AdapterError>,
     O: FnMut(&T) -> Result<bool, AdapterError>,
     H: FnMut(&T, &str) -> Result<SegmentLevel<T>, AdapterError>,
 {
     let mut item = first;
     for (index, segment) in segments.iter().enumerate().skip(1) {
         let previous = &segments[index - 1];
-        let level = read(&item)?;
-        let level = if needs_hydration(&level.titles, segment) && open(&item)? {
+        let level = if open(&item)? {
             hydrate(&item, segment)?
         } else {
-            level
+            SegmentLevel {
+                items: Vec::new(),
+                titles: Vec::new(),
+                enabled: Vec::new(),
+            }
         };
         if level.is_empty() {
             return Err(errors::not_a_submenu(index - 1, previous));
