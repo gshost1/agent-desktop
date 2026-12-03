@@ -207,6 +207,7 @@ fn action_outcome_and_menu_target_round_trip_through_json() {
             churn: vec![],
             overflow: false,
         },
+        model: None,
         readback: Some(Readback::Scroll {
             moved: true,
             at_end: false,

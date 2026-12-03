@@ -1,6 +1,6 @@
 use crate::{
-    ActionOutcome, AppId, AppModel, ChangeSet, EngineAction, RefOwner, RefusalCode, Reply, Target,
-    VerbError,
+    ActionOutcome, AppId, AppModel, ChangeSet, ChangesSince, EngineAction, Observation, RefOwner,
+    RefusalCode, Reply, Target, VerbError,
     view::render::action::{self, Picture},
 };
 
@@ -109,7 +109,10 @@ pub(crate) fn reply(
 ) -> Reply {
     let cursor = ctx.session.cursor(app);
     let before = before.or_else(|| cursor.and_then(|version| ctx.session.model(app, version)));
-    let observation = ctx.engine.observe(app, None, cursor, ctx.deadline);
+    let observation = match carried_observation(ctx.session, app, &outcomes, before.as_ref()) {
+        Some(observation) => Ok(observation),
+        None => ctx.engine.observe(app, None, cursor, ctx.deadline),
+    };
     if observation.is_ok() {
         ctx.session.set_current_app(app);
     }
@@ -118,7 +121,7 @@ pub(crate) fn reply(
         before.as_ref(),
         observation.as_ref().ok().map(|seen| &seen.model),
     );
-    Reply::Action(Box::new(action::render(
+    let mut rendered = action::render(
         ctx.session,
         app,
         outcomes,
@@ -129,7 +132,61 @@ pub(crate) fn reply(
             fallback_changes: changes.as_ref(),
             implicit_type,
         },
-    )))
+    );
+    for outcome in &mut rendered.outcomes {
+        outcome.model = None;
+    }
+    Reply::Action(Box::new(rendered))
+}
+
+fn carried_observation(
+    session: &dyn crate::SessionState,
+    app: &AppId,
+    outcomes: &[ActionOutcome],
+    before: Option<&AppModel>,
+) -> Option<Observation> {
+    let outcome = outcomes.last()?;
+    let model = outcome
+        .model
+        .as_ref()
+        .filter(|model| model.version == outcome.changes.to)?;
+    let Some(cursor) = session.cursor(app) else {
+        return Some(Observation {
+            model: model.clone(),
+            changes: None,
+        });
+    };
+    if outcomes.len() == 1 && cursor == outcome.changes.from {
+        return Some(Observation {
+            model: model.clone(),
+            changes: Some(ChangesSince::Changes(outcome.changes.clone())),
+        });
+    }
+    let first = outcomes.first()?.changes.from;
+    let start = session.model(app, cursor).or_else(|| {
+        before
+            .filter(|model| model.version == cursor && cursor == first)
+            .cloned()
+    })?;
+    let mut churn = Vec::new();
+    for outcome in outcomes {
+        for &id in &outcome.changes.churn {
+            if !churn.contains(&id) {
+                churn.push(id);
+            }
+        }
+    }
+    let changes = ChangeSet {
+        from: cursor,
+        to: model.version,
+        records: crate::engine::model::diff(&start, model),
+        churn,
+        overflow: outcomes.iter().any(|outcome| outcome.changes.overflow),
+    };
+    Some(Observation {
+        model: model.clone(),
+        changes: Some(ChangesSince::Changes(changes)),
+    })
 }
 
 fn fallback_changes(
@@ -168,3 +225,7 @@ mod tests;
 #[cfg(test)]
 #[path = "act_invariant_tests.rs"]
 mod invariant_tests;
+
+#[cfg(test)]
+#[path = "act_read_count_tests.rs"]
+mod read_count_tests;

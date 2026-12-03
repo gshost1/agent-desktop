@@ -176,6 +176,7 @@ impl Engine for EchoEngine {
                 churn: Vec::new(),
                 overflow: true,
             },
+            model: None,
         })
     }
 }

@@ -94,6 +94,7 @@ impl Engine for SearchSequenceEngine {
                 churn: vec![],
                 overflow: false,
             },
+            model: None,
             readback: Some({
                 let (moved, at_end) = self
                     .readbacks

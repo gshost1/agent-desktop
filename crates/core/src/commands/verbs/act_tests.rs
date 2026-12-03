@@ -100,6 +100,7 @@ fn scroll_until_prints_the_net_change_not_every_step() {
                     churn: vec![],
                     overflow: false,
                 },
+                model: None,
                 readback: Some(Readback::Scroll {
                     moved: true,
                     at_end: false,
@@ -200,6 +201,7 @@ fn scroll_until_nets_fallback_records_when_observe_carries_no_changes() {
                     churn: vec![],
                     overflow: false,
                 },
+                model: None,
                 readback: Some(Readback::Scroll {
                     moved: true,
                     at_end: false,

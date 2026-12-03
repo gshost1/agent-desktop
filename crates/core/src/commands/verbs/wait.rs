@@ -1,7 +1,8 @@
 use serde_json::json;
 
 use crate::{
-    EngineLocator, Reply, ReplyRefs, Target, VerbError, WaitCondition, WaitReply,
+    AppId, AppModel, EngineLocator, Observation, Reply, ReplyRefs, SessionState, Target, VerbError,
+    WaitCondition, WaitReply,
     view::render::{
         header, literal,
         pipeline::{ActionContext, ChangeContext, PipelineInput, TailMode, render_tail},
@@ -56,6 +57,8 @@ pub fn execute(ctx: &mut VerbContext<'_>, spec: WaitSpec) -> Result<Reply, VerbE
     };
     let outcome = ctx.result_for_target(result, Some(&app), target)?;
     let (effects, refs) = effects(ctx, &app, &outcome)?;
+    let mut outcome = outcome;
+    outcome.model = None;
     if !outcome.met {
         let (what, preposition) = failure;
         let mut error = VerbError::new(
@@ -85,7 +88,10 @@ fn effects(
     outcome: &crate::WaitOutcome,
 ) -> Result<(Option<String>, ReplyRefs), VerbError> {
     let since = Some(outcome.changes.from);
-    let observation = ctx.engine.observe(app, None, since, ctx.deadline);
+    let observation = match carried_observation(ctx.session, app, outcome) {
+        Some(observation) => Ok(observation),
+        None => ctx.engine.observe(app, None, since, ctx.deadline),
+    };
     let target = None;
     let tail = render_tail(
         ctx.session,
@@ -113,6 +119,25 @@ fn effects(
         (!tail.effects.is_empty()).then_some(tail.effects),
         tail.refs,
     ))
+}
+
+fn carried_observation(
+    session: &dyn SessionState,
+    app: &AppId,
+    outcome: &crate::WaitOutcome,
+) -> Option<Observation> {
+    let model = outcome.model.as_ref().filter(|model: &&AppModel| {
+        model.version == outcome.version && model.version == outcome.changes.to
+    })?;
+    let cursor = session.cursor(app);
+    let exact_start = session.model(app, outcome.changes.from);
+    if exact_start.is_none() && cursor.is_some() && cursor != Some(outcome.changes.from) {
+        return None;
+    }
+    Some(Observation {
+        model: model.clone(),
+        changes: None,
+    })
 }
 
 fn remember_identity(
@@ -218,3 +243,7 @@ mod tests;
 #[cfg(test)]
 #[path = "wait_fallback_tests.rs"]
 mod fallback_tests;
+
+#[cfg(test)]
+#[path = "wait_read_count_tests.rs"]
+mod read_count_tests;

@@ -86,6 +86,7 @@ fn a_full_view_reply_prints_opened_and_closed_records_before_the_reason() {
         delivery: Delivery::Delivered,
         settle: Settle::Quiet { ms: 1 },
         changes: changes.clone(),
+        model: None,
         readback: None,
     };
     let mut session = MemorySessionState::new();
@@ -175,6 +176,7 @@ fn a_reorder_prints_outside_a_full_delta_cap() {
         delivery: Delivery::Delivered,
         settle: Settle::Quiet { ms: 1 },
         changes: changes.clone(),
+        model: None,
         readback: None,
     };
     let mut session = MemorySessionState::new();
@@ -248,6 +250,7 @@ fn churning_background_controls_print_only_in_the_churn_line() {
         delivery: Delivery::Delivered,
         settle: Settle::Quiet { ms: 1 },
         changes: changes.clone(),
+        model: None,
         readback: None,
     };
     let mut session = MemorySessionState::new();
@@ -317,6 +320,7 @@ fn identical_removed_and_added_controls_print_as_two_records_not_a_move() {
         delivery: Delivery::Delivered,
         settle: Settle::Quiet { ms: 1 },
         changes: changes.clone(),
+        model: None,
         readback: None,
     };
     let mut session = MemorySessionState::new();

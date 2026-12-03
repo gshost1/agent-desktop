@@ -1,3 +1,4 @@
+use super::app_model::AppModel;
 use super::change_set::ChangeSet;
 use super::delivery::Delivery;
 use super::node_id::NodeId;
@@ -11,6 +12,9 @@ pub struct ActionOutcome {
     pub delivery: Delivery,
     pub settle: Settle,
     pub changes: ChangeSet,
+    /// The exact model at `changes.to`, when the action's final read produced one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<AppModel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub readback: Option<Readback>,
 }
