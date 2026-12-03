@@ -31,6 +31,19 @@ pub trait ActionOps: Send + Sync {
         Err(AdapterError::not_supported("execute_action"))
     }
 
+    /// Executes a scroll whose target core chose for the window's main area.
+    /// The default keeps the element scroll behavior; an adapter that can
+    /// rank the window's live scroll containers may use that evidence here.
+    /// Explicit element and block scrolls always use `execute_action`.
+    fn execute_window_scroll(
+        &self,
+        handle: &NativeHandle,
+        request: ActionRequest,
+        lease: &InteractionLease,
+    ) -> Result<ActionResult, AdapterError> {
+        self.execute_action(handle, request, lease)
+    }
+
     fn scroll_into_view(
         &self,
         handle: &NativeHandle,
@@ -67,8 +80,8 @@ pub trait ActionOps: Send + Sync {
         Ok(None)
     }
 
-    /// Presses the menu item at the end of `request.segments`. Every segment is resolved against the live menu
-    /// bar before anything is pressed, so a missing, ambiguous or disabled segment is refused with nothing sent.
+    /// Presses the menu item at the end of `request.segments`. Segments are resolved against live open menus;
+    /// opener presses used to expose lazily built items make later resolution failures delivery-uncertain.
     fn press_menu_path(
         &self,
         request: &crate::actions::menu_path_request::MenuPathRequest,

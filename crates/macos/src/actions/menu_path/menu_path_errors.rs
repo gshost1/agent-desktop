@@ -61,6 +61,25 @@ pub(crate) fn segment_disabled(index: usize, segment: &str) -> AdapterError {
     .with_disposition(DeliverySemantics::not_delivered())
 }
 
+pub(crate) fn menu_open_timeout(index: usize, pressed: bool) -> AdapterError {
+    let disposition = if pressed {
+        DeliverySemantics::uncertain()
+    } else {
+        DeliverySemantics::not_delivered()
+    };
+    AdapterError::timeout(format!(
+        "The menu owned by segment {} did not open within the wait budget",
+        index + 1
+    ))
+    .with_details(json!({
+        "kind": "menu_open_timeout",
+        "segment": index,
+        "pressed": pressed,
+        "retryable": !pressed,
+    }))
+    .with_disposition(disposition)
+}
+
 pub(crate) fn not_a_submenu(index: usize, segment: &str) -> AdapterError {
     AdapterError::new(
         ErrorCode::ElementNotFound,

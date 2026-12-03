@@ -1,12 +1,7 @@
-use agent_desktop_core::{AdapterError, DeliverySemantics, ErrorCode};
+use super::focus_bridge_result::{ActivationResult, finish_activation};
+use agent_desktop_core::AdapterError;
 
 use crate::system::process::process_identity::ProcessIdentity;
-
-#[repr(C)]
-struct ActivationResult {
-    status: u8,
-    delivery_started: u8,
-}
 
 struct ActivationContext {
     identity: ProcessIdentity,
@@ -48,40 +43,6 @@ pub(crate) fn activate(identity: ProcessIdentity) -> Result<bool, AdapterError> 
     finish_activation(result, context.failure)
 }
 
-fn finish_activation(
-    result: ActivationResult,
-    failure: Option<AdapterError>,
-) -> Result<bool, AdapterError> {
-    if let Some(error) = failure {
-        return Err(error.with_disposition(DeliverySemantics::not_delivered()));
-    }
-    let disposition = if result.delivery_started != 0 {
-        DeliverySemantics::uncertain()
-    } else {
-        DeliverySemantics::not_delivered()
-    };
-    match result.status {
-        0 => Ok(result.delivery_started != 0),
-        1 | 5 => Err(AdapterError::stale_ref_because(
-            "Target application changed before activation",
-        )
-        .with_disposition(disposition)),
-        2 => Err(AdapterError::new(
-            ErrorCode::ActionFailed,
-            "macOS did not accept the application activation request",
-        )
-        .with_disposition(DeliverySemantics::not_delivered())),
-        status => Err(AdapterError::new(
-            ErrorCode::AppUnresponsive,
-            "The macOS AppKit bridge failed during application activation",
-        )
-        .with_details(serde_json::json!({
-            "kind": "appkit_bridge", "operation": "activation", "status": status,
-        }))
-        .with_disposition(disposition)),
-    }
-}
-
 unsafe extern "C" {
     fn agent_desktop_activate_application(
         pid: i32,
@@ -89,7 +50,3 @@ unsafe extern "C" {
         context: *mut std::ffi::c_void,
     ) -> ActivationResult;
 }
-
-#[cfg(test)]
-#[path = "focus_bridge_tests.rs"]
-mod tests;

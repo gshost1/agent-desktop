@@ -38,7 +38,19 @@ impl ActionOps for MacOSAdapter {
         if handle.is_null() {
             return execute_global_action(request, lease);
         }
-        crate::actions::perform_action(ax_element(handle)?, &request, lease.deadline())
+        crate::actions::perform_action(ax_element(handle)?, &request, lease.deadline(), false)
+    }
+
+    fn execute_window_scroll(
+        &self,
+        handle: &NativeHandle,
+        request: ActionRequest,
+        lease: &InteractionLease,
+    ) -> Result<ActionResult, AdapterError> {
+        if handle.is_null() {
+            return execute_global_action(request, lease);
+        }
+        crate::actions::perform_action(ax_element(handle)?, &request, lease.deadline(), true)
     }
 
     fn scroll_into_view(
