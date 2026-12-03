@@ -1,3 +1,4 @@
+mod ancestor_path;
 mod cardinality;
 mod compiled_clause;
 mod deferred_row_scan;
@@ -56,6 +57,7 @@ mod select;
 mod selection_completeness;
 mod validate;
 
+pub use ancestor_path::ancestor_path_contains;
 pub use cardinality::{classify_query_result, require_unique};
 pub use deferred_row_scan::{DeferredRowScan, scan_child_label_result, scan_value_permitted};
 pub use deferred_scan_outcome::DeferredScanOutcome;

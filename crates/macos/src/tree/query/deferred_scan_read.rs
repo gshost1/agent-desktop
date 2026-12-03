@@ -164,7 +164,10 @@ fn scan_node_guarded(
 }
 
 fn scan_cycle_detected(ancestors: &[AXElement], element: &AXElement) -> bool {
-    ancestors.iter().any(|ancestor| ancestor.0 == element.0)
+    agent_desktop_core::ancestor_path_contains(
+        ancestors.iter().map(|ancestor| ancestor.0 as usize),
+        element.0 as usize,
+    )
 }
 
 impl ScanNode {

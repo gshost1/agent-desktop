@@ -243,7 +243,7 @@ fn remove_rows_after_first_wait_read(adapter: &FakeAdapter) {
         .trees
         .lock()
         .unwrap()
-        .insert("w-1".into(), without_run(scan_window_without_run(false)));
+        .insert("w-1".into(), without_run(tree("Ready", "axtok1:run")));
 }
 
 #[test]

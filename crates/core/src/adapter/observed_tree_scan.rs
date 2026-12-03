@@ -202,8 +202,7 @@ fn collect_chrome_tier_zero(
 }
 
 fn scan_summary(node: &AccessibilityNode, scan: &DeferredRowScan) -> (usize, usize, usize, bool) {
-    let candidate =
-        ScanCandidate::for_role_actions(&node.role, &node.presentation.available_actions);
+    let candidate = ScanCandidate::for_role(&node.role);
     let scan_name = scan_name(node);
     let match_name = scan_match_name(node);
     let rank = scan.matches_candidate(
@@ -214,7 +213,7 @@ fn scan_summary(node: &AccessibilityNode, scan: &DeferredRowScan) -> (usize, usi
         node.identity.value.as_deref(),
     );
     let target = rank.is_some() as usize;
-    let tier_zero = (rank == Some(0)) as usize;
+    let tier_zero = (rank == Some(0) && candidate.count_evidence_complete()) as usize;
     let scope = scan.matches_scope(scan_name, node.identity.value.as_deref()) as usize;
     let incomplete = node.subtree_truncated
         || node

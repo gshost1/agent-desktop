@@ -332,13 +332,14 @@ fn deferred_row_duplicate_refuses_ambiguous_without_delivery() {
     let (engine, app, deadline) = fixture();
     engine.adapter.trees.lock().unwrap().insert(
         "w-1".into(),
-        deferred_window(&["Open", "Run", "Copy", "Delete", "Rename"]),
+        deferred_window(&["Open", "Run", "Copy", "Run", "Rename"]),
     );
     let (target, action) = click_run();
 
     let error = engine.act(&app, &target, &action, &deadline).unwrap_err();
 
     assert_eq!(error.code, RefusalCode::LocateAmbiguous);
+    assert!(error.candidates.len() >= 2);
     assert!(engine.adapter.actions.lock().unwrap().is_empty());
 }
 

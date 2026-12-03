@@ -120,9 +120,9 @@ pub use locator::live_locator::{
     LocatorRefEvidence, LocatorResolution, LocatorResolveRequest, LocatorSelection,
     LocatorSemanticReadStats, LocatorStats, LocatorTraversalStats, ObservationBudget,
     ObservationMode, ObservationRequest, ObservationRoot, ObservationSource, ObservedSubtree,
-    ObservedTree, ScanCandidate, classify_query_result, column_children_duplicate,
-    evaluate_locator_tree, require_unique, resolve_query, scan_child_label_result,
-    scan_value_permitted,
+    ObservedTree, ScanCandidate, ancestor_path_contains, classify_query_result,
+    column_children_duplicate, evaluate_locator_tree, require_unique, resolve_query,
+    scan_child_label_result, scan_value_permitted,
 };
 pub use locator::state_predicate::StatePredicate;
 pub use locator::{LocatorQuery, accessibility_node_matches};
