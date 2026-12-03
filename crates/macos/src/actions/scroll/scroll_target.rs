@@ -9,6 +9,17 @@ const MAX_WINDOW_ANCESTORS: usize = 64;
 const CLAMPED: u8 = 0;
 const UNKNOWN: u8 = 1;
 const PROVEN_MOVABLE: u8 = 2;
+const SCAN_PRUNE_ROLES: &[&str] = &[
+    "AXBrowser",
+    "AXGrid",
+    "AXList",
+    "AXOutline",
+    "AXOutlineRow",
+    "AXRow",
+    "AXTable",
+    "AXTableRow",
+    "AXWebArea",
+];
 
 use crate::tree::AXElement;
 
@@ -40,10 +51,8 @@ pub(crate) fn primary_scroll_area(
         MAX_WINDOW_SCAN_NODES,
         |candidate| super::scroll_read::children_up_to(candidate, 128, deadline),
         |candidate| {
-            Ok(
-                super::scroll_read::string(candidate, "AXRole", deadline)?.as_deref()
-                    == Some("AXScrollArea"),
-            )
+            let role = super::scroll_read::string(candidate, "AXRole", deadline)?;
+            Ok(scan_decision(role.as_deref()))
         },
     )?;
     Ok(select_primary(
@@ -96,21 +105,28 @@ fn movability_at_end(area: &AXElement, direction: &Direction, deadline: Deadline
     }
 }
 
+fn scan_decision(role: Option<&str>) -> (bool, bool) {
+    let scroll_area = role == Some("AXScrollArea");
+    let dense_content = role.is_some_and(|role| SCAN_PRUNE_ROLES.contains(&role));
+    (scroll_area, !dense_content)
+}
+
 /// A breadth-first scan of one live tree. Breadth-first order keeps large
 /// clamped content subtrees from hiding later sibling scroll areas behind the
-/// scan bound. A scroll area's own content is not scanned: window-level
-/// selection compares the outer areas, and walking hundreds of rows can cost
-/// more than the scroll itself on a slow accessibility channel.
+/// scan bound. `inspect` answers whether a node is a candidate and whether its
+/// children may be scanned. Candidates still descend: a clamped outer scroll
+/// area can hold a movable nested area behind a group, while dense collections
+/// decline descent so their rows are never enumerated.
 pub(crate) fn scan_tree<T, C, I>(
     root: &T,
     limit: usize,
     mut children: C,
-    mut is_candidate: I,
+    mut inspect: I,
 ) -> Result<Vec<T>, AdapterError>
 where
     T: Clone,
     C: FnMut(&T) -> Result<Vec<T>, AdapterError>,
-    I: FnMut(&T) -> Result<bool, AdapterError>,
+    I: FnMut(&T) -> Result<(bool, bool), AdapterError>,
 {
     let mut pending = VecDeque::from([(root.clone(), 0_usize)]);
     let mut found = Vec::new();
@@ -120,11 +136,11 @@ where
             break;
         }
         visited += 1;
-        if is_candidate(&node)? {
+        let (candidate, descend) = inspect(&node)?;
+        if candidate {
             found.push(node.clone());
-            continue;
         }
-        if depth < MAX_WINDOW_SCAN_DEPTH {
+        if descend && depth < MAX_WINDOW_SCAN_DEPTH {
             for child in children(&node)? {
                 pending.push_back((child, depth + 1));
             }

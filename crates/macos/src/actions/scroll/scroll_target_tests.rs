@@ -1,5 +1,6 @@
 use super::{
-    CLAMPED, PROVEN_MOVABLE, UNKNOWN, candidate_rank, choose_primary, scan_tree, select_primary,
+    CLAMPED, PROVEN_MOVABLE, UNKNOWN, candidate_rank, choose_primary, scan_decision, scan_tree,
+    select_primary,
 };
 use agent_desktop_core::Rect;
 
@@ -65,7 +66,10 @@ fn a_window_wide_scan_finds_the_movable_sibling_behind_a_large_clamped_area() {
             _ => Vec::new(),
         })
     };
-    let areas = scan_tree(&0_usize, 100, children, |id| Ok(matches!(id, 1 | 3))).unwrap();
+    let areas = scan_tree(&0_usize, 100, children, |id| {
+        Ok((matches!(id, 1 | 3), true))
+    })
+    .unwrap();
     assert_eq!(areas, [1, 3]);
     let candidates = [
         candidate_rank(visible(100.0, 100.0), Some(true)),
@@ -95,7 +99,10 @@ fn a_bar_proven_movable_large_area_beats_a_clamped_small_area() {
             _ => Vec::new(),
         })
     };
-    let areas = scan_tree(&0_usize, 100, children, |id| Ok(matches!(id, 1 | 3))).unwrap();
+    let areas = scan_tree(&0_usize, 100, children, |id| {
+        Ok((matches!(id, 1 | 3), true))
+    })
+    .unwrap();
     let selected = select_primary(
         areas,
         |id| match id {
@@ -118,21 +125,62 @@ fn a_bar_proven_movable_large_area_beats_a_clamped_small_area() {
 }
 
 #[test]
-fn a_scan_does_not_walk_the_items_inside_a_scroll_area() {
-    let child_reads = std::cell::Cell::new(0);
+fn a_scan_enters_scroll_area_groups_without_walking_dense_items() {
+    let child_reads = std::cell::RefCell::new(Vec::new());
     let children = |id: &usize| {
-        if *id == 1 {
-            child_reads.set(child_reads.get() + 1);
-        }
+        child_reads.borrow_mut().push(*id);
         Ok(match id {
-            0 => vec![1, 2],
-            1 => vec![10, 11, 12],
-            2 => vec![3],
+            0 => vec![1],
+            1 => vec![10, 11],
+            10 => vec![100, 101],
+            11 => vec![3],
             _ => Vec::new(),
         })
     };
-    let areas = scan_tree(&0_usize, 100, children, |id| Ok(matches!(id, 1 | 3))).unwrap();
+    let role = |id: &usize| match id {
+        1 | 3 => Some("AXScrollArea"),
+        10 => Some("AXList"),
+        11 => Some("AXGroup"),
+        _ => Some("AXWindow"),
+    };
+    let areas = scan_tree(&0_usize, 100, children, |id| Ok(scan_decision(role(id)))).unwrap();
 
     assert_eq!(areas, [1, 3]);
-    assert_eq!(child_reads.get(), 0);
+    assert_eq!(
+        child_reads.borrow().iter().copied().collect::<Vec<_>>(),
+        [0, 1, 11, 3]
+    );
+}
+
+#[test]
+fn a_clamped_outer_area_does_not_hide_a_movable_nested_area() {
+    let children = |id: &usize| {
+        Ok(match id {
+            0 => vec![1],
+            1 => vec![11],
+            11 => vec![3],
+            _ => Vec::new(),
+        })
+    };
+    let role = |id: &usize| match id {
+        1 | 3 => Some("AXScrollArea"),
+        11 => Some("AXGroup"),
+        _ => Some("AXWindow"),
+    };
+    let areas = scan_tree(&0_usize, 100, children, |id| Ok(scan_decision(role(id)))).unwrap();
+    let selected = select_primary(
+        areas,
+        |id| match id {
+            1 => visible(100.0, 100.0),
+            3 => visible(80.0, 60.0),
+            _ => None,
+        },
+        |id| match id {
+            1 => Some(true),
+            3 => Some(false),
+            _ => None,
+        },
+    );
+
+    assert_eq!(selected, Some(3));
 }
