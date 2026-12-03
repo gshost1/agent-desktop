@@ -14,7 +14,9 @@ pub(crate) fn observed_tree(
 ) -> Result<ObservedTree, AdapterError> {
     let mut stats = LocatorStats::default();
     let mut scan_seen = false;
-    let scanned = scanned_subtree(node, &scan, &mut stats, &mut scan_seen);
+    let mut chrome_tier0 = Vec::new();
+    collect_chrome_tier_zero(&node, &scan, &[], &mut chrome_tier0);
+    let scanned = scanned_subtree(node, &scan, &mut stats, &mut scan_seen, &[], &chrome_tier0);
     if scan_seen && stats.reads.locator_scan == DeferredScanOutcome::NotRequested {
         stats.reads.locator_scan = DeferredScanOutcome::Complete;
     }
@@ -31,17 +33,24 @@ fn scanned_subtree(
     scan: &DeferredRowScan,
     stats: &mut LocatorStats,
     scan_seen: &mut bool,
+    path: &[usize],
+    chrome_tier0: &[Vec<usize>],
 ) -> ObservedSubtree {
     if deferred_role(&node.role) {
         *scan_seen = true;
-        return scan_deferred(node, scan, stats);
+        return scan_deferred(node, scan, stats, path, chrome_tier0);
     }
     let truncated = node.subtree_truncated;
     let mut shell_source = node;
     let children_source = std::mem::take(&mut shell_source.children);
     let children = children_source
         .into_iter()
-        .map(|child| scanned_subtree(child, scan, stats, scan_seen))
+        .enumerate()
+        .map(|(index, child)| {
+            let mut child_path = path.to_vec();
+            child_path.push(index);
+            scanned_subtree(child, scan, stats, scan_seen, &child_path, chrome_tier0)
+        })
         .collect::<Vec<_>>();
     let complete = children.iter().all(ObservedSubtree::is_complete) && !truncated;
     let mut shell = super::test_support::observed_subtree(shell_source);
@@ -54,16 +63,23 @@ fn scan_deferred(
     node: AccessibilityNode,
     scan: &DeferredRowScan,
     stats: &mut LocatorStats,
+    path: &[usize],
+    chrome_tier0: &[Vec<usize>],
 ) -> ObservedSubtree {
     let mut shell_source = node;
     let row_sources = std::mem::take(&mut shell_source.children);
     let total = row_sources.len();
+    let skipped = scan.skipped_list_outcome(path, chrome_tier0).is_some();
     let mut rows = Vec::new();
     let mut target_index = 0_usize;
     let mut scope_index = 0_usize;
     let mut tier_zero = 0_usize;
     let mut complete = !shell_source.subtree_truncated;
+    let mut early_exit = false;
     for (row_index, row) in row_sources.into_iter().enumerate() {
+        if skipped || early_exit {
+            continue;
+        }
         let summary = scan_summary(&row, scan);
         complete &= !summary.3;
         tier_zero += summary.1;
@@ -79,8 +95,12 @@ fn scan_deferred(
             stats.traversal.nodes_visited += count_nodes(&row);
             rows.push(super::test_support::observed_subtree(row));
         }
+        early_exit = !scan.scoped() && scan.nth().is_none() && tier_zero >= 2;
     }
-    if stats.reads.locator_scan == DeferredScanOutcome::NotRequested {
+    if skipped && stats.reads.locator_scan == DeferredScanOutcome::NotRequested {
+        stats.reads.locator_scan = DeferredScanOutcome::Complete;
+    } else if skipped {
+    } else if stats.reads.locator_scan == DeferredScanOutcome::NotRequested {
         stats.reads.locator_scan = if !complete {
             DeferredScanOutcome::Incomplete
         } else if !scan.scoped() && scan.nth().is_none() && tier_zero >= 2 {
@@ -103,13 +123,39 @@ fn scan_deferred(
     shell
 }
 
-fn scan_summary(node: &AccessibilityNode, scan: &DeferredRowScan) -> (usize, usize, usize, bool) {
-    let candidate = ScanCandidate::for_role(&node.role);
-    let scan_name = node.identity.name.as_deref().or_else(|| {
+fn scan_name(node: &AccessibilityNode) -> Option<&str> {
+    node.identity.name.as_deref().or_else(|| {
         (node.role == "statictext")
             .then_some(node.identity.value.as_deref())
             .flatten()
-    });
+    })
+}
+
+fn collect_chrome_tier_zero(
+    node: &AccessibilityNode,
+    scan: &DeferredRowScan,
+    path: &[usize],
+    matches: &mut Vec<Vec<usize>>,
+) {
+    if deferred_role(&node.role) {
+        return;
+    }
+    let candidate = ScanCandidate::for_role(&node.role);
+    if scan.admits(candidate)
+        && scan.is_tier_zero(&node.role, scan_name(node), node.identity.value.as_deref())
+    {
+        matches.push(path.to_vec());
+    }
+    for (index, child) in node.children.iter().enumerate() {
+        let mut child_path = path.to_vec();
+        child_path.push(index);
+        collect_chrome_tier_zero(child, scan, &child_path, matches);
+    }
+}
+
+fn scan_summary(node: &AccessibilityNode, scan: &DeferredRowScan) -> (usize, usize, usize, bool) {
+    let candidate = ScanCandidate::for_role(&node.role);
+    let scan_name = scan_name(node);
     let rank = scan.matches_candidate(
         candidate,
         &node.role,

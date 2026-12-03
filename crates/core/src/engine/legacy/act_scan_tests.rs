@@ -6,7 +6,8 @@ use crate::engine::legacy::{
 };
 use crate::wait::deadline::VirtualClock;
 use crate::{
-    AppId, Deadline, Engine, EngineAction, EngineLocator, PointerButton, RefusalCode, Target,
+    Anchor, AppId, Deadline, Engine, EngineAction, EngineLocator, PointerButton, RefusalCode,
+    Target,
 };
 
 fn fixture() -> (LegacyEngine<FakeAdapter>, AppId, Deadline) {
@@ -118,4 +119,136 @@ fn deferred_role_match_canonicalizes_textfield_to_textbox() {
     let matches = engine.locate(&app, &locator, &deadline).unwrap();
 
     assert_eq!(matches.len(), 1);
+}
+
+fn named_button(name: &str, token: &str) -> crate::AccessibilityNode {
+    let mut control = button(token);
+    control.identity.name = Some(name.into());
+    control
+}
+
+#[test]
+fn nth_match_before_a_deferred_list_skips_the_list_and_delivers() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    let mut root = node("window", "Fixture");
+    let mut group = node("group", "Panel");
+    let mut table = node("table", "Files");
+    let mut row = node("row", "");
+    row.identity.name = None;
+    row.subtree_truncated = true;
+    table.children = vec![row];
+    group.children = vec![
+        named_button("E2E Choice", "axtok1:choice-1"),
+        named_button("E2E Choice", "axtok1:choice-2"),
+        table,
+    ];
+    root.children = vec![group];
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), root);
+    let target = Target::Locate {
+        locator: EngineLocator::Match {
+            name: Some("E2E Choice".into()),
+            role: None,
+            text: None,
+            within: None,
+            nth: Some(2),
+            after: None,
+        },
+    };
+    let action = EngineAction::Click {
+        count: 1,
+        button: PointerButton::Left,
+    };
+
+    let outcome = engine.act(&app, &target, &action, &deadline).unwrap();
+
+    assert_eq!(outcome.delivery, crate::Delivery::Delivered);
+    assert_eq!(engine.adapter.actions.lock().unwrap().len(), 1);
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .last_token
+            .as_deref(),
+        Some("axtok1:choice-2")
+    );
+}
+
+fn target_row(name: &str, token: &str) -> crate::AccessibilityNode {
+    let mut row = node("row", "");
+    row.identity.name = None;
+    let mut cell = node("cell", "");
+    cell.identity.name = None;
+    cell.children = vec![named_button(name, token)];
+    row.children = vec![cell];
+    row
+}
+
+fn scoped_target_row(token: &str) -> crate::AccessibilityNode {
+    let mut row = target_row("Save", token);
+    let mut scope = node("statictext", "Scope");
+    scope.identity.name = Some("Scope".into());
+    row.children[0].children.insert(0, scope);
+    row
+}
+
+#[test]
+fn scoped_locator_scans_past_out_of_scope_matches_to_the_scoped_target() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    let mut table = node("table", "Files");
+    table.children = vec![
+        target_row("Save", "axtok1:out-1"),
+        target_row("Save", "axtok1:out-2"),
+        scoped_target_row("axtok1:scoped-save"),
+    ];
+    let mut root = tree("Ready", "axtok1:run");
+    root.children[0].children.push(table);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), root);
+    let target = Target::Locate {
+        locator: EngineLocator::Match {
+            name: Some("Save".into()),
+            role: None,
+            text: None,
+            within: Some(Anchor::Text {
+                text: "Scope".into(),
+            }),
+            nth: None,
+            after: None,
+        },
+    };
+    let action = EngineAction::Click {
+        count: 1,
+        button: PointerButton::Left,
+    };
+
+    let outcome = engine.act(&app, &target, &action, &deadline).unwrap();
+
+    assert_eq!(outcome.delivery, crate::Delivery::Delivered);
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .last_token
+            .as_deref(),
+        Some("axtok1:scoped-save")
+    );
 }
