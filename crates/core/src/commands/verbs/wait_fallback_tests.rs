@@ -21,6 +21,7 @@ fn outcome() -> WaitOutcome {
             churn: vec![],
             overflow: false,
         },
+        model: None,
     }
 }
 

@@ -17,6 +17,7 @@ fn outcome(met: bool, overflow: bool) -> WaitOutcome {
             churn: Vec::new(),
             overflow,
         },
+        model: None,
     }
 }
 

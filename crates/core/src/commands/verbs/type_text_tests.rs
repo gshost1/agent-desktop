@@ -22,6 +22,7 @@ fn outcome(target: u64) -> ActionOutcome {
             churn: vec![],
             overflow: false,
         },
+        model: None,
         readback: None,
     }
 }
@@ -141,6 +142,7 @@ fn type_without_a_target_reserves_most_of_the_deadline_for_the_action() {
             churn: vec![],
             overflow: false,
         },
+        model: None,
         readback: Some(Readback::Value { value: "hi".into() }),
     };
     let engine = SlowFocusEngine {
@@ -169,4 +171,35 @@ fn type_without_a_target_reserves_most_of_the_deadline_for_the_action() {
     assert_eq!(budgets.len(), 2);
     assert_eq!(budgets[0], ("model", 3_000));
     assert_eq!(budgets[1], ("act", 12_000));
+}
+
+#[test]
+fn targetless_type_with_a_carried_outcome_model_observes_nothing_afterward() {
+    let app = app(1, "Editor");
+    let mut before = observation(&app, vec![control(12, "Email", RoleWord::Textbox)]).model;
+    before.version = 7;
+    before.focused = Some(NodeId(12));
+    let mut after = before.clone();
+    after.version = 8;
+    let engine = counting_engine(&before, &after);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.record_view(&before);
+    let deadline = Deadline::standard().unwrap();
+    let reply = Verb::Type {
+        target: None,
+        text: "x".into(),
+    }
+    .execute(&mut context(&engine, &mut state, &deadline))
+    .unwrap();
+
+    assert!(
+        reply
+            .text()
+            .unwrap()
+            .starts_with("ok type in [e1 textbox Email]\n")
+    );
+    assert_eq!(engine.read_counts(), (1, 0));
+    assert_eq!(state.cursor(&app), Some(8));
+    assert_eq!(state.model(&app, 8), Some(after));
 }

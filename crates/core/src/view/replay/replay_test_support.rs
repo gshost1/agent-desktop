@@ -71,6 +71,7 @@ pub(crate) fn outcome() -> ActionOutcome {
             churn: vec![],
             overflow: false,
         },
+        model: None,
         readback: None,
     }
 }

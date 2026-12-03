@@ -216,6 +216,10 @@ mod cg_read_tests;
 mod cg_review_tests;
 
 #[cfg(test)]
+#[path = "outcome_model_tests.rs"]
+mod outcome_model_tests;
+
+#[cfg(test)]
 #[path = "engine_impl_tests.rs"]
 mod tests;
 
