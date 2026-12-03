@@ -35,6 +35,30 @@ fn surface_timeout() -> AdapterError {
 }
 
 #[test]
+fn launch_asks_the_adapter_to_activate_the_app() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let adapter = FakeAdapter::new();
+    adapter.seams.lock().unwrap().effects.system.launch_result = Some(Ok(started_launch()));
+    let engine = LegacyEngine::new(adapter);
+
+    engine
+        .launch(&app_info().name, &Deadline::standard().unwrap())
+        .unwrap();
+
+    let presentations = &engine
+        .adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .system
+        .launch_presentations;
+    assert_eq!(presentations.len(), 1);
+    assert!(presentations[0].activate);
+}
+
+#[test]
 fn cold_launch_reserves_time_and_waits_for_a_readable_window() {
     let _home = LegacyHome::new();
     let _clock = VirtualClock::freeze();

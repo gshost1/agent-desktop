@@ -8,6 +8,7 @@ use crate::snapshot::build_for_owners;
 use crate::system::{
     app_lookup::{resolve_app, revalidate_app_for_mutation},
     launch_options::LaunchOptions,
+    launch_presentation::LaunchPresentation,
 };
 use crate::wait::deadline::{enter_scope, sleep};
 use crate::{
@@ -29,6 +30,10 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         lease.deadline().ensure_remaining()?;
         let options = LaunchOptions {
             timeout_ms: lease.deadline().remaining_ms().max(1),
+            presentation: LaunchPresentation {
+                activate: true,
+                ..LaunchPresentation::default()
+            },
             ..LaunchOptions::default()
         };
         let launched = self.adapter.launch_app(name, &options, &lease);

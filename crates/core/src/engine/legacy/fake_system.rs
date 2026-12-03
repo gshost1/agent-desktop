@@ -1,5 +1,8 @@
 use super::fake_adapter::FakeAdapter;
-use crate::system::{launch_options::LaunchOptions, launch_result::LaunchResult};
+use crate::system::{
+    launch_options::LaunchOptions, launch_presentation::LaunchPresentation,
+    launch_result::LaunchResult,
+};
 use crate::{
     ActionResult, AdapterError, InteractionLease, InteractionPolicy, KeyCombo, ProcessIdentity,
     SnapshotSurface, SystemOps, WindowInfo,
@@ -14,6 +17,7 @@ pub(super) struct FakeSystemEffects {
     pub(super) launch_result: Option<Result<LaunchResult, AdapterError>>,
     pub(super) launch_consumes_budget: bool,
     pub(super) launch_budgets: Vec<(u64, u64)>,
+    pub(super) launch_presentations: Vec<LaunchPresentation>,
     pub(super) window_lists: VecDeque<Vec<WindowInfo>>,
 }
 
@@ -44,6 +48,7 @@ impl SystemOps for FakeAdapter {
         system
             .launch_budgets
             .push((options.timeout_ms, lease.deadline().remaining_ms()));
+        system.launch_presentations.push(options.presentation);
         if system.launch_consumes_budget {
             crate::wait::deadline::sleep(lease.deadline().remaining());
         }
