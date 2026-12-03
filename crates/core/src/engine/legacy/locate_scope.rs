@@ -40,8 +40,12 @@ pub(super) fn resolve(model: &AppModel, scope: &Anchor) -> Result<NodeId, Engine
 pub(super) fn anchor(model: &AppModel, text: &str) -> Result<NodeId, EngineError> {
     let query = normalize(text);
     let mut best = u8::MAX;
-    let mut candidates = Vec::new();
-    model_walk::visit(model, |_, _, node| {
+    let mut candidates: Vec<(NodeId, Option<NodeId>)> = Vec::new();
+    let mut block_labels = std::collections::BTreeMap::new();
+    model_walk::visit(model, |_, path, node| {
+        if let ModelNode::Block(block) = node {
+            block_labels.insert(block.id, block.label.as_deref().unwrap_or_default());
+        }
         let (name, value) = match &node {
             ModelNode::Block(block) => (block.label.as_deref().unwrap_or_default(), None),
             ModelNode::Control(control) => (control.name.as_str(), control.value.as_deref()),
@@ -54,9 +58,23 @@ pub(super) fn anchor(model: &AppModel, text: &str) -> Result<NodeId, EngineError
                 best = rank;
                 candidates.clear();
             }
-            candidates.push(node.id());
+            let label_parent = match &node {
+                ModelNode::Text(item) => path.last().copied().filter(|parent| {
+                    block_labels
+                        .get(parent)
+                        .is_some_and(|label| normalize(label) == normalize(&item.text))
+                }),
+                _ => None,
+            };
+            candidates.push((node.id(), label_parent));
         }
     });
+    let matched: std::collections::BTreeSet<_> = candidates.iter().map(|(id, _)| *id).collect();
+    let candidates: Vec<_> = candidates
+        .into_iter()
+        .filter(|(_, parent)| parent.is_none_or(|parent| !matched.contains(&parent)))
+        .map(|(id, _)| id)
+        .collect();
     match candidates.as_slice() {
         [id] => Ok(*id),
         [] => Err(refusal(
@@ -72,3 +90,7 @@ pub(super) fn anchor(model: &AppModel, text: &str) -> Result<NodeId, EngineError
         }),
     }
 }
+
+#[cfg(test)]
+#[path = "locate_scope_tests.rs"]
+mod tests;

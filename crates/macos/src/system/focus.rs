@@ -2,6 +2,8 @@ use agent_desktop_core::{AdapterError, Deadline, DeliverySemantics, ErrorCode, W
 
 use std::time::{Duration, Instant};
 
+use super::focus_retry::{after_delivery, before_activation, focus_until};
+
 const VERIFY_LIMIT: Duration = Duration::from_millis(500);
 
 pub(crate) fn focused_app(
@@ -100,49 +102,6 @@ fn focus_identity(
             crate::system::focus_bridge::activate(identity)
         },
     )
-}
-
-fn focus_until(
-    deadline: Deadline,
-    mut is_frontmost: impl FnMut() -> Result<bool, AdapterError>,
-    activate: impl FnOnce() -> Result<bool, AdapterError>,
-) -> Result<bool, AdapterError> {
-    if is_frontmost().map_err(before_activation)? {
-        return Ok(false);
-    }
-    let delivered = activate()?;
-    let local_deadline = Instant::now() + VERIFY_LIMIT;
-    loop {
-        match is_frontmost() {
-            Ok(true) => return Ok(delivered),
-            Ok(false) => {}
-            Err(error) => {
-                return Err(if delivered {
-                    after_delivery(error)
-                } else {
-                    error
-                });
-            }
-        }
-        if Instant::now() >= local_deadline || deadline.is_expired() {
-            let error = AdapterError::timeout("Application did not become frontmost")
-                .with_details(serde_json::json!({ "kind": "focus_verification", "physical_delivery_started": false }));
-            return Err(if delivered {
-                after_delivery(error)
-            } else {
-                error
-            });
-        }
-        std::thread::sleep(deadline.remaining_slice(Duration::from_millis(5)).map_err(
-            |error| {
-                if delivered {
-                    after_delivery(error)
-                } else {
-                    error
-                }
-            },
-        )?);
-    }
 }
 
 pub(crate) fn verify_app_focused(pid: i32, deadline: Deadline) -> Result<(), AdapterError> {
@@ -296,14 +255,6 @@ pub(crate) fn map_ax_read_error(error: i32, operation: &str) -> AdapterError {
         .with_details(serde_json::json!({ "ax_error": error }))
         .with_suggestion("Refresh the target and retry")
         .with_disposition(DeliverySemantics::not_delivered())
-}
-
-fn before_activation(error: AdapterError) -> AdapterError {
-    error.with_disposition(DeliverySemantics::not_delivered())
-}
-
-fn after_delivery(error: AdapterError) -> AdapterError {
-    error.with_disposition(DeliverySemantics::delivered_unverified())
 }
 
 #[cfg(test)]

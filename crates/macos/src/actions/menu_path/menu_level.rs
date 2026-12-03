@@ -6,6 +6,7 @@ use std::time::Instant;
 pub(crate) struct MenuLevel {
     pub(crate) items: Vec<AXElement>,
     pub(crate) titles: Vec<String>,
+    pub(crate) enabled: Vec<bool>,
 }
 
 impl MenuLevel {
@@ -16,22 +17,20 @@ impl MenuLevel {
     ) -> Result<Self, AdapterError> {
         let mut items = Vec::new();
         let mut titles = Vec::new();
+        let mut enabled = Vec::new();
         for child in surface_read::elements(container, "AXChildren", until)? {
             if surface_read::string(&child, "AXRole", until)?.as_deref() != Some(item_role) {
                 continue;
             }
             titles.push(surface_read::string(&child, "AXTitle", until)?.unwrap_or_default());
+            enabled.push(is_enabled(&child, until)?);
             items.push(child);
         }
-        Ok(Self { items, titles })
-    }
-
-    pub(crate) fn title_refs(&self) -> Vec<&str> {
-        self.titles.iter().map(String::as_str).collect()
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.items.is_empty()
+        Ok(Self {
+            items,
+            titles,
+            enabled,
+        })
     }
 }
 
