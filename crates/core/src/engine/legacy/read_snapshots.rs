@@ -25,6 +25,8 @@ pub(super) struct WindowSnapshots<'a> {
     pub(super) inaccessible: Vec<NodeId>,
     pub(super) truncated: Option<Truncation>,
     pub(super) locator_scan_complete: bool,
+    pub(super) locator_scan_ambiguous: bool,
+    pub(super) rows_unread: bool,
 }
 
 pub(super) fn read<'a>(
@@ -44,6 +46,8 @@ pub(super) fn read<'a>(
     let scan = selection.deferred_scan();
     let scan_requested = scan.is_some();
     let mut locator_scan_complete = scan_requested;
+    let mut locator_scan_ambiguous = false;
+    let mut rows_unread = false;
     let selected = selection.select(&inventory.summaries)?;
     let options = TreeOptions {
         include_bounds: true,
@@ -103,6 +107,8 @@ pub(super) fn read<'a>(
         match snapshot {
             Ok(snapshot) => {
                 locator_scan_complete &= !scan_requested || snapshot.notes.locator_scan_complete;
+                locator_scan_ambiguous |= snapshot.notes.locator_scan_ambiguous;
+                rows_unread |= snapshot.notes.rows_unread;
                 captured.push((summary, window_id.as_str(), snapshot));
             }
             Err(error)
@@ -151,6 +157,8 @@ pub(super) fn read<'a>(
         inaccessible,
         truncated: truncated.clone(),
         locator_scan_complete: scan_requested && locator_scan_complete && truncated.is_none(),
+        locator_scan_ambiguous: scan_requested && locator_scan_ambiguous && truncated.is_none(),
+        rows_unread,
     })
 }
 
@@ -243,15 +251,7 @@ pub(super) fn read_root_subtree(
             details: None,
         });
     }
-    let mut model = previous.cloned().unwrap_or(projection.model.clone());
-    if model.windows.is_empty() {
-        model = projection.model.clone();
-    } else if let Some(position) = model.windows.iter().position(|known| known.id == window) {
-        model.windows[position] = projection.model.windows[0].clone();
-    } else {
-        model.windows.push(projection.model.windows[0].clone());
-    }
-    model.version = previous.map_or(0, |model| model.version).saturating_add(1);
+    let model = projection.model.clone();
     let mut bindings = Vec::new();
     let mut descriptions = BTreeMap::new();
     collect_root_bindings(
@@ -271,8 +271,6 @@ pub(super) fn read_root_subtree(
         bindings,
         descriptions,
     );
-    state.locator_scan_complete = true;
-    state.history.push(model.clone());
     Ok(model)
 }
 

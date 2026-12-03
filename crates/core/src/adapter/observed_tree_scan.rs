@@ -20,12 +20,23 @@ pub(crate) fn observed_tree(
     if scan_seen && stats.reads.locator_scan == DeferredScanOutcome::NotRequested {
         stats.reads.locator_scan = DeferredScanOutcome::Complete;
     }
-    ObservedTree::from_roots(
+    let rows_unread = has_unread_rows(&scanned);
+    let mut tree = ObservedTree::from_roots(
         vec![scanned],
         ObservationSource::from_root(root, root.surface()),
         stats,
         true,
-    )
+    )?;
+    if rows_unread {
+        tree.mark_rows_unread();
+    }
+    Ok(tree)
+}
+
+fn has_unread_rows(node: &ObservedSubtree) -> bool {
+    node.children_count
+        .is_some_and(|count| usize::try_from(count).unwrap_or(usize::MAX) > node.children().len())
+        || node.children().iter().any(has_unread_rows)
 }
 
 fn scanned_subtree(
@@ -91,20 +102,22 @@ fn scan_deferred(
         let hydrate = (first_target < needed && summary.0 > 0)
             || (first_scope < 2 && summary.2 > 0)
             || (scan.is_block_scan() && row_index == 0);
-        if hydrate {
+        let hydration_failed = row.presentation.hint.as_deref() == Some("scan-hydration-failure");
+        if hydrate && !hydration_failed {
             stats.traversal.nodes_visited += count_nodes(&row);
             rows.push(super::test_support::observed_subtree(row));
         }
+        complete &= !hydration_failed || early_exit;
         early_exit = !scan.scoped() && scan.nth().is_none() && tier_zero >= 2;
     }
     if skipped && stats.reads.locator_scan == DeferredScanOutcome::NotRequested {
         stats.reads.locator_scan = DeferredScanOutcome::Complete;
     } else if skipped {
     } else if stats.reads.locator_scan == DeferredScanOutcome::NotRequested {
-        stats.reads.locator_scan = if !complete {
-            DeferredScanOutcome::Incomplete
-        } else if !scan.scoped() && scan.nth().is_none() && tier_zero >= 2 {
+        stats.reads.locator_scan = if !scan.scoped() && scan.nth().is_none() && tier_zero >= 2 {
             DeferredScanOutcome::AmbiguousEarlyExit
+        } else if !complete {
+            DeferredScanOutcome::Incomplete
         } else {
             DeferredScanOutcome::Complete
         };

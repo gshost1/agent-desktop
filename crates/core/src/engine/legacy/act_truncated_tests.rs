@@ -363,10 +363,10 @@ fn deferred_row_unique_match_hydrates_only_matching_branch() {
     let matches = engine.locate(&app, &locator, &deadline).unwrap();
 
     assert_eq!(matches.len(), 1);
-    let nodes_read = scanned_nodes_read(&engine, &app, deadline);
-    assert!(
-        nodes_read > 0 && nodes_read < 11,
-        "only the matching three-node row branch may be hydrated; nodes_read={nodes_read}"
+    assert_eq!(
+        scanned_nodes_read(&engine, &app, deadline),
+        0,
+        "the row-partial scan model stays ephemeral instead of replacing window history"
     );
     let evidence = engine
         .with_state(&app, deadline, |_, state, _| {

@@ -166,6 +166,45 @@ fn observing_a_located_root_reads_its_subtree_not_the_whole_window() {
 }
 
 #[test]
+fn observing_a_root_does_not_commit_the_scoped_projection_to_window_history() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let before = engine.model(&app, None, &deadline).unwrap();
+    let root = locate::resolve(
+        &before,
+        &Default::default(),
+        &crate::Target::Locate {
+            locator: crate::EngineLocator::Match {
+                name: Some("Run".into()),
+                role: Some("button".into()),
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
+        },
+    )
+    .unwrap();
+
+    let observed = engine
+        .observe(&app, Some(root), Some(before.version), &deadline)
+        .unwrap();
+
+    let latest = engine
+        .with_state(&app, deadline, |_, state, _| {
+            Ok(state.history.latest().cloned())
+        })
+        .unwrap();
+    assert_eq!(latest.as_ref(), Some(&before));
+    let Some(ChangesSince::Changes(changes)) = observed.changes else {
+        panic!("root observation must retain window history");
+    };
+    assert!(changes.records.is_empty(), "{:?}", changes.records);
+}
+
+#[test]
 fn menubar_read_failure_keeps_the_previous_menu_and_allows_window_reads() {
     let _home = LegacyHome::new();
     let engine = LegacyEngine::new(FakeAdapter::new());

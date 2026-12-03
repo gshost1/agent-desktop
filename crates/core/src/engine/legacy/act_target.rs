@@ -87,6 +87,7 @@ pub(super) fn refresh_target(
                     &state.descriptions,
                     to,
                     state.locator_scan_complete,
+                    state.locator_scan_ambiguous,
                 )?;
             }
             Ok(model)
@@ -99,6 +100,7 @@ pub(super) fn refresh_target(
                 &state.descriptions,
                 refresh.target,
                 state.locator_scan_complete,
+                state.locator_scan_ambiguous,
             )?;
             Ok(model)
         }
@@ -120,6 +122,7 @@ pub(super) fn refresh_target(
                 &state.descriptions,
                 refresh.target,
                 state.locator_scan_complete,
+                state.locator_scan_ambiguous,
             )?;
             Ok(model)
         }
@@ -131,10 +134,14 @@ fn ensure_action_evidence(
     descriptions: &BTreeMap<NodeId, LocatorDescription>,
     target: &Target,
     scan_complete: bool,
+    scan_ambiguous: bool,
 ) -> Result<(), EngineError> {
     if model.truncated.is_none()
         || (scan_complete && !super::degraded_inventory::cg_truncated(model))
     {
+        if scan_ambiguous && !super::degraded_inventory::cg_truncated(model) {
+            return Err(locate::ambiguous(Vec::new()));
+        }
         return Ok(());
     }
     if let Err(error) = locate::resolve(model, descriptions, target)

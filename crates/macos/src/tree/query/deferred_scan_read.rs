@@ -29,6 +29,7 @@ pub(super) fn scan_node(
     let mut complete = true;
     let mut status = crate::tree::properties::node_attribute_status::NodeAttributeStatus::default();
     let mut children_complete = true;
+    let mut subrole_answered = false;
     let mask = crate::tree::properties::node_attribute_names::scan_attribute_mask();
     let (error, result) = crate::tree::properties::node_attribute_names::copy_node_attribute_values(
         element, mask, deadline,
@@ -46,11 +47,14 @@ pub(super) fn scan_node(
         .zip(values.into_iter())
     {
         if crate::tree::properties::node_attribute_decode::is_null(&item) {
+            subrole_answered |= index == crate::tree::properties::node_attribute_status::SUBROLE;
             continue;
         }
         if let Some(error) = crate::tree::properties::node_attribute_decode::slot_error(&item) {
             status.record_slot_error(index, error);
-            complete &= crate::tree::properties::ax_absence::is_absent_attribute_error(error);
+            let answer = scan_slot_error_answer(index, error);
+            subrole_answered |= answer.1;
+            complete &= answer.0;
             continue;
         }
         if index == crate::tree::properties::node_attribute_status::CHILDREN {
@@ -62,7 +66,11 @@ pub(super) fn scan_node(
             continue;
         }
         match crate::tree::properties::node_attribute_decode::text(index, &item, usage) {
-            Some(value) if value.complete => texts[index] = Some(value.value),
+            Some(value) if value.complete => {
+                subrole_answered |=
+                    index == crate::tree::properties::node_attribute_status::SUBROLE;
+                texts[index] = Some(value.value);
+            }
             Some(_) => {
                 status.record_truncated(index);
                 complete = false;
@@ -79,16 +87,14 @@ pub(super) fn scan_node(
     let role = texts[crate::tree::properties::node_attribute_status::ROLE].clone();
     let subrole = texts[crate::tree::properties::node_attribute_status::SUBROLE].clone();
     complete &= role.is_some();
-    let identity_complete = !status
-        .field_unknown(crate::tree::properties::node_attribute_status::ROLE)
-        && !status.field_unknown(crate::tree::properties::node_attribute_status::SUBROLE);
     let wanted = role.as_deref() == Some("AXStaticText") || scan.reads_text();
-    let secure = role.as_deref() == Some("AXSecureTextField")
-        || subrole.as_deref() == Some("AXSecureTextField");
-    if wanted && !identity_complete {
-        complete = false;
-    }
-    let value = if scan_value_permitted(identity_complete, identity_complete, secure, wanted) {
+    complete &= subrole_answered;
+    let value = if scan_value_permitted(
+        role.as_deref(),
+        subrole.as_deref(),
+        subrole_answered,
+        wanted,
+    ) {
         read_scan_value(element, deadline, usage, &mut complete, &mut status)
     } else {
         None
@@ -159,6 +165,12 @@ impl ScanNode {
             complete: false,
         }
     }
+}
+
+fn scan_slot_error_answer(index: usize, error: i32) -> (bool, bool) {
+    use crate::tree::properties::node_attribute_status::{ROLE, SUBROLE};
+    let absent = crate::tree::properties::ax_absence::is_absent_attribute_error(error);
+    (absent && index != ROLE, absent && index == SUBROLE)
 }
 
 fn read_scan_children(item: &CFType, elements: &mut Vec<AXElement>, complete: &mut bool) {

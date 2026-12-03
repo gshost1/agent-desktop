@@ -252,3 +252,87 @@ fn scoped_locator_scans_past_out_of_scope_matches_to_the_scoped_target() {
         Some("axtok1:scoped-save")
     );
 }
+
+#[test]
+fn ambiguous_scan_proof_survives_a_failed_second_hydration() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    let mut second = deferred_row("RowDupe", "axtok1:row-lost");
+    second.presentation.hint = Some("scan-hydration-failure".into());
+    engine.adapter.trees.lock().unwrap().insert(
+        "w-1".into(),
+        deferred_window_with_rows(vec![deferred_row("RowDupe", "axtok1:row-kept"), second]),
+    );
+    let target = Target::Locate {
+        locator: EngineLocator::Match {
+            name: Some("RowDupe".into()),
+            role: Some("button".into()),
+            text: None,
+            within: None,
+            nth: None,
+            after: None,
+        },
+    };
+    let action = EngineAction::Click {
+        count: 1,
+        button: PointerButton::Left,
+    };
+
+    let error = engine.act(&app, &target, &action, &deadline).unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::LocateAmbiguous);
+    assert!(engine.adapter.actions.lock().unwrap().is_empty());
+}
+
+#[test]
+fn scan_row_omissions_are_not_committed_as_window_removals() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    engine.adapter.trees.lock().unwrap().insert(
+        "w-1".into(),
+        deferred_window_with_rows(vec![
+            deferred_row("RowRun", "axtok1:row-kept"),
+            deferred_row("Other", "axtok1:row-other"),
+        ]),
+    );
+    let before = engine.model(&app, None, &deadline).unwrap();
+
+    let matches = engine
+        .locate(
+            &app,
+            &EngineLocator::Match {
+                name: Some("RowRun".into()),
+                role: Some("button".into()),
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert_eq!(matches.len(), 1);
+    let latest = engine
+        .with_state(&app, deadline, |_, state, _| {
+            Ok(state.history.latest().cloned())
+        })
+        .unwrap();
+    assert_eq!(latest.as_ref(), Some(&before));
+    let changes = engine
+        .changes_since(&app, before.version, &deadline)
+        .unwrap();
+    let crate::ChangesSince::Changes(changes) = changes else {
+        panic!("scan must not evict the authoritative window model");
+    };
+    assert!(
+        !changes
+            .records
+            .iter()
+            .any(|record| matches!(record, crate::Change::Removed { .. })),
+        "{:?}",
+        changes.records
+    );
+}

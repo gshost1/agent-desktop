@@ -13,4 +13,8 @@ pub struct SnapshotNotes {
     /// A locator scan of deferred rows finished with complete role, name and
     /// child evidence, even though those rows were not fully hydrated.
     pub locator_scan_complete: bool,
+    /// The scan proved a second tier-zero target match before hydration finished.
+    pub locator_scan_ambiguous: bool,
+    /// List or table rows existed but stayed unhydrated in this observation.
+    pub rows_unread: bool,
 }

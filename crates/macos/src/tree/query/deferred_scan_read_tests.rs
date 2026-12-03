@@ -52,3 +52,49 @@ fn a_non_label_child_past_the_scan_cap_does_not_cloud_complete_labels() {
     assert!(complete);
     assert_eq!(label.as_deref(), Some("one"));
 }
+
+#[test]
+fn role_read_errors_never_permit_a_value_read() {
+    for error in [
+        accessibility_sys::kAXErrorNoValue,
+        accessibility_sys::kAXErrorAttributeUnsupported,
+        accessibility_sys::kAXErrorFailure,
+    ] {
+        let (complete, subrole_answered) =
+            scan_slot_error_answer(crate::tree::properties::node_attribute_status::ROLE, error);
+        assert!(!complete);
+        assert!(!agent_desktop_core::scan_value_permitted(
+            None,
+            None,
+            subrole_answered,
+            true,
+        ));
+    }
+}
+
+#[test]
+fn absent_subrole_answers_permit_values_only_on_positive_nonsecure_roles() {
+    let (_, subrole_answered) = scan_slot_error_answer(
+        crate::tree::properties::node_attribute_status::SUBROLE,
+        accessibility_sys::kAXErrorNoValue,
+    );
+    assert!(subrole_answered);
+    assert!(agent_desktop_core::scan_value_permitted(
+        Some("AXTextField"),
+        None,
+        subrole_answered,
+        true,
+    ));
+    assert!(!agent_desktop_core::scan_value_permitted(
+        Some("AXSecureTextField"),
+        None,
+        subrole_answered,
+        true,
+    ));
+    assert!(!agent_desktop_core::scan_value_permitted(
+        None,
+        None,
+        subrole_answered,
+        true,
+    ));
+}

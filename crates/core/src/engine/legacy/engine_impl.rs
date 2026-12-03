@@ -125,6 +125,9 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         self.with_state(app, *deadline, |live, state, file| {
             let model = locate_read::refresh(&self.adapter, live, state, locator, *deadline)?;
             state.save(file)?;
+            if state.locator_scan_ambiguous && !degraded_inventory::cg_truncated(&model) {
+                return Err(locate::ambiguous(Vec::new()));
+            }
             let candidates = locate::candidates(&model, &state.descriptions, locator);
             if degraded_inventory::cg_truncated(&model)
                 && candidates.as_ref().is_err_and(|error| {

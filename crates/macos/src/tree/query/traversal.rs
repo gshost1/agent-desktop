@@ -18,6 +18,7 @@ pub(crate) struct LocatorTraversal {
     pub(super) arena: TraversalArena,
     pub(super) usage: crate::tree::observation_usage::ObservationUsage,
     pub(super) deferred: std::collections::VecDeque<DeferredList>,
+    pub(super) rows_unread: bool,
 }
 
 impl LocatorTraversal {
@@ -37,6 +38,7 @@ impl LocatorTraversal {
             arena: TraversalArena::new(),
             usage,
             deferred: std::collections::VecDeque::new(),
+            rows_unread: false,
         }
     }
 
@@ -47,8 +49,9 @@ impl LocatorTraversal {
     ) -> Result<(ObservedTree, bool, agent_desktop_core::LocatorStats), AdapterError> {
         self.arena.add_handles(1);
         let root = self.visit(root, (0, 0), &[])?;
-        let rows_left_unread =
-            self.request.observation_mode.leave_rows_unread && !self.deferred.is_empty();
+        let rows_left_unread = (self.request.observation_mode.leave_rows_unread
+            && !self.deferred.is_empty())
+            || self.rows_unread;
         let root = self.read_deferred_lists(root)?;
         let complete = self.arena.structurally_complete;
         let renderer_ready = self.arena.stats.activation.ready;

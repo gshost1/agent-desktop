@@ -50,6 +50,7 @@ impl LocatorTraversal {
                 )
             });
             let (children, complete, children_count) = if skip_outcome.is_some() {
+                self.rows_unread = true;
                 self.note_scan_outcome(true, false);
                 self.arena.drop_handles(list.children.elements.len());
                 let total = u32::try_from(list.children.total_count)

@@ -217,6 +217,9 @@ impl DeferredRowScan {
     /// choice can hide an exact match behind earlier weak ones, so the cap is
     /// applied only inside the winning rank.
     pub fn decisive_match_indices(&self, ranks: &[usize]) -> Vec<usize> {
+        if self.scoped {
+            return (0..ranks.len()).collect();
+        }
         let Some(best) = ranks.iter().copied().min() else {
             return Vec::new();
         };
@@ -234,12 +237,15 @@ impl DeferredRowScan {
 /// wait for positive, complete role and subrole evidence; uncertainty fails the
 /// node closed instead of risking a secure-field read.
 pub fn scan_value_permitted(
-    role_complete: bool,
-    subrole_complete: bool,
-    secure: bool,
+    role: Option<&str>,
+    subrole: Option<&str>,
+    subrole_answered: bool,
     wanted: bool,
 ) -> bool {
-    role_complete && subrole_complete && !secure && wanted
+    wanted
+        && subrole_answered
+        && role.is_some_and(|role| role != "AXSecureTextField")
+        && subrole != Some("AXSecureTextField")
 }
 
 /// Joins the child-derived labels a scan retained and fails the label closed

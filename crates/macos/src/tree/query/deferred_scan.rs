@@ -51,10 +51,11 @@ impl LocatorTraversal {
             && scan.nth().is_none()
             && targets.iter().filter(|(_, rank)| *rank == 0).count() >= 2;
         complete &= finished || early_ambiguity;
-        self.note_scan_outcome(complete, early_ambiguity);
+        let scan_evidence_complete = complete;
         let targets = decisive_targets(&targets, scan);
         let hydrate = hydration_rows(&targets, &scopes, scan);
         let mut children = Vec::new();
+        let mut hydration_complete = true;
         let total_count = list.children.total_count;
         let saved_ancestors = self.arena.replace_ancestor_path(list.ancestors);
         let saved_viewport = std::mem::replace(&mut self.context.window_bounds, list.viewport);
@@ -72,12 +73,21 @@ impl LocatorTraversal {
                         .with_source_child_index(row_index)
                         .with_predecessors_complete(false),
                 ),
-                None => complete = false,
+                None => {
+                    complete = false;
+                    hydration_complete = false;
+                }
             }
         }
         self.context.window_bounds = saved_viewport;
         self.arena.replace_ancestor_path(saved_ancestors);
+        if early_ambiguity {
+            self.note_scan_outcome(true, true);
+        } else {
+            self.note_scan_outcome(scan_evidence_complete && hydration_complete, false);
+        }
         let omitted = children.len() < total_count;
+        self.rows_unread |= omitted;
         let children_count = omitted
             .then(|| u32::try_from(total_count).ok())
             .flatten()

@@ -99,6 +99,14 @@ fn scoped_locators_retain_every_match_but_unscoped_locators_stop_at_the_proof() 
 }
 
 #[test]
+fn scoped_locators_retain_weak_matches_until_containment_is_known() {
+    let mut scan = scan_for("Save", None);
+    scan.scoped = true;
+
+    assert_eq!(scan.decisive_match_indices(&[2, 0, 3]), vec![0, 1, 2]);
+}
+
+#[test]
 fn weak_matches_before_an_exact_match_do_not_fill_the_retention_cap() {
     let scan = scan_for("Save", None);
     assert_eq!(scan.decisive_match_indices(&[2, 3, 0, 0]), vec![2, 3]);
@@ -108,11 +116,34 @@ fn weak_matches_before_an_exact_match_do_not_fill_the_retention_cap() {
 #[test]
 fn scan_values_wait_for_positive_nonsecure_role_evidence() {
     use super::scan_value_permitted;
-    assert!(scan_value_permitted(true, true, false, true));
-    assert!(!scan_value_permitted(false, true, false, true));
-    assert!(!scan_value_permitted(true, false, false, true));
-    assert!(!scan_value_permitted(true, true, true, true));
-    assert!(!scan_value_permitted(true, true, false, false));
+    assert!(scan_value_permitted(Some("AXTextField"), None, true, true));
+    assert!(scan_value_permitted(
+        Some("AXStaticText"),
+        Some("AXCompactSubrole"),
+        true,
+        true
+    ));
+    for role_in_error in [None, Some("AXSecureTextField")] {
+        assert!(!scan_value_permitted(role_in_error, None, true, true));
+    }
+    assert!(!scan_value_permitted(
+        Some("AXTextField"),
+        Some("AXSecureTextField"),
+        true,
+        true
+    ));
+    assert!(!scan_value_permitted(
+        Some("AXTextField"),
+        None,
+        false,
+        true
+    ));
+    assert!(!scan_value_permitted(
+        Some("AXTextField"),
+        None,
+        true,
+        false
+    ));
 }
 
 #[test]

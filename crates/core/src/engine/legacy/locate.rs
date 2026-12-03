@@ -194,6 +194,16 @@ pub(super) fn candidates(
     Ok(matches)
 }
 
+pub(super) fn ambiguous(candidates: Vec<NodeId>) -> EngineError {
+    EngineError {
+        candidates,
+        ..refusal(
+            RefusalCode::LocateAmbiguous,
+            "Locator matched multiple targets",
+        )
+    }
+}
+
 fn one(candidates: Vec<NodeId>) -> Result<NodeId, EngineError> {
     match candidates.as_slice() {
         [] => Err(refusal(
@@ -201,13 +211,7 @@ fn one(candidates: Vec<NodeId>) -> Result<NodeId, EngineError> {
             "Locator matched no targets",
         )),
         [id] => Ok(*id),
-        _ => Err(EngineError {
-            candidates,
-            ..refusal(
-                RefusalCode::LocateAmbiguous,
-                "Locator matched multiple targets",
-            )
-        }),
+        _ => Err(ambiguous(candidates)),
     }
 }
 

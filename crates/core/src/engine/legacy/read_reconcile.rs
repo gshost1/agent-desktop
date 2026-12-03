@@ -32,6 +32,7 @@ pub(super) fn reconcile(
     menubar_read: Option<Option<SnapshotResult>>,
 ) -> Result<AppModel, EngineError> {
     state.locator_scan_complete = snapshots.locator_scan_complete;
+    state.locator_scan_ambiguous = snapshots.locator_scan_ambiguous;
     let version = state.history.latest().map_or(0, |model| model.version);
     let mut model = AppModel {
         app,
@@ -236,7 +237,9 @@ pub(super) fn reconcile(
             .checked_add(1)
             .ok_or_else(|| AdapterError::internal("Legacy model version exhausted"))?;
     }
-    state.history.push(model.clone());
+    if !snapshots.rows_unread {
+        state.history.push(model.clone());
+    }
     Ok(model)
 }
 
