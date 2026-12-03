@@ -5,6 +5,7 @@ use std::time::Duration;
 const POSITION_PROBE_BUDGET: Duration = Duration::from_millis(250);
 const MAX_WINDOW_SCAN_NODES: usize = 1_024;
 const MAX_WINDOW_SCAN_DEPTH: usize = 16;
+const MAX_WINDOW_ANCESTORS: usize = 64;
 const CLAMPED: u8 = 0;
 const UNKNOWN: u8 = 1;
 const PROVEN_MOVABLE: u8 = 2;
@@ -24,7 +25,7 @@ pub(crate) fn scroll_area_for(
     }
 }
 
-/// The largest visibly movable scroll area anywhere in the window that holds
+/// The largest visibly movable outer scroll area anywhere in the window that holds
 /// the seed core resolved. Only the untargeted window-scroll path may promote
 /// the target this way; an explicit element or block scroll keeps its nearest
 /// scroll area.
@@ -45,22 +46,20 @@ pub(crate) fn primary_scroll_area(
             )
         },
     )?;
-    let mut candidates = Vec::new();
-    for area in areas {
-        let visible = crate::tree::hit_test::visible_bounds_ax_element(&area, deadline)
-            .ok()
-            .flatten();
-        let probe = deadline.capped(POSITION_PROBE_BUDGET);
-        let position = super::scroll_page::capture_position(&area, direction, probe);
-        candidates.push((area, candidate_rank(visible, position.at_end)));
-    }
-    let choice = choose_primary(&candidates.iter().map(|(_, rank)| *rank).collect::<Vec<_>>());
-    Ok(choice.map(|index| candidates[index].0.clone()))
+    Ok(select_primary(
+        areas,
+        |area| {
+            crate::tree::hit_test::visible_bounds_ax_element(area, deadline)
+                .ok()
+                .flatten()
+        },
+        |area| movability_at_end(area, direction, deadline),
+    ))
 }
 
 fn window_root(element: &AXElement, deadline: Deadline) -> Result<AXElement, AdapterError> {
     let mut current = element.clone();
-    for _ in 0..=12 {
+    for _ in 0..MAX_WINDOW_ANCESTORS {
         if matches!(
             super::scroll_read::string(&current, "AXRole", deadline)?.as_deref(),
             Some("AXWindow" | "AXSheet" | "AXDrawer" | "AXPopover")
@@ -78,9 +77,30 @@ fn window_root(element: &AXElement, deadline: Deadline) -> Result<AXElement, Ada
     Ok(current)
 }
 
+/// Direction-specific end evidence for target selection. The scrollbar value is
+/// enough when the axis has one, and costs two reads; only a barless area falls
+/// back to its content-fit geometry. Read failures stay unknown rather than clamped.
+fn movability_at_end(area: &AXElement, direction: &Direction, deadline: Deadline) -> Option<bool> {
+    let attribute = match direction {
+        Direction::Up | Direction::Down => "AXVerticalScrollBar",
+        Direction::Left | Direction::Right => "AXHorizontalScrollBar",
+    };
+    let probe = deadline.capped(POSITION_PROBE_BUDGET);
+    match super::scroll_read::element(area, attribute, probe) {
+        Ok(Some(bar)) => match super::scroll_read::number(&bar, "AXValue", probe) {
+            Ok(value) => super::scroll_page::area_at_end(Some(value), direction, || None),
+            Err(_) => None,
+        },
+        Ok(None) => super::scroll_page::unbarred_at_end(area, direction, probe),
+        Err(_) => None,
+    }
+}
+
 /// A breadth-first scan of one live tree. Breadth-first order keeps large
 /// clamped content subtrees from hiding later sibling scroll areas behind the
-/// scan bound.
+/// scan bound. A scroll area's own content is not scanned: window-level
+/// selection compares the outer areas, and walking hundreds of rows can cost
+/// more than the scroll itself on a slow accessibility channel.
 pub(crate) fn scan_tree<T, C, I>(
     root: &T,
     limit: usize,
@@ -102,6 +122,7 @@ where
         visited += 1;
         if is_candidate(&node)? {
             found.push(node.clone());
+            continue;
         }
         if depth < MAX_WINDOW_SCAN_DEPTH {
             for child in children(&node)? {
@@ -124,6 +145,22 @@ pub(crate) fn candidate_rank(visible: Option<Rect>, at_end: Option<bool>) -> (f6
         Some(true) => CLAMPED,
     };
     (area, movability)
+}
+
+pub(crate) fn select_primary<T, V, M>(areas: Vec<T>, mut visible: V, mut at_end: M) -> Option<T>
+where
+    V: FnMut(&T) -> Option<Rect>,
+    M: FnMut(&T) -> Option<bool>,
+{
+    let candidates = areas
+        .into_iter()
+        .map(|area| {
+            let rank = candidate_rank(visible(&area), at_end(&area));
+            (area, rank)
+        })
+        .collect::<Vec<_>>();
+    let choice = choose_primary(&candidates.iter().map(|(_, rank)| *rank).collect::<Vec<_>>());
+    choice.and_then(|index| candidates.into_iter().nth(index).map(|(area, _)| area))
 }
 
 pub(crate) fn choose_primary(candidates: &[(f64, u8)]) -> Option<usize> {

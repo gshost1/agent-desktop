@@ -21,18 +21,9 @@ const MAX_SCROLL_AMOUNT: u32 = 1_000;
 
 pub(crate) fn ax_scroll(
     request: &scroll_request::ScrollRequest<'_>,
+    target: &AXElement,
 ) -> Result<(StepMechanism, bool), AdapterError> {
     validate_amount(request.amount)?;
-    let scroll_area = scroll_target::scroll_area_for(
-        request.element,
-        request.direction,
-        request.deadline,
-        request.window_scroll,
-    )?;
-    if scroll_area.is_none() && request.window_scroll {
-        return Err(window_scroll_unavailable());
-    }
-    let target = scroll_area.as_ref().unwrap_or(request.element);
     if request.policy.is_headed() {
         physical_wheel(target, request.direction, request.amount, request.deadline)?;
         return Ok((StepMechanism::PhysicalSynthetic, false));

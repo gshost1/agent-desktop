@@ -1,4 +1,6 @@
-use super::{CLAMPED, PROVEN_MOVABLE, UNKNOWN, candidate_rank, choose_primary, scan_tree};
+use super::{
+    CLAMPED, PROVEN_MOVABLE, UNKNOWN, candidate_rank, choose_primary, scan_tree, select_primary,
+};
 use agent_desktop_core::Rect;
 
 fn visible(width: f64, height: f64) -> Option<Rect> {
@@ -81,4 +83,56 @@ fn an_all_clamped_window_has_no_primary_and_never_falls_back_to_a_clamped_area()
     ];
 
     assert_eq!(choose_primary(&candidates), None);
+}
+
+#[test]
+fn a_bar_proven_movable_large_area_beats_a_clamped_small_area() {
+    let children = |id: &usize| {
+        Ok(match id {
+            0 => vec![1, 2],
+            2 => vec![3],
+            1 => vec![10],
+            _ => Vec::new(),
+        })
+    };
+    let areas = scan_tree(&0_usize, 100, children, |id| Ok(matches!(id, 1 | 3))).unwrap();
+    let selected = select_primary(
+        areas,
+        |id| match id {
+            1 => visible(20.0, 20.0),
+            3 => visible(100.0, 80.0),
+            _ => None,
+        },
+        |id| match id {
+            1 => Some(true),
+            3 => super::super::scroll_page::area_at_end(
+                Some(Some(0.25)),
+                &agent_desktop_core::Direction::Down,
+                || None,
+            ),
+            _ => None,
+        },
+    );
+
+    assert_eq!(selected, Some(3));
+}
+
+#[test]
+fn a_scan_does_not_walk_the_items_inside_a_scroll_area() {
+    let child_reads = std::cell::Cell::new(0);
+    let children = |id: &usize| {
+        if *id == 1 {
+            child_reads.set(child_reads.get() + 1);
+        }
+        Ok(match id {
+            0 => vec![1, 2],
+            1 => vec![10, 11, 12],
+            2 => vec![3],
+            _ => Vec::new(),
+        })
+    };
+    let areas = scan_tree(&0_usize, 100, children, |id| Ok(matches!(id, 1 | 3))).unwrap();
+
+    assert_eq!(areas, [1, 3]);
+    assert_eq!(child_reads.get(), 0);
 }

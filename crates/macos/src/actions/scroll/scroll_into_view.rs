@@ -168,14 +168,17 @@ mod imp {
         if bar_at_limit(area, direction, deadline)? {
             return Ok(None);
         }
-        match super::super::ax_scroll(&super::super::scroll_request::ScrollRequest {
-            element: area,
-            direction,
-            amount: 1,
-            policy: InteractionPolicy::headless(),
-            deadline,
-            window_scroll: false,
-        }) {
+        match super::super::ax_scroll(
+            &super::super::scroll_request::ScrollRequest {
+                element: area,
+                direction,
+                amount: 1,
+                policy: InteractionPolicy::headless(),
+                deadline,
+                window_scroll: false,
+            },
+            area,
+        ) {
             Ok(_) => {}
             Err(error) if declined_without_delivery(&error) => return Ok(None),
             Err(error) => return Err(error),

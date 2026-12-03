@@ -64,11 +64,20 @@ pub(super) fn capture_position(
 ) -> ScrollSignals {
     let mut signals = capture_for_search(area, direction, deadline);
     if signals.bar.is_none() {
-        signals.at_end = area_at_end(None, direction, || {
-            content_fits(area, direction, deadline).then_some(true)
-        });
+        signals.at_end = unbarred_at_end(area, direction, deadline);
     }
     signals
+}
+
+/// The end evidence available to a scroll area with no bar on the scrolled axis: whether its content fits.
+pub(super) fn unbarred_at_end(
+    area: &AXElement,
+    direction: &Direction,
+    deadline: Deadline,
+) -> Option<bool> {
+    area_at_end(None, direction, || {
+        content_fits(area, direction, deadline).then_some(true)
+    })
 }
 
 fn capture_sampling(

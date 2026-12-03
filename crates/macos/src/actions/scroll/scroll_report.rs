@@ -25,8 +25,18 @@ pub(crate) struct ScrollReport {
 pub(crate) fn scroll_and_report(
     request: &super::scroll_request::ScrollRequest<'_>,
 ) -> Result<ScrollReport, AdapterError> {
+    let area = super::scroll_target::scroll_area_for(
+        request.element,
+        request.direction,
+        request.deadline,
+        request.window_scroll,
+    )?;
+    if area.is_none() && request.window_scroll {
+        return Err(super::window_scroll_unavailable());
+    }
+    let target = area.as_ref().unwrap_or(request.element);
     if request.policy.is_headed() {
-        let (mechanism, verified) = super::ax_scroll(request)?;
+        let (mechanism, verified) = super::ax_scroll(request, target)?;
         return Ok(ScrollReport {
             mechanism,
             verified,
@@ -34,13 +44,6 @@ pub(crate) fn scroll_and_report(
             at_end: None,
         });
     }
-    let area = super::scroll_target::scroll_area_for(
-        request.element,
-        request.direction,
-        request.deadline,
-        request.window_scroll,
-    )?;
-    let target = area.as_ref().unwrap_or(request.element);
     let read_within = |budget: agent_desktop_core::Deadline| {
         super::scroll_page::capture_position(
             target,
@@ -49,7 +52,7 @@ pub(crate) fn scroll_and_report(
         )
     };
     let before = read_within(request.deadline);
-    let (mechanism, verified) = super::ax_scroll(request)?;
+    let (mechanism, verified) = super::ax_scroll(request, target)?;
     let after_budget = request.deadline.capped(AFTER_READS_BUDGET);
     let (moved, at_end) = position_after(
         before,
