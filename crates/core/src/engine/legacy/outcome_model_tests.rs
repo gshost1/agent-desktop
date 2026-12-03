@@ -227,3 +227,66 @@ fn a_terminal_post_action_read_failure_drops_the_carried_model() {
         .unwrap_or(0);
     assert!(engine.adapter.reads.lock().unwrap().len() > action_reads + 1);
 }
+
+fn slow_first_post_action_read(fake: &FakeAdapter) {
+    let action_reads = fake
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads_at_action
+        .unwrap_or(0);
+    let post_action_reads = fake
+        .reads
+        .lock()
+        .unwrap()
+        .len()
+        .saturating_sub(action_reads);
+    if post_action_reads == 1 {
+        crate::wait::deadline::sleep(std::time::Duration::from_millis(150));
+        fake.seams.lock().unwrap().effects.on_read = None;
+    }
+}
+
+fn menubar_has(model: &crate::AppModel, name: &str) -> bool {
+    model.menubar.as_ref().is_some_and(|menubar| {
+        menubar
+            .items
+            .iter()
+            .any(|item| matches!(item, crate::Item::Control(control) if control.name == name))
+    })
+}
+
+#[test]
+fn a_settle_completed_inside_a_poll_refreshes_the_carried_menubar() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    let mut menubar = node("menubar", "Menu bar");
+    menubar.children.push(node("menuitem", "File"));
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("menubar".into(), menubar);
+    engine.model(&app, None, &deadline).unwrap();
+    verify_click(&engine);
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|fake| {
+        fake.trees
+            .lock()
+            .unwrap()
+            .get_mut("menubar")
+            .unwrap()
+            .children
+            .push(node("menuitem", "Extra"));
+        fake.seams.lock().unwrap().effects.on_read = Some(slow_first_post_action_read);
+    });
+
+    let outcome = engine
+        .act(&app, &run_target(), &click(), &deadline)
+        .unwrap();
+
+    let model = outcome.model.expect("the outcome carries its final model");
+    assert!(menubar_has(&model, "Extra"));
+}

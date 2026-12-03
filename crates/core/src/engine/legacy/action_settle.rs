@@ -54,6 +54,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         .with_deadline_bound(deadline_bound);
         machine.observe(Duration::ZERO, HashSet::new(), request.verified);
         let mut latest = None;
+        let mut latest_refreshed_menubar = false;
         let mut loop_failed = false;
         let mut terminal_read_failed = false;
         let mut cg_stalled = false;
@@ -92,6 +93,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         changed,
                         request.verified,
                     );
+                    latest_refreshed_menubar = refresh_menubar;
                     latest = Some(model);
                     if let Some(settle) = done {
                         break settle;
@@ -112,7 +114,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         drop(timing);
         let clean = matches!(settle, Settle::Quiet { .. }) && !state.observation_busy;
         let mut final_read_failed = false;
-        if !clean || cg_stalled {
+        if !clean || cg_stalled || !latest_refreshed_menubar {
             let final_deadline = request.deadline.capped(reserve);
             let remaining = final_deadline.remaining();
             let probe_share = if cg_stalled {
@@ -128,7 +130,10 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 selection(true, false),
                 final_probe,
             ) {
-                Ok((model, _)) => latest = Some(model),
+                Ok((model, _)) => {
+                    latest_refreshed_menubar = true;
+                    latest = Some(model);
+                }
                 Err(error) => {
                     final_read_failed = true;
                     terminal_read_failed |= terminal_post_action_failure(&error);
@@ -154,7 +159,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 || cg_stalled
                 || state.observation_busy
                 || model.truncated.is_some();
-            let carry = (!terminal_read_failed).then_some(model);
+            let carry = (!terminal_read_failed && latest_refreshed_menubar).then_some(model);
             return (settle, changes, carry);
         }
         let version = request.before.version;
