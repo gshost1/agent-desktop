@@ -14,8 +14,8 @@ use crate::engine::settle::settle_machine::{HARD_CAP, SettleMachine};
 use crate::storage::state_file::StateFile;
 use crate::wait::deadline::{now, sleep};
 use crate::{
-    AppModel, Change, ChangeSet, ChangesSince, Deadline, EngineTiming, NodeId, PlatformAdapter,
-    Settle,
+    AppModel, Change, ChangeSet, ChangesSince, Deadline, EngineError, EngineTiming, NodeId,
+    PlatformAdapter, RefusalCode, Settle,
 };
 use std::collections::HashSet;
 use std::time::Duration;
@@ -55,12 +55,16 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         .with_deadline_bound(deadline_bound);
         machine.observe(Duration::ZERO, HashSet::new(), request.verified);
         let mut latest = None;
+        let mut latest_refreshed_menubar = false;
+        let mut latest_committed = false;
         let mut loop_failed = false;
+        let mut terminal_read_failed = false;
         let mut cg_stalled = false;
-        let selection = |final_read| WindowRead::AfterAction {
+        let selection = |final_read, refresh_menubar| WindowRead::AfterAction {
             target: request.window,
             before: request.locate_before,
             final_read,
+            refresh_menubar,
         };
         let initial_before = request.committed_before.unwrap_or(request.locate_before);
         let mut first_poll = true;
@@ -70,7 +74,20 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 break settle;
             }
             let poll = deadline.capped(POLL_READ_CAP.min(deadline.remaining()));
-            match read_window::read(&self.adapter, live, state, selection(false), poll) {
+            let refresh_menubar = machine
+                .observe(
+                    now().saturating_duration_since(started),
+                    HashSet::new(),
+                    request.verified,
+                )
+                .is_some();
+            match read_window::read(
+                &self.adapter,
+                live,
+                state,
+                selection(false, refresh_menubar),
+                poll,
+            ) {
                 Ok(read) => {
                     let model = read.model;
                     cg_stalled |= degraded_inventory::cg_truncated(&model);
@@ -103,6 +120,8 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     if read.committed {
                         committed_after = Some(model.clone());
                     }
+                    latest_committed = read.committed;
+                    latest_refreshed_menubar = refresh_menubar;
                     latest = Some(model);
                     if let Some(settle) = done {
                         break settle;
@@ -110,6 +129,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 }
                 Err(error) => {
                     loop_failed = true;
+                    terminal_read_failed |= terminal_post_action_failure(&error);
                     cg_stalled |= read_retry::cg_stalled(&error);
                 }
             }
@@ -122,7 +142,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         drop(timing);
         let clean = matches!(settle, Settle::Quiet { .. }) && !state.observation_busy;
         let mut final_read_failed = false;
-        if !clean || cg_stalled {
+        if !clean || cg_stalled || !latest_refreshed_menubar {
             let final_deadline = request.deadline.capped(reserve);
             let remaining = final_deadline.remaining();
             let probe_share = if cg_stalled {
@@ -131,22 +151,30 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 remaining * 3 / 4
             };
             let final_probe = final_deadline.capped(probe_share);
-            match read_window::read(&self.adapter, live, state, selection(true), final_probe) {
+            match read_window::read(
+                &self.adapter,
+                live,
+                state,
+                selection(true, false),
+                final_probe,
+            ) {
                 Ok(read) => {
                     if read.committed {
                         committed_after = Some(read.model.clone());
                     }
-                    latest = Some(read.model);
+                    latest_committed = read.committed;
+                    latest_refreshed_menubar = true;
                 }
                 Err(error) => {
                     final_read_failed = true;
+                    terminal_read_failed |= terminal_post_action_failure(&error);
                     if read_retry::cg_stalled(&error) {
                         let windows =
                             final_accessibility_windows(&self.adapter, live, final_deadline);
                         if let Ok(model) =
                             degraded_inventory::bind_after_action(live, state, windows)
                         {
-                            latest = Some(model);
+                            let _ = model;
                         }
                     }
                 }
@@ -173,7 +201,9 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 || cg_stalled
                 || state.observation_busy
                 || after.truncated.is_some();
-            return (settle, changes, latest.or(Some(after)));
+            let carry = (!terminal_read_failed && latest_refreshed_menubar && latest_committed)
+                .then_some(after);
+            return (settle, changes, carry);
         }
         let version = request.committed_before.map_or(0, |model| model.version);
         (
@@ -188,6 +218,13 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             None,
         )
     }
+}
+
+fn terminal_post_action_failure(error: &EngineError) -> bool {
+    matches!(
+        error.code,
+        RefusalCode::AppNotFound | RefusalCode::WindowNotFound
+    )
 }
 
 fn final_accessibility_windows(

@@ -71,6 +71,8 @@ pub(super) fn refresh_target(
                         model,
                         focused: None,
                         committed: true,
+                        locator_scan_complete: false,
+                        locator_scan_ambiguous: false,
                     })
                     .ok_or_else(locate::stale);
             }
@@ -97,8 +99,8 @@ pub(super) fn refresh_target(
                     &read.model,
                     &state.descriptions,
                     to,
-                    state.locator_scan_complete,
-                    state.locator_scan_ambiguous,
+                    read.locator_scan_complete,
+                    read.locator_scan_ambiguous,
                 )?;
             }
             Ok(read)
@@ -110,8 +112,8 @@ pub(super) fn refresh_target(
                 &read.model,
                 &state.descriptions,
                 refresh.target,
-                state.locator_scan_complete,
-                state.locator_scan_ambiguous,
+                read.locator_scan_complete,
+                read.locator_scan_ambiguous,
             )?;
             Ok(read)
         }
@@ -132,8 +134,8 @@ pub(super) fn refresh_target(
                 &read.model,
                 &state.descriptions,
                 refresh.target,
-                state.locator_scan_complete,
-                state.locator_scan_ambiguous,
+                read.locator_scan_complete,
+                read.locator_scan_ambiguous,
             )?;
             Ok(read)
         }
@@ -151,6 +153,11 @@ fn ensure_action_evidence(
         || (scan_complete && !super::degraded_inventory::cg_truncated(model))
     {
         if scan_ambiguous && !super::degraded_inventory::cg_truncated(model) {
+            if let Err(error) = locate::resolve(model, descriptions, target)
+                && error.code == RefusalCode::LocateAmbiguous
+            {
+                return Err(error);
+            }
             return Err(locate::ambiguous(Vec::new()));
         }
         return Ok(());

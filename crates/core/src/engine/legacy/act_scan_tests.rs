@@ -336,3 +336,49 @@ fn scan_row_omissions_are_not_committed_as_window_removals() {
         changes.records
     );
 }
+
+fn deferred_group_row(name: &str, token: &str) -> crate::AccessibilityNode {
+    let mut row = node("row", "");
+    row.identity.name = None;
+    let mut cell = node("cell", "");
+    cell.identity.name = None;
+    let mut control = node("group", name);
+    control.identity.retained_object = Some(token.into());
+    control.presentation.available_actions = vec![crate::actions::capability::CLICK.into()];
+    control.presentation.bounds = Some(crate::Rect {
+        x: 1.0,
+        y: 1.0,
+        width: 20.0,
+        height: 20.0,
+    });
+    cell.children = vec![control];
+    row.children = vec![cell];
+    row
+}
+
+#[test]
+fn actionable_group_in_deferred_row_proves_ambiguity_with_candidates() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    let mut root = tree("Ready", "axtok1:run");
+    let mut table = node("table", "Files");
+    table.children = vec![
+        deferred_row("Open", "axtok1:row-0"),
+        deferred_group_row("Run", "axtok1:row-1"),
+    ];
+    root.children[0].children.push(table);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), root);
+    let (target, action) = click_run();
+
+    let error = engine.act(&app, &target, &action, &deadline).unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::LocateAmbiguous);
+    assert!(error.candidates.len() >= 2);
+    assert!(engine.adapter.actions.lock().unwrap().is_empty());
+}

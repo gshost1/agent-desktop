@@ -27,7 +27,7 @@ pub(super) fn refresh(
     } else {
         read
     };
-    ensure_exhaustive(&read.model, state.locator_scan_complete)?;
+    ensure_exhaustive(&read.model, read.locator_scan_complete)?;
     Ok(read)
 }
 

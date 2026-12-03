@@ -52,7 +52,7 @@ fn gone_locator_is_proven_by_a_complete_deferred_scan() {
         .trees
         .lock()
         .unwrap()
-        .insert("w-1".into(), scan_window_without_run(false));
+        .insert("w-1".into(), without_run(scan_window_without_run(false)));
 
     let outcome = engine
         .wait(
@@ -184,4 +184,96 @@ fn wait_gone_scanned_polls_run_final_full_read_without_false_removed_rows() {
     let replayed =
         crate::engine::model::apply(&before, &outcome.changes.records, outcome.changes.to).unwrap();
     assert_eq!(replayed, latest);
+}
+
+fn without_run(mut root: crate::AccessibilityNode) -> crate::AccessibilityNode {
+    root.children[0]
+        .children
+        .retain(|child| child.role != "button");
+    root
+}
+
+fn truncate_rows_after_first_wait_read(adapter: &FakeAdapter) {
+    if adapter.reads.lock().unwrap().len() < 2 {
+        return;
+    }
+    let mut trees = adapter.trees.lock().unwrap();
+    let root = trees.get_mut("w-1").unwrap();
+    let mut truncated = without_run(scan_window_without_run(true));
+    truncated.children[0].children[0].identity.name = Some("Ready".into());
+    *root = truncated;
+}
+
+#[test]
+fn wait_gone_does_not_reuse_scan_completeness_from_an_earlier_poll() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    engine.adapter.trees.lock().unwrap().insert(
+        "w-1".into(),
+        saving_window(vec![
+            saving_row("RowA", "axtok1:row-a"),
+            saving_row("RowB", "axtok1:row-b"),
+        ]),
+    );
+    engine.adapter.reads.lock().unwrap().clear();
+    engine.adapter.seams.lock().unwrap().effects.on_read =
+        Some(truncate_rows_after_first_wait_read);
+
+    let outcome = engine
+        .wait(
+            &app,
+            &WaitCondition::Gone {
+                target: Target::Locate {
+                    locator: named("Run"),
+                },
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert!(!outcome.met);
+}
+
+fn remove_rows_after_first_wait_read(adapter: &FakeAdapter) {
+    if adapter.reads.lock().unwrap().len() < 2 {
+        return;
+    }
+    adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), without_run(scan_window_without_run(false)));
+}
+
+#[test]
+fn cold_wait_baseline_is_never_upgraded_from_a_later_committed_read() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    engine.adapter.trees.lock().unwrap().insert(
+        "w-1".into(),
+        saving_window(vec![
+            saving_row("RowA", "axtok1:row-a"),
+            saving_row("RowB", "axtok1:row-b"),
+        ]),
+    );
+    engine.adapter.reads.lock().unwrap().clear();
+    engine.adapter.seams.lock().unwrap().effects.on_read = Some(remove_rows_after_first_wait_read);
+
+    let outcome = engine
+        .wait(
+            &app,
+            &WaitCondition::Gone {
+                target: Target::Locate {
+                    locator: named("Run"),
+                },
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    assert!(outcome.met);
+    assert!(outcome.changes.overflow);
+    assert_eq!(outcome.changes.from, outcome.changes.to);
 }

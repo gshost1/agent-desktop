@@ -46,11 +46,12 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 Err(locate::stale())
             })?;
             if let Some(version) = gone_at {
-                return Ok(outcome(true, version, started, unchanged(version)));
+                return Ok(outcome(true, version, started, unchanged(version), None));
             }
         }
         let mut version = 0;
-        let mut start: Option<AppModel> = None;
+        let mut baseline = None;
+        let mut baseline_captured = false;
         let mut last_committed: Option<AppModel> = None;
         let mut last_poll_ephemeral = false;
         let mut last_window = None;
@@ -59,6 +60,10 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         while !condition_deadline.is_expired() {
             let poll = self.with_state(app, condition_deadline, |live, state, file| {
                 let previous = state.history.latest().cloned();
+                if !baseline_captured {
+                    baseline = previous.clone();
+                    baseline_captured = true;
+                }
                 version = previous.as_ref().map_or(version, |model| model.version);
                 let window = match condition {
                     WaitCondition::Gone {
@@ -100,11 +105,6 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     )?
                 };
                 state.save(file)?;
-                if start.is_none() {
-                    start = previous
-                        .clone()
-                        .or_else(|| read.committed.then(|| read.model.clone()));
-                }
                 if read.committed {
                     version = read.model.version;
                     last_committed = Some(read.model.clone());
@@ -117,7 +117,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     &read.model,
                     &state.descriptions,
                     condition,
-                    state.locator_scan_complete,
+                    read.locator_scan_complete,
                 )
             });
             match poll {
@@ -139,63 +139,65 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                     .min(Duration::from_millis(100)),
             );
         }
-        let (version, changes) = self.with_state(app, deadline, |live, state, file| {
-            let mut after = if last_poll_ephemeral {
-                None
-            } else {
-                last_committed
-            };
-            if last_poll_ephemeral {
-                let final_deadline = deadline.capped(FINAL_READ_RESERVE.min(deadline.remaining()));
-                if let Ok(read) = read_window_refresh::refresh_or_default_scanned(
-                    &self.adapter,
-                    live,
-                    state,
-                    last_window,
-                    final_deadline,
-                    None,
-                ) {
-                    if read.committed {
-                        after = Some(read.model);
+        let (version, changes, final_model) =
+            self.with_state(app, deadline, |live, state, file| {
+                let mut after = if last_poll_ephemeral {
+                    None
+                } else {
+                    last_committed.clone()
+                };
+                if last_poll_ephemeral {
+                    let final_deadline =
+                        deadline.capped(FINAL_READ_RESERVE.min(deadline.remaining()));
+                    if let Ok(read) = read_window_refresh::refresh_or_default_scanned(
+                        &self.adapter,
+                        live,
+                        state,
+                        last_window,
+                        final_deadline,
+                        None,
+                    ) {
+                        if read.committed {
+                            after = Some(read.model);
+                        }
                     }
+                    let _ = state.save(file);
                 }
-                let _ = state.save(file);
-            }
-            let before = start.or_else(|| state.history.latest().cloned());
-            let (version, mut changes) = match (before, after) {
-                (Some(before), Some(after)) => {
-                    let mut changes = net_changes(state, &before, &after);
-                    changes.overflow |= before.truncated.is_some() || after.truncated.is_some();
-                    (after.version, changes)
-                }
-                (None, Some(after)) => (
-                    after.version,
-                    ChangeSet {
-                        from: after.version,
-                        to: after.version,
-                        records: Vec::new(),
-                        churn: Vec::new(),
-                        overflow: true,
-                    },
-                ),
-                (before, None) => {
-                    let version = before.map_or(0, |model| model.version);
-                    (
-                        version,
+                let before = baseline.clone();
+                let (version, mut changes) = match (before, after.clone()) {
+                    (Some(before), Some(after)) => {
+                        let mut changes = net_changes(state, &before, &after);
+                        changes.overflow |= before.truncated.is_some() || after.truncated.is_some();
+                        (after.version, changes)
+                    }
+                    (None, Some(after)) => (
+                        after.version,
                         ChangeSet {
-                            from: version,
-                            to: version,
+                            from: after.version,
+                            to: after.version,
                             records: Vec::new(),
                             churn: Vec::new(),
                             overflow: true,
                         },
-                    )
-                }
-            };
-            changes.overflow |= overflow;
-            Ok((version, changes))
-        })?;
-        Ok(outcome(met_now, version, started, changes))
+                    ),
+                    (before, None) => {
+                        let version = before.map_or(0, |model| model.version);
+                        (
+                            version,
+                            ChangeSet {
+                                from: version,
+                                to: version,
+                                records: Vec::new(),
+                                churn: Vec::new(),
+                                overflow: true,
+                            },
+                        )
+                    }
+                };
+                changes.overflow |= overflow;
+                Ok((version, changes, after))
+            })?;
+        Ok(outcome(met_now, version, started, changes, final_model))
     }
 }
 
@@ -291,6 +293,7 @@ fn outcome(
     version: u64,
     started: std::time::Instant,
     changes: ChangeSet,
+    model: Option<AppModel>,
 ) -> WaitOutcome {
     let elapsed_ms =
         u64::try_from(now().saturating_duration_since(started).as_millis()).unwrap_or(u64::MAX);
@@ -299,6 +302,7 @@ fn outcome(
         version,
         elapsed_ms,
         changes,
+        model,
     }
 }
 

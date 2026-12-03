@@ -39,7 +39,7 @@ pub(super) fn read<'a>(
     let allow_fallback = matches!(selection, WindowRead::Observation(_));
     let skip_inaccessible = matches!(
         selection,
-        WindowRead::OnScreen | WindowRead::OnScreenForAction
+        WindowRead::OnScreen | WindowRead::OnScreenScan { .. } | WindowRead::OnScreenForAction
     );
     let remaining = deadline.remaining();
     let initial_deadline = deadline.capped(remaining - RETURN_RESERVE.min(remaining / 4));

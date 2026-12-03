@@ -340,6 +340,7 @@ fn wait_timeout_preserves_wait_details() {
                 churn: Vec::new(),
                 overflow: false,
             },
+            model: None,
         },
     )]);
     let mut state = MemorySessionState::new();

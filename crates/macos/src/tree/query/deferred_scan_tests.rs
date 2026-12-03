@@ -64,7 +64,7 @@ fn scan_matching_carries_independent_description_evidence() {
 
     super::collect_matches(&independent, &scan, &[0], &mut targets, &mut scopes);
 
-    assert_eq!(targets, vec![(vec![0], 1)]);
+    assert_eq!(targets, vec![(vec![0], 1, true)]);
 }
 
 #[test]
@@ -76,5 +76,5 @@ fn a_description_that_supplied_the_name_stays_in_the_description_tier() {
 
     super::collect_matches(&fallback, &scan, &[0], &mut targets, &mut scopes);
 
-    assert_eq!(targets, vec![(vec![0], 1)]);
+    assert_eq!(targets, vec![(vec![0], 1, true)]);
 }

@@ -5,6 +5,7 @@ use super::{
     locate, locate_read, query, read_snapshots, read_window, read_window_refresh, window_inventory,
     window_read::WindowRead,
 };
+use crate::locator::live_locator::DeferredRowScan;
 use crate::{
     ActionOutcome, AppId, AppModel, ChangesSince, Deadline, Delivery, Engine, EngineAction,
     EngineError, EngineLocator, NodeId, Observation, PlatformAdapter, ReadOut, RefusalCode,
@@ -123,12 +124,19 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<Vec<NodeId>, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
-            let model = locate_read::refresh(&self.adapter, live, state, locator, *deadline)?.model;
+            let read = locate_read::refresh(&self.adapter, live, state, locator, *deadline)?;
+            let scan_ambiguous = read.locator_scan_ambiguous;
+            let model = read.model;
             state.save(file)?;
-            if state.locator_scan_ambiguous && !degraded_inventory::cg_truncated(&model) {
+            let candidates = locate::candidates(&model, &state.descriptions, locator);
+            if scan_ambiguous && !degraded_inventory::cg_truncated(&model) {
+                if let Err(error) = candidates {
+                    if error.code == RefusalCode::LocateAmbiguous {
+                        return Err(error);
+                    }
+                }
                 return Err(locate::ambiguous(Vec::new()));
             }
-            let candidates = locate::candidates(&model, &state.descriptions, locator);
             if degraded_inventory::cg_truncated(&model)
                 && candidates.as_ref().is_err_and(|error| {
                     matches!(
@@ -153,13 +161,30 @@ impl<A: PlatformAdapter + Send + Sync> Engine for LegacyEngine<A> {
         deadline: &Deadline,
     ) -> Result<SearchOut, EngineError> {
         self.with_state(app, *deadline, |live, state, file| {
-            let model =
-                read_window_refresh::refresh_on_screen(&self.adapter, live, state, *deadline)?
-                    .model;
+            let locator = EngineLocator::Match {
+                name: None,
+                role: role.map(str::to_owned),
+                text: Some(text.to_owned()),
+                within: None,
+                nth: None,
+                after: None,
+            };
+            let scan = DeferredRowScan::for_locator(&locator);
+            let read = read_window::read(
+                &self.adapter,
+                live,
+                state,
+                WindowRead::OnScreenScan { scan },
+                *deadline,
+            )?;
+            let scan_complete = read.locator_scan_complete;
+            let model = read.model;
             state.save(file)?;
+            let exhaustive = model.truncated.is_none()
+                || (scan_complete && !degraded_inventory::cg_truncated(&model));
             Ok(SearchOut {
                 hits: query::search(&model, text, role),
-                truncated: model.truncated.clone(),
+                truncated: (!exhaustive).then(|| model.truncated.clone()).flatten(),
             })
         })
     }
@@ -225,6 +250,10 @@ mod cg_read_tests;
 #[cfg(test)]
 #[path = "engine_impl_cg_review_tests.rs"]
 mod cg_review_tests;
+
+#[cfg(test)]
+#[path = "outcome_model_tests.rs"]
+mod outcome_model_tests;
 
 #[cfg(test)]
 #[path = "engine_impl_tests.rs"]

@@ -192,3 +192,53 @@ fn search_reports_block_ancestors_and_the_collapsed_disclosure_for_a_hidden_hit(
     let hits = engine.search(&app, "match", None, &deadline).unwrap().hits;
     assert_eq!(hits[0].expander, None);
 }
+
+#[test]
+fn search_uses_scan_evidence_without_committing_unread_rows() {
+    let _home = crate::engine::legacy::legacy_home::LegacyHome::new();
+    let engine = crate::engine::legacy::legacy_engine::LegacyEngine::new(
+        crate::engine::legacy::fake_adapter::FakeAdapter::new(),
+    );
+    let deadline = crate::Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut root = crate::engine::legacy::fake_adapter::tree("Ready", "axtok1:run");
+    let mut table = crate::adapter::minimal_accessibility_node("table", "Files");
+    let mut row = crate::adapter::minimal_accessibility_node("row", "");
+    row.identity.name = None;
+    let mut cell = crate::adapter::minimal_accessibility_node("cell", "");
+    cell.identity.name = None;
+    let mut control = crate::engine::legacy::fake_adapter::button("axtok1:row-hit");
+    control.identity.name = Some("needle in a row".into());
+    cell.children = vec![control];
+    row.children = vec![cell];
+    let mut other_row = crate::adapter::minimal_accessibility_node("row", "");
+    other_row.identity.name = None;
+    let mut other_cell = crate::adapter::minimal_accessibility_node("cell", "");
+    other_cell.identity.name = None;
+    let mut other_control = crate::engine::legacy::fake_adapter::button("axtok1:row-other");
+    other_control.identity.name = Some("unrelated row".into());
+    other_cell.children = vec![other_control];
+    other_row.children = vec![other_cell];
+    table.children = std::iter::once(row)
+        .chain(std::iter::repeat_n(other_row, 10))
+        .collect();
+    root.children[0].children.push(table);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), root);
+    let before = engine.model(&app, None, &deadline).unwrap();
+
+    let out = engine.search(&app, "needle", None, &deadline).unwrap();
+
+    assert!(!out.hits.is_empty());
+    assert!(out.truncated.is_none());
+    let latest = engine
+        .with_state(&app, deadline, |_, state, _| {
+            Ok(state.history.latest().cloned().unwrap())
+        })
+        .unwrap();
+    assert_eq!(latest, before);
+}

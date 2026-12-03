@@ -42,7 +42,10 @@ impl LocatorTraversal {
             complete &= node.complete;
             collect_matches(&node, scan, &[row_index], &mut targets, &mut scopes);
             scanned_rows += 1;
-            let tier_zero = targets.iter().filter(|(_, rank)| *rank == 0).count();
+            let tier_zero = targets
+                .iter()
+                .filter(|(_, rank, definite)| *rank == 0 && *definite)
+                .count();
             if !scan.scoped() && scan.nth().is_none() && tier_zero >= 2 {
                 break;
             }
@@ -50,7 +53,11 @@ impl LocatorTraversal {
         let finished = scanned_rows == elements.len();
         let early_ambiguity = !scan.scoped()
             && scan.nth().is_none()
-            && targets.iter().filter(|(_, rank)| *rank == 0).count() >= 2;
+            && targets
+                .iter()
+                .filter(|(_, rank, definite)| *rank == 0 && *definite)
+                .count()
+                >= 2;
         complete &= finished || early_ambiguity;
         let scan_evidence_complete = complete;
         let targets = decisive_targets(&targets, scan);
@@ -139,8 +146,17 @@ fn collect_chrome_tier_zero(
     let name = node.evidence().name.known().map(String::as_str);
     let description = node.evidence().description.known().map(String::as_str);
     let value = node.evidence().value.known().map(String::as_str);
-    let candidate = ScanCandidate::for_role(role);
-    if scan.admits(candidate) && scan.is_tier_zero(role, name, description, value) {
+    let candidate = match &node.evidence().ref_evidence.available_actions {
+        agent_desktop_core::LocatorField::Known(actions) => {
+            ScanCandidate::for_role_actions(role, actions)
+        }
+        agent_desktop_core::LocatorField::Absent => ScanCandidate::for_role_actions(role, &[]),
+        agent_desktop_core::LocatorField::Unknown => ScanCandidate::for_role(role),
+    };
+    if candidate.count_evidence_complete()
+        && scan.admits(candidate)
+        && scan.is_tier_zero(role, name, description, value)
+    {
         matches.push(path.to_vec());
     }
     for (index, child) in node.children().iter().enumerate() {
@@ -151,10 +167,10 @@ fn collect_chrome_tier_zero(
 }
 
 fn decisive_targets<'a>(
-    targets: &'a [(Vec<usize>, usize)],
+    targets: &'a [(Vec<usize>, usize, bool)],
     scan: &DeferredRowScan,
-) -> Vec<&'a (Vec<usize>, usize)> {
-    let ranks = targets.iter().map(|(_, rank)| *rank).collect::<Vec<_>>();
+) -> Vec<&'a (Vec<usize>, usize, bool)> {
+    let ranks = targets.iter().map(|(_, rank, _)| *rank).collect::<Vec<_>>();
     scan.decisive_match_indices(&ranks)
         .into_iter()
         .map(|index| &targets[index])
@@ -162,16 +178,24 @@ fn decisive_targets<'a>(
 }
 
 fn hydration_rows(
-    targets: &[&(Vec<usize>, usize)],
+    targets: &[&(Vec<usize>, usize, bool)],
     scopes: &[Vec<usize>],
     scan: &DeferredRowScan,
 ) -> std::collections::BTreeSet<usize> {
     let mut rows: std::collections::BTreeSet<usize> = targets
         .iter()
-        .map(|(path, _)| path)
+        .map(|(path, _, _)| path)
         .chain(scopes.iter())
         .filter_map(|path| path.first().copied())
         .collect();
+    if scan.reads_pure_text() {
+        let matched = rows.iter().copied().collect::<Vec<_>>();
+        for row in matched {
+            if row > 0 {
+                rows.insert(row - 1);
+            }
+        }
+    }
     if scan.is_block_scan() {
         rows.insert(0);
     }
@@ -182,7 +206,7 @@ fn collect_matches(
     node: &ScanNode,
     scan: &DeferredRowScan,
     path: &[usize],
-    targets: &mut Vec<(Vec<usize>, usize)>,
+    targets: &mut Vec<(Vec<usize>, usize, bool)>,
     scopes: &mut Vec<Vec<usize>>,
 ) {
     let canonical = node
@@ -203,7 +227,7 @@ fn collect_matches(
         node.evidence.description.as_deref(),
         node.value.as_deref(),
     ) {
-        targets.push((path.to_vec(), rank));
+        targets.push((path.to_vec(), rank, candidate.count_evidence_complete()));
     }
     if scan.matches_scope(name, node.value.as_deref()) && scopes.len() < 2 {
         scopes.push(path.to_vec());

@@ -31,6 +31,7 @@ fn act_uses_cached_session_model_not_overwritten_before() {
             churn: vec![],
             overflow: false,
         },
+        model: None,
         readback: None,
     };
     let mut after = observation(&app, vec![control(12, "Save", RoleWord::Button)]);

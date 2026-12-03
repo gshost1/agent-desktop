@@ -17,6 +17,8 @@ pub(super) struct ReadResult {
     pub(super) model: AppModel,
     pub(super) focused: Option<NodeId>,
     pub(super) committed: bool,
+    pub(super) locator_scan_complete: bool,
+    pub(super) locator_scan_ambiguous: bool,
 }
 
 pub(super) fn read(
@@ -170,6 +172,8 @@ impl WindowReader<'_> {
             },
             force_renderer_accessibility,
         )?;
+        let locator_scan_complete = snapshots.locator_scan_complete;
+        let locator_scan_ambiguous = snapshots.locator_scan_ambiguous;
         app.verify(adapter, deadline)?;
         let focused = inventory
             .summaries
@@ -189,6 +193,8 @@ impl WindowReader<'_> {
                 model,
                 focused,
                 committed: false,
+                locator_scan_complete,
+                locator_scan_ambiguous,
             });
         }
         let menubar = if refresh_menubar {
@@ -213,6 +219,7 @@ impl WindowReader<'_> {
                 WindowRead::One(_)
                     | WindowRead::ForAction { .. }
                     | WindowRead::OnScreen
+                    | WindowRead::OnScreenScan { .. }
                     | WindowRead::OnScreenForAction
             ))
         .then(|| {
@@ -266,6 +273,8 @@ impl WindowReader<'_> {
             model,
             focused,
             committed: !ephemeral,
+            locator_scan_complete,
+            locator_scan_ambiguous,
         })
     }
 }

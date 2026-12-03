@@ -21,9 +21,22 @@ pub(super) fn scan_node(
     usage: &mut crate::tree::observation_usage::ObservationUsage,
     parent_role: Option<&str>,
 ) -> ScanNode {
-    if !usage.claim_node() {
+    let mut ancestors = Vec::new();
+    scan_node_guarded(element, scan, deadline, usage, parent_role, &mut ancestors)
+}
+
+fn scan_node_guarded(
+    element: &AXElement,
+    scan: &DeferredRowScan,
+    deadline: std::time::Instant,
+    usage: &mut crate::tree::observation_usage::ObservationUsage,
+    parent_role: Option<&str>,
+    ancestors: &mut Vec<AXElement>,
+) -> ScanNode {
+    if !usage.claim_node() || scan_cycle_detected(ancestors, element) {
         return ScanNode::failed();
     }
+    ancestors.push(element.clone());
     let mut texts: [Option<String>; 23] = Default::default();
     let mut child_elements = Vec::new();
     let mut complete = true;
@@ -107,7 +120,9 @@ pub(super) fn scan_node(
         canonical == Some("column") && agent_desktop_core::column_children_duplicate(parent_role);
     if !duplicate_column {
         for child in child_elements {
-            children.push(scan_node(&child, scan, deadline, usage, canonical));
+            children.push(scan_node_guarded(
+                &child, scan, deadline, usage, canonical, ancestors,
+            ));
         }
     } else {
         drop(child_elements);
@@ -136,6 +151,7 @@ pub(super) fn scan_node(
             None
         }
     };
+    ancestors.pop();
     ScanNode {
         role,
         subrole,
@@ -145,6 +161,10 @@ pub(super) fn scan_node(
         children,
         complete,
     }
+}
+
+fn scan_cycle_detected(ancestors: &[AXElement], element: &AXElement) -> bool {
+    ancestors.iter().any(|ancestor| ancestor.0 == element.0)
 }
 
 impl ScanNode {

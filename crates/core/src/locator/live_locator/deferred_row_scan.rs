@@ -76,6 +76,13 @@ impl DeferredRowScan {
         self.text.is_some()
     }
 
+    pub fn reads_pure_text(&self) -> bool {
+        self.text.is_some()
+            && self.name.is_none()
+            && self.role.is_none()
+            && self.block_label.is_none()
+    }
+
     pub fn is_block_scan(&self) -> bool {
         self.block_label.is_some()
     }

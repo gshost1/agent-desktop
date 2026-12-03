@@ -56,6 +56,8 @@ pub(super) fn retain_known(
         model,
         focused: None,
         committed: true,
+        locator_scan_complete: false,
+        locator_scan_ambiguous: false,
     })
 }
 

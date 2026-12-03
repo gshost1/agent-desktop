@@ -31,8 +31,6 @@ pub(super) fn reconcile(
     snapshots: WindowSnapshots<'_>,
     menubar_read: Option<Option<SnapshotResult>>,
 ) -> Result<AppModel, EngineError> {
-    state.locator_scan_complete = snapshots.locator_scan_complete;
-    state.locator_scan_ambiguous = snapshots.locator_scan_ambiguous;
     let version = state.history.latest().map_or(0, |model| model.version);
     let mut model = AppModel {
         app,

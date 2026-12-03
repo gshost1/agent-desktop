@@ -50,7 +50,14 @@ fn scan_roles_split_controls_text_and_containers() {
     assert_eq!(ScanCandidate::for_role("button"), ScanCandidate::Control);
     assert_eq!(ScanCandidate::for_role("cell"), ScanCandidate::Control);
     assert_eq!(ScanCandidate::for_role("statictext"), ScanCandidate::Text);
-    assert_eq!(ScanCandidate::for_role("group"), ScanCandidate::Other);
+    assert_eq!(
+        ScanCandidate::for_role("group"),
+        ScanCandidate::PotentialControl
+    );
+    assert_eq!(
+        ScanCandidate::for_role("table"),
+        ScanCandidate::PotentialControl
+    );
 }
 
 #[test]
@@ -59,4 +66,21 @@ fn table_columns_duplicate_rows_but_browser_columns_are_content() {
     assert!(column_children_duplicate(Some("outline")));
     assert!(!column_children_duplicate(Some("browser")));
     assert!(!column_children_duplicate(None));
+}
+
+#[test]
+fn action_evidence_uses_the_ref_projection_rule() {
+    let click = || vec![crate::actions::capability::CLICK.to_owned()];
+    assert_eq!(
+        ScanCandidate::for_role_actions("group", &click()),
+        ScanCandidate::Control
+    );
+    assert_eq!(
+        ScanCandidate::for_role_actions("group", &[]),
+        ScanCandidate::Other
+    );
+    assert_eq!(
+        ScanCandidate::for_role_actions("button", &[]),
+        ScanCandidate::Control
+    );
 }

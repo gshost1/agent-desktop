@@ -17,8 +17,12 @@ pub(crate) fn observed_tree(
     let mut chrome_tier0 = Vec::new();
     collect_chrome_tier_zero(&node, &scan, &[], &mut chrome_tier0);
     let scanned = scanned_subtree(node, &scan, &mut stats, &mut scan_seen, &[], &chrome_tier0);
-    if scan_seen && stats.reads.locator_scan == DeferredScanOutcome::NotRequested {
-        stats.reads.locator_scan = DeferredScanOutcome::Complete;
+    if stats.reads.locator_scan == DeferredScanOutcome::NotRequested {
+        stats.reads.locator_scan = if scanned.is_complete() {
+            DeferredScanOutcome::Complete
+        } else {
+            DeferredScanOutcome::Incomplete
+        };
     }
     let rows_unread = has_unread_rows(&scanned);
     let mut tree = ObservedTree::from_roots(
@@ -81,6 +85,8 @@ fn scan_deferred(
     let row_sources = std::mem::take(&mut shell_source.children);
     let total = row_sources.len();
     let skipped = scan.skipped_list_outcome(path, chrome_tier0).is_some();
+    let structural_rows = scan.reads_pure_text().then(|| row_sources.clone());
+    let mut hydrated_rows = std::collections::BTreeSet::new();
     let mut rows = Vec::new();
     let mut target_index = 0_usize;
     let mut scope_index = 0_usize;
@@ -104,8 +110,19 @@ fn scan_deferred(
             || (scan.is_block_scan() && row_index == 0);
         let hydration_failed = row.presentation.hint.as_deref() == Some("scan-hydration-failure");
         if hydrate && !hydration_failed {
-            stats.traversal.nodes_visited += count_nodes(&row);
-            rows.push(super::test_support::observed_subtree(row));
+            if scan.reads_pure_text() && row_index > 0 && hydrated_rows.insert(row_index - 1) {
+                if let Some(source) = structural_rows
+                    .as_ref()
+                    .and_then(|rows| rows.get(row_index - 1))
+                {
+                    stats.traversal.nodes_visited += count_nodes(source);
+                    rows.push(super::test_support::observed_subtree(source.clone()));
+                }
+            }
+            if hydrated_rows.insert(row_index) {
+                stats.traversal.nodes_visited += count_nodes(&row);
+                rows.push(super::test_support::observed_subtree(row));
+            }
         }
         complete &= !hydration_failed || early_exit;
         early_exit = !scan.scoped() && scan.nth().is_none() && tier_zero >= 2;
@@ -165,7 +182,8 @@ fn collect_chrome_tier_zero(
     if deferred_role(&node.role) {
         return;
     }
-    let candidate = ScanCandidate::for_role(&node.role);
+    let candidate =
+        ScanCandidate::for_role_actions(&node.role, &node.presentation.available_actions);
     if scan.admits(candidate)
         && scan.is_tier_zero(
             &node.role,
@@ -184,7 +202,8 @@ fn collect_chrome_tier_zero(
 }
 
 fn scan_summary(node: &AccessibilityNode, scan: &DeferredRowScan) -> (usize, usize, usize, bool) {
-    let candidate = ScanCandidate::for_role(&node.role);
+    let candidate =
+        ScanCandidate::for_role_actions(&node.role, &node.presentation.available_actions);
     let scan_name = scan_name(node);
     let match_name = scan_match_name(node);
     let rank = scan.matches_candidate(

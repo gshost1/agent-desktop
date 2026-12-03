@@ -3,10 +3,12 @@ use serde_json::to_value;
 
 use crate::{
     ActionOutcome, AppId, AppModel, Block, BlockKind, ChangeSet, Control, ControlState, Deadline,
-    Delivery, EngineAction, EngineCall, Item, MemorySessionState, NodeId, Observation, Readback,
-    RecordedCall, RecordedResult, Recording, ReplayEngine, RoleWord, SearchHit, SearchOut, Settle,
-    StableKey, Target, Truncation, WindowKind, WindowModel, WindowSummary,
+    Delivery, Engine, EngineAction, EngineCall, EngineError, Item, MemorySessionState, NodeId,
+    Observation, Readback, RecordedCall, RecordedResult, Recording, ReplayEngine, RoleWord,
+    SearchHit, SearchOut, Settle, StableKey, Target, Truncation, WaitCondition, WaitOutcome,
+    WindowKind, WindowModel, WindowSummary,
 };
+use std::sync::Mutex;
 
 use super::context::VerbContext;
 
@@ -33,7 +35,7 @@ pub(super) fn replay(calls: Vec<RecordedCall>) -> ReplayEngine {
 }
 
 pub(super) fn context<'a>(
-    engine: &'a ReplayEngine,
+    engine: &'a dyn Engine,
     state: &'a mut MemorySessionState,
     deadline: &'a Deadline,
 ) -> VerbContext<'a> {
@@ -187,7 +189,111 @@ pub(super) fn action(
                 churn: vec![],
                 overflow: false,
             },
+            model: None,
             readback,
         },
     )
+}
+
+pub(super) struct ReadCountEngine {
+    before: AppModel,
+    after: AppModel,
+    action: ActionOutcome,
+    wait: WaitOutcome,
+    reads: Mutex<Vec<&'static str>>,
+}
+
+impl ReadCountEngine {
+    pub(super) fn read_counts(&self) -> (usize, usize) {
+        let reads = self.reads.lock().unwrap();
+        (
+            reads.iter().filter(|call| **call == "model").count(),
+            reads.iter().filter(|call| **call == "observe").count(),
+        )
+    }
+}
+
+pub(super) fn counting_engine(before: &AppModel, after: &AppModel) -> ReadCountEngine {
+    let changes = ChangeSet {
+        from: before.version,
+        to: after.version,
+        records: vec![],
+        churn: vec![],
+        overflow: false,
+    };
+    ReadCountEngine {
+        before: before.clone(),
+        after: after.clone(),
+        action: ActionOutcome {
+            target: NodeId(12),
+            delivery: Delivery::Delivered,
+            settle: Settle::Quiet { ms: 1 },
+            changes: changes.clone(),
+            model: Some(after.clone()),
+            readback: None,
+        },
+        wait: WaitOutcome {
+            met: true,
+            version: after.version,
+            elapsed_ms: 1,
+            changes,
+            model: Some(after.clone()),
+        },
+        reads: Mutex::new(vec![]),
+    }
+}
+
+pub(super) fn counting_engine_without_models(
+    before: &AppModel,
+    after: &AppModel,
+) -> ReadCountEngine {
+    let mut engine = counting_engine(before, after);
+    engine.action.model = None;
+    engine.wait.model = None;
+    engine
+}
+
+impl Engine for ReadCountEngine {
+    fn model(
+        &self,
+        _app: &AppId,
+        _window: Option<NodeId>,
+        _deadline: &Deadline,
+    ) -> Result<AppModel, EngineError> {
+        self.reads.lock().unwrap().push("model");
+        Ok(self.before.clone())
+    }
+
+    fn observe(
+        &self,
+        _app: &AppId,
+        _window: Option<NodeId>,
+        _since: Option<u64>,
+        _deadline: &Deadline,
+    ) -> Result<Observation, EngineError> {
+        self.reads.lock().unwrap().push("observe");
+        Ok(Observation {
+            model: self.after.clone(),
+            changes: None,
+        })
+    }
+
+    fn act(
+        &self,
+        _app: &AppId,
+        _target: &Target,
+        _action: &EngineAction,
+        _deadline: &Deadline,
+    ) -> Result<ActionOutcome, EngineError> {
+        Ok(self.action.clone())
+    }
+
+    fn wait(
+        &self,
+        _app: &AppId,
+        _condition: &WaitCondition,
+        _deadline: &Deadline,
+    ) -> Result<WaitOutcome, EngineError> {
+        Ok(self.wait.clone())
+    }
 }

@@ -103,3 +103,16 @@ fn absent_subrole_answers_permit_values_only_on_positive_nonsecure_roles() {
         true,
     ));
 }
+
+#[test]
+fn ancestor_path_cycle_detection_uses_pointer_identity_not_a_global_visited_set() {
+    let parent = AXElement(1usize as _);
+    let child = AXElement(2usize as _);
+    let reused = AXElement(1usize as _);
+    let ancestors = vec![parent];
+    assert!(scan_cycle_detected(&ancestors, &reused));
+    assert!(!scan_cycle_detected(&ancestors, &child));
+    std::mem::forget(ancestors);
+    std::mem::forget(child);
+    std::mem::forget(reused);
+}

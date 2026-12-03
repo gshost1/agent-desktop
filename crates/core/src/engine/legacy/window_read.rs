@@ -17,11 +17,15 @@ pub(super) enum WindowRead<'a> {
     },
     Observation(Option<NodeId>),
     OnScreen,
+    OnScreenScan {
+        scan: Option<Arc<DeferredRowScan>>,
+    },
     OnScreenForAction,
     AfterAction {
         target: Option<NodeId>,
         before: &'a AppModel,
         final_read: bool,
+        refresh_menubar: bool,
     },
 }
 
@@ -41,7 +45,7 @@ impl WindowRead<'_> {
                     .into_iter()
                     .collect())
             }
-            Self::OnScreen | Self::OnScreenForAction => Ok(summaries
+            Self::OnScreen | Self::OnScreenScan { .. } | Self::OnScreenForAction => Ok(summaries
                 .iter()
                 .filter(|summary| summary.on_screen)
                 .collect()),
@@ -65,10 +69,18 @@ impl WindowRead<'_> {
 impl WindowRead<'_> {
     pub(super) fn needs_menubar(self) -> bool {
         match self {
-            Self::Observation(_) | Self::One(_) | Self::ForLocate { .. } | Self::OnScreen => true,
+            Self::Observation(_)
+            | Self::One(_)
+            | Self::ForLocate { .. }
+            | Self::OnScreen
+            | Self::OnScreenScan { .. } => true,
             Self::OnScreenForAction => false,
             Self::ForAction { needs_menubar, .. } => needs_menubar,
-            Self::AfterAction { .. } => false,
+            Self::AfterAction {
+                final_read,
+                refresh_menubar,
+                ..
+            } => final_read || refresh_menubar,
         }
     }
 }
@@ -76,7 +88,9 @@ impl WindowRead<'_> {
 impl WindowRead<'_> {
     pub(super) fn deferred_scan(&self) -> Option<Arc<DeferredRowScan>> {
         match self {
-            Self::ForAction { scan, .. } | Self::ForLocate { scan, .. } => scan.clone(),
+            Self::ForAction { scan, .. }
+            | Self::ForLocate { scan, .. }
+            | Self::OnScreenScan { scan } => scan.clone(),
             _ => None,
         }
     }

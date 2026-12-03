@@ -285,6 +285,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 delivery,
                 settle,
                 changes,
+                model: after,
                 readback,
             })
         })

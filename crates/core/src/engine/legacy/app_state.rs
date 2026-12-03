@@ -27,10 +27,6 @@ pub(crate) struct LegacyAppState {
     pub(super) renderer: RendererCache,
     #[serde(default)]
     pub(super) observation_busy: bool,
-    #[serde(skip)]
-    pub(super) locator_scan_complete: bool,
-    #[serde(skip)]
-    pub(super) locator_scan_ambiguous: bool,
 }
 
 impl LegacyAppState {
@@ -59,8 +55,6 @@ impl LegacyAppState {
             descriptions: BTreeMap::new(),
             renderer: RendererCache::default(),
             observation_busy: false,
-            locator_scan_complete: false,
-            locator_scan_ambiguous: false,
         }
     }
 
