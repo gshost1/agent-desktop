@@ -49,7 +49,12 @@ fn nth_tier0_before_deferred_list_skips_later_tables() {
     let scan = scan_for("E2E Choice", Some(2));
     let matches = vec![vec![0, 1], vec![0, 3]];
     assert!(scan.skips_list(&[1], &matches));
+    assert_eq!(
+        scan.skipped_list_outcome(&[1], &matches),
+        Some(crate::DeferredScanOutcome::Complete)
+    );
     assert!(!scan.skips_list(&[0, 2], &matches));
+    assert_eq!(scan.skipped_list_outcome(&[0, 2], &matches), None);
 }
 
 #[test]

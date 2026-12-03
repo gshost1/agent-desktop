@@ -1,3 +1,4 @@
+use super::deferred_scan_outcome::DeferredScanOutcome;
 use super::scan_candidate::{ScanCandidate, admits_candidate};
 use crate::{Anchor, EngineLocator, RoleWord, Target};
 use std::sync::Arc;
@@ -108,6 +109,18 @@ impl DeferredRowScan {
                     .all(|path| path_order(path, list_path).is_lt());
         }
         false
+    }
+
+    /// The evidence recorded for a list the scan soundly skips. The rows stay
+    /// unread for view and diff purposes, but locator completeness is proven
+    /// by the same ordering or role reasoning that made the skip sound.
+    pub fn skipped_list_outcome(
+        &self,
+        list_path: &[usize],
+        chrome_tier0: &[Vec<usize>],
+    ) -> Option<DeferredScanOutcome> {
+        self.skips_list(list_path, chrome_tier0)
+            .then_some(DeferredScanOutcome::Complete)
     }
 
     /// The best locator rank this node's resolved accessible evidence gives

@@ -43,13 +43,13 @@ impl LocatorTraversal {
             };
             let path = list.path.clone();
             let scan = self.request.observation_mode.deferred_scan.clone();
-            let skip = scan.as_ref().is_some_and(|scan| {
-                scan.skips_list(
+            let skip_outcome = scan.as_ref().and_then(|scan| {
+                scan.skipped_list_outcome(
                     &path,
                     &super::deferred_scan::chrome_tier_zero(Some(tree), scan),
                 )
             });
-            let (children, complete, children_count) = if skip {
+            let (children, complete, children_count) = if skip_outcome.is_some() {
                 self.note_scan_outcome(true, false);
                 self.arena.drop_handles(list.children.elements.len());
                 let total = u32::try_from(list.children.total_count)

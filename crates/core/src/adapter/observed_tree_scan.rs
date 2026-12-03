@@ -1,3 +1,5 @@
+#[cfg(test)]
+use crate::EngineLocator;
 use crate::locator::live_locator::{
     DeferredRowScan, DeferredScanOutcome, LocatorStats, ObservationSource, ObservedSubtree,
     ObservedTree,
@@ -141,3 +143,21 @@ fn count_nodes(node: &AccessibilityNode) -> u64 {
 fn deferred_role(role: &str) -> bool {
     matches!(role, "list" | "table" | "outline" | "browser")
 }
+
+#[cfg(test)]
+fn test_scan(name: &str) -> DeferredRowScan {
+    DeferredRowScan::for_locator(&EngineLocator::Match {
+        name: Some(name.into()),
+        role: None,
+        text: None,
+        within: None,
+        nth: None,
+        after: None,
+    })
+    .map(|scan| (*scan).clone())
+    .unwrap()
+}
+
+#[cfg(test)]
+#[path = "observed_tree_scan_tests.rs"]
+mod tests;
