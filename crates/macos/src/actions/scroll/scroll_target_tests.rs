@@ -1,8 +1,8 @@
 use super::{
-    CLAMPED, PROVEN_MOVABLE, UNKNOWN, candidate_rank, choose_primary, scan_decision, scan_tree,
-    select_primary,
+    CLAMPED, PROVEN_MOVABLE, UNKNOWN, candidate_rank, choose_primary, decide_movability,
+    scan_decision, scan_tree, select_primary,
 };
-use agent_desktop_core::Rect;
+use agent_desktop_core::{Direction, Rect};
 
 fn visible(width: f64, height: f64) -> Option<Rect> {
     Some(Rect {
@@ -11,6 +11,29 @@ fn visible(width: f64, height: f64) -> Option<Rect> {
         width,
         height,
     })
+}
+
+fn vertical_bar_movability(area: &usize) -> Option<bool> {
+    decide_movability(
+        area,
+        &Direction::Down,
+        |area, attribute| {
+            assert_eq!(attribute, "AXVerticalScrollBar");
+            Ok(match area {
+                1 => Some(11),
+                3 => Some(33),
+                _ => None,
+            })
+        },
+        |bar| {
+            Ok(match bar {
+                11 => Some(1.0),
+                33 => Some(0.25),
+                _ => None,
+            })
+        },
+        |_| Some(true),
+    )
 }
 
 #[test]
@@ -103,6 +126,8 @@ fn a_bar_proven_movable_large_area_beats_a_clamped_small_area() {
         Ok((matches!(id, 1 | 3), true))
     })
     .unwrap();
+    assert_eq!(vertical_bar_movability(&1), Some(true));
+    assert_eq!(vertical_bar_movability(&3), Some(false));
     let selected = select_primary(
         areas,
         |id| match id {
@@ -110,15 +135,7 @@ fn a_bar_proven_movable_large_area_beats_a_clamped_small_area() {
             3 => visible(100.0, 80.0),
             _ => None,
         },
-        |id| match id {
-            1 => Some(true),
-            3 => super::super::scroll_page::area_at_end(
-                Some(Some(0.25)),
-                &agent_desktop_core::Direction::Down,
-                || None,
-            ),
-            _ => None,
-        },
+        vertical_bar_movability,
     );
 
     assert_eq!(selected, Some(3));

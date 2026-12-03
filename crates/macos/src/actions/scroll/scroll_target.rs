@@ -91,17 +91,42 @@ fn window_root(element: &AXElement, deadline: Deadline) -> Result<AXElement, Ada
 /// enough when the axis has one, and costs two reads; only a barless area falls
 /// back to its content-fit geometry. Read failures stay unknown rather than clamped.
 fn movability_at_end(area: &AXElement, direction: &Direction, deadline: Deadline) -> Option<bool> {
+    let probe = deadline.capped(POSITION_PROBE_BUDGET);
+    decide_movability(
+        area,
+        direction,
+        |area, attribute| super::scroll_read::element(area, attribute, probe).map_err(|_| ()),
+        |bar| super::scroll_read::number(bar, "AXValue", probe).map_err(|_| ()),
+        |area| super::scroll_page::unbarred_at_end(area, direction, probe),
+    )
+}
+
+/// The movability decision behind `movability_at_end`, with the accessibility
+/// reads supplied by the caller. A present bar whose value reads is decisive;
+/// a present bar whose value is missing or unreadable stays unknown; only a
+/// missing bar falls back to the area's barless evidence.
+fn decide_movability<T, R, V, U>(
+    area: &T,
+    direction: &Direction,
+    mut read_bar: R,
+    mut read_value: V,
+    unbarred: U,
+) -> Option<bool>
+where
+    R: FnMut(&T, &str) -> Result<Option<T>, ()>,
+    V: FnMut(&T) -> Result<Option<f64>, ()>,
+    U: FnOnce(&T) -> Option<bool>,
+{
     let attribute = match direction {
         Direction::Up | Direction::Down => "AXVerticalScrollBar",
         Direction::Left | Direction::Right => "AXHorizontalScrollBar",
     };
-    let probe = deadline.capped(POSITION_PROBE_BUDGET);
-    match super::scroll_read::element(area, attribute, probe) {
-        Ok(Some(bar)) => match super::scroll_read::number(&bar, "AXValue", probe) {
+    match read_bar(area, attribute) {
+        Ok(Some(bar)) => match read_value(&bar) {
             Ok(value) => super::scroll_page::area_at_end(Some(value), direction, || None),
             Err(_) => None,
         },
-        Ok(None) => super::scroll_page::unbarred_at_end(area, direction, probe),
+        Ok(None) => unbarred(area),
         Err(_) => None,
     }
 }
