@@ -45,11 +45,12 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 Err(locate::stale())
             })?;
             if let Some(version) = gone_at {
-                return Ok(outcome(true, version, started, unchanged(version)));
+                return Ok(outcome(true, version, started, unchanged(version), None));
             }
         }
         let mut version = 0;
         let mut start: Option<AppModel> = None;
+        let mut final_model: Option<AppModel> = None;
         let mut changes: Option<ChangeSet> = None;
         let mut overflow = false;
         while !condition_deadline.is_expired() {
@@ -99,12 +100,14 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 let mut current = net_changes(state, base, &model);
                 current.overflow |= overflow;
                 changes = Some(current);
-                met(&model, &state.descriptions, condition)
+                let condition_met = met(&model, &state.descriptions, condition);
+                final_model = Some(model);
+                condition_met
             });
             match model {
                 Ok(true) => {
                     let changes = changes.unwrap_or_else(|| unchanged(version));
-                    return Ok(outcome(true, version, started, changes));
+                    return Ok(outcome(true, version, started, changes, final_model));
                 }
                 Ok(false) => {}
                 Err(error) if error.code == RefusalCode::Timeout => {
@@ -121,7 +124,7 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
             );
         }
         let changes = changes.unwrap_or_else(|| unchanged(version));
-        Ok(outcome(false, version, started, changes))
+        Ok(outcome(false, version, started, changes, final_model))
     }
 }
 
@@ -211,6 +214,7 @@ fn outcome(
     version: u64,
     started: std::time::Instant,
     changes: ChangeSet,
+    model: Option<AppModel>,
 ) -> WaitOutcome {
     let elapsed_ms =
         u64::try_from(now().saturating_duration_since(started).as_millis()).unwrap_or(u64::MAX);
@@ -219,6 +223,7 @@ fn outcome(
         version,
         elapsed_ms,
         changes,
+        model,
     }
 }
 

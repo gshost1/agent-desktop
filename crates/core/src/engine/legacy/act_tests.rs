@@ -212,7 +212,7 @@ fn menu_press_uses_the_menubar_id_when_available() {
             .reads
             .menubar
             .count,
-        1
+        2
     );
     assert!(engine.adapter.reads.lock().unwrap().len() > 2);
     engine

@@ -65,6 +65,14 @@ fn collect_item_ids(items: &[Item], out: &mut HashSet<NodeId>) {
     }
 }
 
+pub(crate) fn cap_records(records: Vec<Change>) -> (Vec<Change>, bool) {
+    if records.len() > MAX_RECORDS {
+        (Vec::new(), true)
+    } else {
+        (records, false)
+    }
+}
+
 impl ModelHistory {
     pub(crate) fn new() -> Self {
         Self::default()
@@ -119,12 +127,7 @@ impl ModelHistory {
         let Some(held) = self.models.iter().find(|model| model.version == version) else {
             return ChangesSince::Gone;
         };
-        let raw = diff(held, latest);
-        let (records, overflow) = if raw.len() > MAX_RECORDS {
-            (Vec::new(), true)
-        } else {
-            (raw, false)
-        };
+        let (records, overflow) = cap_records(diff(held, latest));
         ChangesSince::Changes(ChangeSet {
             from: held.version,
             to: latest.version,
