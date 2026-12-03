@@ -1,7 +1,7 @@
 use super::{DiskSessionState, SessionState};
 use crate::refs::book::memory_session_state::MemorySessionState;
 use crate::refs::refs_test_support::TempDir;
-use crate::{AppId, Deadline, NodeId, RefNumber, RefOwner, SessionError};
+use crate::{AppId, AppModel, Deadline, NodeId, RefNumber, RefOwner, SessionError};
 
 pub(super) fn app(pid: i32) -> AppId {
     AppId {
@@ -16,6 +16,17 @@ pub(super) fn owner(pid: i32, id: u64) -> RefOwner {
     RefOwner {
         app: app(pid),
         id: NodeId(id),
+    }
+}
+
+pub(super) fn model(app: &AppId, version: u64) -> AppModel {
+    AppModel {
+        app: app.clone(),
+        version,
+        windows: vec![],
+        menubar: None,
+        focused: None,
+        truncated: None,
     }
 }
 
@@ -38,10 +49,10 @@ fn exercise_session(mut state: impl SessionState) {
     assert_eq!(state.owner(RefNumber(4)), None);
 
     assert_eq!(state.cursor(&app(1)), None);
-    state.set_cursor(&app(1), 4);
+    state.record_view(&model(&app(1), 4));
     assert_eq!(state.cursor(&app(2)), None);
-    state.set_cursor(&app(2), 7);
-    state.set_cursor(&app(1), 5);
+    state.record_view(&model(&app(2), 7));
+    state.record_view(&model(&app(1), 5));
     assert_eq!(state.cursor(&renamed.app), Some(5));
     assert_eq!(state.cursor(&app(2)), Some(7));
     a_relaunched_app_with_a_reused_pid_has_no_cursor(&mut state);
@@ -108,7 +119,7 @@ fn relaunched(app: AppId) -> AppId {
 
 fn a_relaunched_app_with_a_reused_pid_has_no_cursor(state: &mut impl SessionState) {
     assert_eq!(state.cursor(&relaunched(app(1))), None);
-    state.set_cursor(&relaunched(app(1)), 2);
+    state.record_view(&model(&relaunched(app(1)), 2));
     assert_eq!(state.cursor(&app(1)), Some(5));
     assert_eq!(state.cursor(&relaunched(app(1))), Some(2));
 }

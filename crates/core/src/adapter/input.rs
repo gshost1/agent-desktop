@@ -40,6 +40,17 @@ pub trait InputOps: Send + Sync {
         Ok(())
     }
 
+    /// Sends Unicode text to an application process at its current caret, without taking focus.
+    fn type_text_for_app(
+        &self,
+        _process: crate::ProcessIdentity,
+        _text: &str,
+        _policy: crate::InteractionPolicy,
+        _lease: &InteractionLease,
+    ) -> Result<crate::ActionResult, AdapterError> {
+        Err(AdapterError::not_supported("type_text_for_app"))
+    }
+
     fn mouse_event(
         &self,
         _event: MouseEvent,

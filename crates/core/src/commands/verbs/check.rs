@@ -1,6 +1,6 @@
-use crate::{EngineAction, Reply, RoleWord, Target, VerbError};
+use crate::{EngineAction, Reply, RoleWord, VerbError};
 
-use super::{act, context::VerbContext, model_target, target, target_spec::TargetSpec};
+use super::{act, context::VerbContext, kind_check, target_spec::TargetSpec};
 
 pub fn execute(ctx: &mut VerbContext<'_>, spec: &TargetSpec) -> Result<Reply, VerbError> {
     checked(ctx, spec, true)
@@ -11,26 +11,12 @@ pub(crate) fn checked(
     spec: &TargetSpec,
     checked: bool,
 ) -> Result<Reply, VerbError> {
-    target::validate_ref(ctx, Some(spec))?;
-    let app = ctx.current_app()?;
-    let mut resolved = target::resolve(ctx, &app, spec)?;
-    let role = match spec {
-        TargetSpec::Name {
-            role: Some(role), ..
-        } => Some(*role),
-        TargetSpec::Menu(_) => None,
-        _ => {
-            let id = model_target::node_id(ctx, &app, resolved)?;
-            let result = ctx.engine.model(&app, None, ctx.deadline);
-            let model = ctx.result(result, Some(&app))?;
-            resolved = Target::Id { id };
-            model_target::control_at(&model, id).map(|control| control.role)
-        }
-    };
-    let action = if matches!(role, Some(RoleWord::Disclosure | RoleWord::Row)) {
+    let (app, target, role) =
+        kind_check::resolve_control(ctx, spec, kind_check::ControlKind::Check { checked })?;
+    let action = if matches!(role, RoleWord::Disclosure | RoleWord::Row) {
         EngineAction::Expand { expanded: checked }
     } else {
         EngineAction::SetChecked { checked }
     };
-    act::single(ctx, &app, &resolved, &action)
+    act::single(ctx, &app, &target, &action)
 }

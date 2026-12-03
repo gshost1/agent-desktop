@@ -50,6 +50,27 @@ pub(super) fn deliver(
     delivery_for::result(&live.info.name, result)
 }
 
+pub(super) fn deliver_text(
+    adapter: &dyn PlatformAdapter,
+    live: &LiveApp,
+    text: &str,
+    lease: &InteractionLease,
+) -> Result<Delivery, EngineError> {
+    let instance = live.info.process_instance.as_deref().ok_or_else(|| {
+        AdapterError::new(
+            ErrorCode::AppUnresponsive,
+            "No application process identity",
+        )
+        .unsent()
+    })?;
+    let process = ProcessIdentity::new(live.info.pid, instance);
+    let policy = CommandContext::default().physical_input_policy();
+    delivery_for::result(
+        &live.info.name,
+        adapter.type_text_for_app(process, text, policy, lease),
+    )
+}
+
 pub(super) fn prepare(
     adapter: &dyn PlatformAdapter,
     live: &LiveApp,

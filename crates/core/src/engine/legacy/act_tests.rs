@@ -223,27 +223,30 @@ fn menu_press_uses_the_menubar_id_when_available() {
 }
 
 #[test]
-fn menu_path_refusals_preserve_codes_without_dispatching_a_press() {
+fn action_refusals_after_locating_carry_the_target_and_operation() {
     let _home = LegacyHome::new();
     let (engine, app, deadline) = fixture();
-    let target = Target::Locate {
-        locator: menu_path(),
+    let locator = EngineLocator::Match {
+        name: Some("Run".into()),
+        role: None,
+        text: None,
+        within: None,
+        nth: None,
+        after: None,
     };
-    for (kind, code) in [
-        ("menu_path_not_found", RefusalCode::MenuPathNotFound),
-        ("target_disabled", RefusalCode::ElementDisabled),
-        ("menu_path_ambiguous", RefusalCode::LocateAmbiguous),
-    ] {
-        engine.adapter.seams.lock().unwrap().menu_result = Some(Err(refused(kind)));
-        let error = engine.act(&app, &target, &click(), &deadline).unwrap_err();
-        assert_eq!(error.code, code);
-        assert_eq!(error.details.unwrap()["kind"], kind);
-        let seams = engine.adapter.seams.lock().unwrap();
-        assert!(seams.menu_result.is_none());
-        assert!(seams.menus.is_empty());
-        assert!(engine.adapter.actions.lock().unwrap().is_empty());
-    }
-    assert_eq!(*engine.adapter.reads.lock().unwrap(), ["w-1", "w-1", "w-1"]);
+    let id = engine.locate(&app, &locator, &deadline).unwrap()[0];
+    let action = EngineAction::Click {
+        count: 2,
+        button: PointerButton::Right,
+    };
+    let error = engine
+        .act(&app, &Target::Locate { locator }, &action, &deadline)
+        .unwrap_err();
+    assert_eq!(error.code, RefusalCode::ActionNotSupported);
+    let details = error.details.unwrap();
+    assert_eq!(details["node_id"], id.0);
+    assert_eq!(details["operation"], "right-click");
+    assert!(engine.adapter.actions.lock().unwrap().is_empty());
 }
 
 #[test]

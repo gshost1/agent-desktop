@@ -2,6 +2,7 @@ use super::ref_number::RefNumber;
 use super::ref_owner::RefOwner;
 use super::session_error::SessionError;
 use crate::contract::app_id::AppId;
+use crate::contract::app_model::AppModel;
 
 /// What one session (one caller) keeps between commands.
 ///
@@ -11,7 +12,7 @@ use crate::contract::app_id::AppId;
 /// dropped, so two commands of one session never hand out the same number, and a command that fails before
 /// `commit` leaves the stored session as it was.
 ///
-/// Identity: a node is keyed by its app's `pid` and its `NodeId`; the app's name and bundle id are carried for
+/// Identity: a node is keyed by its app's `pid`, `started_ms` and `NodeId`; the app's name and bundle id are carried for
 /// display and never change which number a node has. Cursors are keyed by `pid` and `started_ms`, so an app
 /// relaunched under a reused pid starts without a cursor.
 pub trait SessionState {
@@ -24,12 +25,27 @@ pub trait SessionState {
     fn existing(&self, owner: &RefOwner) -> Option<RefNumber>;
     /// The node a ref names, or `None` for a number this session never gave.
     fn owner(&self, number: RefNumber) -> Option<RefOwner>;
+    /// The most recent role and name printed for a ref, without mutable control state.
+    fn ref_identity(&self, _number: RefNumber) -> Option<String> {
+        None
+    }
+    fn remember_ref_identity(&mut self, _number: RefNumber, _identity: String) {}
     /// The model version this caller last saw of this app.
     fn cursor(&self, app: &AppId) -> Option<u64>;
-    fn set_cursor(&mut self, app: &AppId, version: u64);
+    /// Records the exact model this caller was shown and moves its cursor to that model's version.
+    fn record_view(&mut self, model: &AppModel);
+    /// The model the caller was shown at exactly this version, when it is still held.
+    fn model(&self, _app: &AppId, _version: u64) -> Option<AppModel> {
+        None
+    }
+    /// The newest model this caller was shown for this app instance, when it is still held.
+    fn latest_model(&self, _app: &AppId) -> Option<AppModel> {
+        None
+    }
     /// The app of the last view printed to this caller.
     fn current_app(&self) -> Option<AppId>;
     fn set_current_app(&mut self, app: &AppId);
+    fn clear_current_app(&mut self) {}
     /// Pinned notes, oldest first.
     fn notes(&self) -> Vec<String>;
     /// Pins a note and returns how many are now kept; the oldest go while there are already `MAX_NOTES`.

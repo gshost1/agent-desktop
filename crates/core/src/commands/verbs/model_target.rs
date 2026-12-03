@@ -71,7 +71,10 @@ fn locate_one(
         EngineLocator::MenuPath { segments } => (segments.join(" > "), None),
     };
     let result = ctx.engine.locate(app, &locator, ctx.deadline);
-    let ids = ctx.result(result, Some(app))?;
+    let target = Target::Locate {
+        locator: locator.clone(),
+    };
+    let ids = ctx.result_for_target(result, Some(app), Some(&target))?;
     match ids.as_slice() {
         [] => Err(VerbError::new(
             "locate_not_found",
@@ -91,7 +94,9 @@ fn locate_one(
                 "locate_ambiguous",
                 format!("{} controls match {name:?}", many.len()),
             );
-            error.add_candidates(ctx.session, app, many.to_vec());
+            error.hint = Some("add nth N or in \"<text near it>\"".into());
+            let model = ctx.engine.model(app, None, ctx.deadline).ok();
+            error.add_candidates(ctx.session, app, many.to_vec(), model.as_ref());
             Err(error)
         }
     }

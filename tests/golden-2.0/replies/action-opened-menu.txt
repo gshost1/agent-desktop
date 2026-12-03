@@ -1,0 +1,3 @@
+ok click [e1 button Save]
+opened menu "Format":
+  [e2 menuitem Bold] [e3 menuitem Copy Style (disabled)]

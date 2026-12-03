@@ -114,6 +114,20 @@ fn snapshot_refs_are_session_wide_and_move_the_action_cursor() {
             8,
             None,
         ),
+        record(
+            EngineCall::Observe {
+                app: first.clone(),
+                window: None,
+                since: Some(7),
+            },
+            {
+                let mut observation =
+                    observation(&first, vec![control(12, "Save", RoleWord::Button)]);
+                observation.model.version = 8;
+                observation
+            },
+        ),
+        observed(&other, None, vec![control(12, "Do", RoleWord::Button)]),
         observed(&other, None, vec![control(12, "Do", RoleWord::Button)]),
     ]);
     let mut state = MemorySessionState::new();
@@ -233,5 +247,115 @@ fn open_lists_other_apps_when_one_window_lookup_fails() {
         assert_eq!(entry["windows"][0]["id"], 10);
         assert!(entry.get("error").is_none());
     }
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn a_surface_stale_ref_tail_moves_the_cursor_without_changing_the_app() {
+    let app = app(1, "Editor");
+    let mut tail = observation(&app, vec![control(12, "Save", RoleWord::Button)]);
+    tail.model.version = 9;
+    tail.changes = Some(crate::ChangesSince::Gone);
+    let engine = replay(vec![record(
+        EngineCall::Observe {
+            app: app.clone(),
+            window: None,
+            since: Some(7),
+        },
+        tail,
+    )]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.seed_cursor(&app, 7);
+    let deadline = Deadline::standard().unwrap();
+    let mut ctx = context(&engine, &mut state, &deadline);
+    let error = Verb::Click {
+        target: TargetSpec::Ref("e1".into()),
+        double: false,
+        right: false,
+    }
+    .execute(&mut ctx)
+    .unwrap_err();
+    assert_eq!(error.code, "stale_ref");
+    assert!(error.text().contains("app \"Editor\" window \"Window\""));
+    assert_eq!(ctx.session.cursor(&app), Some(9));
+    assert_eq!(ctx.session.current_app(), Some(app));
+    assert_eq!(engine.remaining(), 0);
+}
+
+#[test]
+fn an_engine_stale_ref_tail_moves_the_cursor_without_changing_the_app() {
+    let app = app(1, "Editor");
+    let target = Target::Id { id: NodeId(12) };
+    let click = EngineAction::Click {
+        count: 1,
+        button: PointerButton::Left,
+    };
+    let mut tail = observation(&app, vec![control(13, "Open", RoleWord::Button)]);
+    tail.model.version = 9;
+    tail.changes = Some(crate::ChangesSince::Changes(crate::ChangeSet {
+        from: 7,
+        to: 9,
+        records: vec![],
+        churn: vec![],
+        overflow: false,
+    }));
+    let engine = replay(vec![
+        record(
+            EngineCall::Model {
+                app: app.clone(),
+                window: None,
+            },
+            observation(&app, vec![control(12, "Save", RoleWord::Button)]).model,
+        ),
+        RecordedCall {
+            call: EngineCall::Act {
+                app: app.clone(),
+                target: target.clone(),
+                action: click,
+            },
+            result: RecordedResult::Err {
+                error: EngineError {
+                    code: RefusalCode::StaleRef,
+                    message: "the element is gone".into(),
+                    candidates: vec![],
+                    details: None,
+                },
+            },
+        },
+        record(
+            EngineCall::Observe {
+                app: app.clone(),
+                window: None,
+                since: Some(7),
+            },
+            tail,
+        ),
+    ]);
+    let mut state = MemorySessionState::new();
+    state.set_current_app(&app);
+    state.seed_cursor(&app, 7);
+    let number = state.number(&crate::RefOwner {
+        app: app.clone(),
+        id: NodeId(12),
+    });
+    state.remember_ref_identity(number, "[e1 button Save]".into());
+    let deadline = Deadline::standard().unwrap();
+    let mut ctx = context(&engine, &mut state, &deadline);
+    let error = Verb::Click {
+        target: TargetSpec::Ref("e1".into()),
+        double: false,
+        right: false,
+    }
+    .execute(&mut ctx)
+    .unwrap_err();
+    assert_eq!(error.code, "stale_ref");
+    assert_eq!(error.message, "e1 is gone (was [e1 button Save])");
+    let text = error.text();
+    assert!(text.contains("app \"Editor\" window \"Window\""), "{text}");
+    assert!(text.contains("[e2 button Open]"), "{text}");
+    assert!(!text.contains("no visible page change"), "{text}");
+    assert_eq!(ctx.session.cursor(&app), Some(9));
+    assert_eq!(ctx.session.current_app(), Some(app));
     assert_eq!(engine.remaining(), 0);
 }

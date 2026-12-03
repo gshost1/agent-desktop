@@ -1,4 +1,4 @@
-use super::{app_state::LegacyAppState, legacy_engine::refusal, locate, model_walk};
+use super::{app_state::LegacyAppState, legacy_engine::refusal, locate, model_walk, option_match};
 use crate::{
     Action, AppModel, Deadline, Direction, DragParams, EngineAction, EngineError, KeyCombo,
     Modifier, NodeId, PlatformAdapter, Point, PointerButton, RefEntry, RefusalCode, ScrollTo,
@@ -18,14 +18,19 @@ pub(super) fn action(
             (3, PointerButton::Left) => Action::TripleClick,
             (1, PointerButton::Right) => Action::RightClick,
             _ => {
-                return Err(unsupported(
+                return Err(unsupported_for(
                     "Click count and button combination is not supported",
+                    id,
+                    request,
                 ));
             }
         },
         EngineAction::Fill { text } => Action::SetValue(text.clone()),
         EngineAction::Type { text } => Action::TypeText(text.clone()),
-        EngineAction::Select { option } => Action::Select(option.clone()),
+        EngineAction::Select { option } => {
+            let selected = validate_option(model, id, option, request)?;
+            Action::Select(selected)
+        }
         EngineAction::SetChecked { checked: true } => Action::Check,
         EngineAction::SetChecked { checked: false } => Action::Uncheck,
         EngineAction::Expand { expanded: true } => Action::Expand,
@@ -51,22 +56,65 @@ pub(super) fn action(
         EngineAction::Drag { to } => {
             let end = locate::resolve(model, &state.descriptions, to)?;
             if model_walk::window_of(model, id) != model_walk::window_of(model, end) {
-                return Err(unsupported(
+                return Err(unsupported_for(
                     "Cross-window drag requires a fresh drop target",
+                    id,
+                    request,
                 ));
             }
             Action::Drag(DragParams {
-                from: drag_point(entry(state, id)?)?,
-                to: drag_point(entry(state, end)?)?,
+                from: drag_point(entry_for(state, id, request)?)
+                    .map_err(|error| targeted(error, id, request))?,
+                to: drag_point(entry_for(state, end, request)?)
+                    .map_err(|error| targeted(error, end, request))?,
                 duration_ms: None,
                 drop_delay_ms: None,
             })
         }
         EngineAction::SelectText { .. } => {
-            return Err(unsupported("Selecting text is not supported"));
+            return Err(unsupported_for(
+                "Selecting text is not supported",
+                id,
+                request,
+            ));
         }
     };
     Ok((id, mapped))
+}
+
+fn validate_option(
+    model: &AppModel,
+    id: NodeId,
+    option: &str,
+    request: &EngineAction,
+) -> Result<String, EngineError> {
+    let Some(control) = model_walk::control(model, id) else {
+        return Ok(option.to_owned());
+    };
+    let Some(options) = control.state.options.as_ref() else {
+        return Ok(option.to_owned());
+    };
+    let matches = option_match::matching(options, option);
+    if let [selected] = matches.as_slice() {
+        return Ok(selected.clone());
+    }
+    let (code, details) = if matches.is_empty() {
+        (
+            RefusalCode::OptionUnavailable,
+            serde_json::json!({ "option": option, "options": options }),
+        )
+    } else {
+        (
+            RefusalCode::OptionAmbiguous,
+            serde_json::json!({ "option": option, "matches": matches }),
+        )
+    };
+    let mut error = refusal(
+        code,
+        "the requested option is not a single available choice",
+    );
+    error.details = Some(details);
+    Err(targeted(error, id, request))
 }
 
 pub(super) fn entry(state: &LegacyAppState, id: NodeId) -> Result<&RefEntry, EngineError> {
@@ -78,8 +126,29 @@ pub(super) fn entry(state: &LegacyAppState, id: NodeId) -> Result<&RefEntry, Eng
         .ok_or_else(|| unsupported("Element is not actionable"))
 }
 
+pub(super) fn entry_for<'a>(
+    state: &'a LegacyAppState,
+    id: NodeId,
+    action: &EngineAction,
+) -> Result<&'a RefEntry, EngineError> {
+    if !state.table.knows(id) {
+        return Err(locate::stale());
+    }
+    state
+        .entry(id)
+        .ok_or_else(|| unsupported_for("Element is not actionable", id, action))
+}
+
 pub(super) fn unsupported(message: &str) -> EngineError {
     refusal(RefusalCode::ActionNotSupported, message)
+}
+
+pub(super) fn unsupported_for(message: &str, id: NodeId, action: &EngineAction) -> EngineError {
+    targeted(unsupported(message), id, action)
+}
+
+pub(super) fn targeted(error: EngineError, id: NodeId, action: &EngineAction) -> EngineError {
+    crate::actions::engine_action_operation::with_action_context(error, Some(id), action)
 }
 
 fn drag_point(entry: &RefEntry) -> Result<Point, EngineError> {

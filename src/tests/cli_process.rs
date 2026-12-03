@@ -1,6 +1,9 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+
+#[path = "reply_golden_cases.rs"]
+mod reply_golden_cases;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
@@ -142,9 +145,10 @@ fn reports_exit_codes_for_engine_and_usage_errors() {
         .unwrap();
     assert_eq!(resident.status.code(), Some(2));
     assert_eq!(
-        String::from_utf8(resident.stderr).unwrap(),
-        "error usage: engine \"resident\" is not built yet\n"
+        String::from_utf8(resident.stdout).unwrap(),
+        "error usage: engine \"resident\" is not built yet\nhint: deskref --help\n"
     );
+    assert!(resident.stderr.is_empty());
 
     if !cfg!(target_os = "macos") {
         let legacy = deskref()
@@ -197,6 +201,19 @@ fn script(text: &str, engine: &str) -> Output {
         .write_all(text.as_bytes())
         .unwrap();
     child.wait_with_output().unwrap()
+}
+
+#[test]
+fn do_accepts_a_single_step_without_stdin() {
+    let output = deskref()
+        .args(["do", "note", "one", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    let value = reply(&output);
+    assert_eq!(value["data"]["steps"].as_array().unwrap().len(), 1);
+    assert_eq!(value["data"]["steps"][0]["command"], "note");
+    assert_eq!(value["data"]["steps"][0]["data"]["notes"], json!(["one"]));
 }
 
 #[test]
@@ -298,14 +315,14 @@ fn do_shares_the_ref_book_and_reports_the_first_failed_step() {
     assert_eq!(output.status.code(), Some(1));
     let value = reply(&output);
     assert_eq!(value["error"]["code"], "stale_ref");
-    let steps = value["error"]["details"]["steps"].as_array().unwrap();
-    assert_eq!(steps.len(), 3);
+    assert_eq!(value["error"]["details"]["failed_step"], 3);
+    let steps = value["error"]["details"]["steps_done"].as_array().unwrap();
+    assert_eq!(steps.len(), 2);
     assert_eq!(
-        steps[0]["data"]["view"]["windows"][0]["body"]["items"][0]["ref"],
+        steps[0]["view"]["windows"][0]["body"]["items"][0]["ref"],
         "e1"
     );
-    assert_eq!(steps[1]["data"]["notes"], json!(["remember this"]));
-    assert_eq!(steps[2]["error"]["code"], "stale_ref");
+    assert_eq!(steps[1]["notes"], json!(["remember this"]));
 }
 
 #[test]

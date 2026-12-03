@@ -1,0 +1,1 @@
+error target_kind: check takes a checkbox, switch, menu item, disclosure or row, not a button

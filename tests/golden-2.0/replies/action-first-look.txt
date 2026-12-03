@@ -1,0 +1,5 @@
+ok click [e1 button Save]
+first look: full view
+app "Editor" window "Report"
+[e1 button Save]
+-- 1 line, 17 chars, all shown
