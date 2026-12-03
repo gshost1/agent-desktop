@@ -6,6 +6,7 @@ pub(crate) mod menu_close_deadline;
 pub(crate) mod menu_delivery;
 pub(crate) mod menu_final_press;
 pub(crate) mod menu_level;
+pub(crate) mod menu_level_hydration;
 pub(crate) mod menu_open_gate;
 pub(crate) mod menu_open_outcome;
 pub(crate) mod menu_open_state;

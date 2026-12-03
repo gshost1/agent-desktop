@@ -2,7 +2,7 @@ use super::menu_close_deadline::close_deadline;
 use super::menu_level::{MenuLevel, submenu_of};
 use super::menu_open_outcome::OpenOutcome;
 use super::menu_open_state::{self, MenuOpenState};
-use super::menu_open_wait::{OPEN_POLL, OPEN_WAIT, OpenTarget, wait_for_open};
+use super::menu_open_wait::{OpenTarget, wait_for_open};
 use super::menu_path_errors as errors;
 use super::menu_segment_walk::{SegmentLevel, walk_path};
 use super::menu_segment_walk_outcome::SegmentWalkOutcome;
@@ -168,17 +168,13 @@ fn reread_after_open(
     deadline: Deadline,
 ) -> Result<SegmentLevel<AXElement>, AdapterError> {
     let started = Instant::now();
-    loop {
-        let level = read_level(item, deadline)?;
-        let waited = started.elapsed();
-        if !super::menu_segment_walk::needs_hydration(&level.titles, segment)
-            || waited >= OPEN_WAIT
-            || deadline.remaining() <= OPEN_POLL
-        {
-            return Ok(level);
-        }
-        std::thread::sleep(OPEN_POLL);
-    }
+    super::menu_level_hydration::hydrate_missing_segment(
+        segment,
+        deadline,
+        || read_level(item, deadline),
+        || started.elapsed(),
+        std::thread::sleep,
+    )
 }
 
 /// Closes a menu the walk opened, on a budget of its own: the request's deadline may already be spent by the
