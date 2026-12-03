@@ -13,4 +13,4 @@ expect_line "$step_out" '^--pointer +Let this command move the real pointer'
 step ok --version
 expect_line "$step_out" '^deskref [0-9]+\.[0-9]+\.[0-9]+([+-][^ ]+)?$'
 step usage not-a-deskref-verb
-expect_line "$step_err" '^error usage: '
+expect_line "$step_out" '^error usage: '

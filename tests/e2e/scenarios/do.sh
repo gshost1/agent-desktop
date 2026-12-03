@@ -42,7 +42,7 @@ note "five"
 note "six"
 STEPS
 json_check field "$reply_out" data.steps.0.data.receipt '"ok note (1 of 5)"'
-json_check field "$reply_out" data.steps.5.data.receipt '"ok note (5 of 5)"'
+json_check field "$reply_out" data.steps.5.data.receipt '"ok note (5 of 5); dropped \"one\""'
 json_check field "$reply_out" data.steps.5.data.notes '["two","three","four","five","six"]'
 step_json ok snap --app "$fixture"
 json_check field "$reply_out" data.notes '["two","three","four","five","six"]'

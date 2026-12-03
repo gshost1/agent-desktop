@@ -36,7 +36,7 @@ oracle_fixture twin '"idle"'
 json_check length "$reply_out" error.details.candidates 2
 text_step text_replies locate_ambiguous click twin-control --app "$fixture"
 oracle_fixture twin '"idle"'
-text_line text_replies '^error locate_ambiguous: .*candidates:.*e[0-9]+.*e[0-9]+' "$reply_out" "$reply_err"
+text_line text_replies '^error locate_ambiguous: 2 controls match "twin-control": \[e[0-9]+ button twin-control\], \[e[0-9]+ button twin-control\]' "$reply_out"
 refusal window_not_found open "$fixture" --window 999
 oracle_ax com.agentdesktop.fixture windowCount 1
 refusal usage click
