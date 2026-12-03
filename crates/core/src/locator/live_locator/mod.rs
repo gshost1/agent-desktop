@@ -51,6 +51,7 @@ mod resolve;
 mod resolve_errors;
 mod row_proof;
 mod row_reading;
+mod scan_candidate;
 mod select;
 mod selection_completeness;
 mod validate;
@@ -100,6 +101,8 @@ pub(crate) use resolve::{
     resolve_query_keeping_observed_matches,
 };
 pub(crate) use row_reading::RowReading;
+pub(crate) use scan_candidate::admits_candidate;
+pub use scan_candidate::{ScanCandidate, column_children_duplicate};
 pub(crate) use select::is_exact_name;
 pub use validate::{validate_query, validate_request};
 

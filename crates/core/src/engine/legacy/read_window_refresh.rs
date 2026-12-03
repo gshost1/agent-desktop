@@ -33,17 +33,7 @@ pub(super) fn refresh_locator(
     refresh_or_default_scanned(adapter, app, state, window, deadline, scan)
 }
 
-pub(super) fn refresh_or_default(
-    adapter: &dyn PlatformAdapter,
-    app: &LiveApp,
-    state: &mut LegacyAppState,
-    window: Option<NodeId>,
-    deadline: Deadline,
-) -> Result<AppModel, EngineError> {
-    refresh_or_default_scanned(adapter, app, state, window, deadline, None)
-}
-
-fn refresh_or_default_scanned(
+pub(super) fn refresh_or_default_scanned(
     adapter: &dyn PlatformAdapter,
     app: &LiveApp,
     state: &mut LegacyAppState,

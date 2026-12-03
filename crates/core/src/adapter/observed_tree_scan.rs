@@ -2,7 +2,7 @@ use crate::locator::live_locator::{
     DeferredRowScan, DeferredScanOutcome, LocatorStats, ObservationSource, ObservedSubtree,
     ObservedTree,
 };
-use crate::{AccessibilityNode, AdapterError};
+use crate::{AccessibilityNode, AdapterError, ScanCandidate};
 use std::sync::Arc;
 
 pub(crate) fn observed_tree(
@@ -65,7 +65,7 @@ fn scan_deferred(
         let summary = scan_summary(&row, scan);
         complete &= !summary.3;
         tier_zero += summary.1;
-        let needed = scan.matches_needed();
+        let needed = scan.match_cap();
         let first_target = target_index;
         target_index += summary.0;
         let first_scope = scope_index;
@@ -81,7 +81,7 @@ fn scan_deferred(
     if stats.reads.locator_scan == DeferredScanOutcome::NotRequested {
         stats.reads.locator_scan = if !complete {
             DeferredScanOutcome::Incomplete
-        } else if scan.nth().is_none() && tier_zero >= 2 {
+        } else if !scan.scoped() && scan.nth().is_none() && tier_zero >= 2 {
             DeferredScanOutcome::AmbiguousEarlyExit
         } else {
             DeferredScanOutcome::Complete
@@ -102,18 +102,15 @@ fn scan_deferred(
 }
 
 fn scan_summary(node: &AccessibilityNode, scan: &DeferredRowScan) -> (usize, usize, usize, bool) {
-    let target = scan
-        .matches_target(
-            &node.role,
-            node.identity.name.as_deref(),
-            node.identity.value.as_deref(),
-        )
-        .is_some() as usize;
-    let tier_zero = scan.is_tier_zero(
+    let candidate = ScanCandidate::for_role(&node.role);
+    let rank = scan.matches_candidate(
+        candidate,
         &node.role,
         node.identity.name.as_deref(),
         node.identity.value.as_deref(),
-    ) as usize;
+    );
+    let target = rank.is_some() as usize;
+    let tier_zero = (rank == Some(0)) as usize;
     let scope = scan.matches_scope(
         node.identity.name.as_deref(),
         node.identity.value.as_deref(),

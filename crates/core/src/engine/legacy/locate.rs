@@ -6,6 +6,7 @@ use super::{
     model_walk::{self, ModelNode},
     name_match::{normalize, rank, scope_rank},
 };
+use crate::locator::live_locator::ScanCandidate;
 use crate::{AppModel, EngineError, EngineLocator, NodeId, RefusalCode, RoleWord, Target};
 use std::collections::BTreeMap;
 
@@ -118,14 +119,25 @@ pub(super) fn candidates(
         {
             return;
         }
+        let candidate = match node {
+            ModelNode::Control(_) => ScanCandidate::Control,
+            ModelNode::Text(_) => ScanCandidate::Text,
+            ModelNode::Block(_) => ScanCandidate::Other,
+        };
+        if !crate::locator::live_locator::admits_candidate(
+            name.as_deref(),
+            role.as_deref(),
+            text.as_deref(),
+            candidate,
+        ) {
+            return;
+        }
         let control = match node {
             ModelNode::Control(control) => control,
             ModelNode::Text(item)
-                if name.is_none()
-                    && role.is_none()
-                    && text
-                        .as_ref()
-                        .is_some_and(|text| scope_rank(&item.text, None, text).is_some()) =>
+                if text
+                    .as_ref()
+                    .is_some_and(|text| scope_rank(&item.text, None, text).is_some()) =>
             {
                 tiers[0].push(item.id);
                 return;

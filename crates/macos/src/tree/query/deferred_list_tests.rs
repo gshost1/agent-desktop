@@ -37,6 +37,7 @@ fn list_of_unread_rows() -> DeferredList {
     rows.total_count = 3000;
     DeferredList {
         path: Vec::new(),
+        role: Some("AXTable".into()),
         children: rows,
         depths: (1, 0),
         viewport: None,

@@ -16,6 +16,7 @@ pub(super) fn scan_node(
     scan: &DeferredRowScan,
     deadline: std::time::Instant,
     usage: &mut crate::tree::observation_usage::ObservationUsage,
+    parent_role: Option<&str>,
 ) -> ScanNode {
     if !usage.claim_node() {
         return ScanNode::failed();
@@ -75,10 +76,15 @@ pub(super) fn scan_node(
         usage,
         &mut complete,
     );
+    let canonical = role
+        .as_deref()
+        .map(|role| crate::tree::roles::ax_role_and_subrole_to_str(role, subrole.as_deref()));
     let mut children = Vec::new();
-    if role.as_deref() != Some("AXColumn") {
+    let duplicate_column =
+        canonical == Some("column") && agent_desktop_core::column_children_duplicate(parent_role);
+    if !duplicate_column {
         for child in child_elements {
-            children.push(scan_node(&child, scan, deadline, usage));
+            children.push(scan_node(&child, scan, deadline, usage, canonical));
         }
     } else {
         drop(child_elements);

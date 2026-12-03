@@ -7,7 +7,7 @@ fn scan_for(name: &str, nth: Option<u32>) -> DeferredRowScan {
         text: None,
         block_label: None,
         scope_texts: Vec::new(),
-        within_path: None,
+        scoped: false,
         nth,
     }
 }
@@ -36,16 +36,6 @@ fn rows_impossible_only_for_menuitem_role() {
 }
 
 #[test]
-fn disjoint_within_path_skips_but_containing_paths_do_not() {
-    let mut scan = scan_for("Save", None);
-    scan.within_path = Some(vec![0, 2]);
-    assert!(scan.outside_scope(&[1, 0]));
-    assert!(scan.outside_scope(&[0, 3]));
-    assert!(!scan.outside_scope(&[0, 2, 4]));
-    assert!(!scan.outside_scope(&[0]));
-}
-
-#[test]
 fn two_chrome_tier_zero_matches_skip_every_deferred_list_without_nth() {
     let scan = scan_for("Save", None);
     let matches = vec![vec![0], vec![2]];
@@ -66,4 +56,39 @@ fn nth_tier0_before_deferred_list_skips_later_tables() {
 fn matches_needed_is_two_for_uniqueness_and_nth_for_indexed_choice() {
     assert_eq!(scan_for("Save", None).matches_needed(), 2);
     assert_eq!(scan_for("Save", Some(4)).matches_needed(), 4);
+}
+
+#[test]
+fn platform_roles_are_compared_in_the_contract_role_vocabulary() {
+    for (platform, contract) in [
+        ("textfield", "textbox"),
+        ("radiobutton", "radio"),
+        ("combobox", "select"),
+        ("incrementor", "stepper"),
+    ] {
+        let mut scan = scan_for("Save", None);
+        scan.role = Some(contract.into());
+        assert!(
+            scan.is_tier_zero(platform, Some("Save"), None),
+            "{platform} must match {contract}"
+        );
+    }
+}
+
+#[test]
+fn scoped_locators_never_skip_lists_on_match_counts_or_positions() {
+    let mut scan = scan_for("Save", None);
+    scan.scoped = true;
+    let matches = vec![vec![0], vec![2]];
+    assert!(!scan.skips_list(&[3], &matches));
+    scan.nth = Some(2);
+    assert!(!scan.skips_list(&[3], &matches));
+}
+
+#[test]
+fn scoped_locators_retain_every_match_but_unscoped_locators_stop_at_the_proof() {
+    let mut scan = scan_for("Save", None);
+    assert_eq!(scan.match_cap(), 2);
+    scan.scoped = true;
+    assert_eq!(scan.match_cap(), usize::MAX);
 }

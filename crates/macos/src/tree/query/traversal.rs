@@ -164,6 +164,7 @@ impl LocatorTraversal {
             self.usage.claim_edges(loaded_child_count);
             self.deferred.push_back(DeferredList {
                 path: path.to_vec(),
+                role: read.attrs.role.clone(),
                 children: read.child_read,
                 depths: (child_logical_depth, raw_depth),
                 viewport: crate::tree::element_bounds::clipped_viewport(

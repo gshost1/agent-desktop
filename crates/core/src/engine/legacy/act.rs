@@ -359,6 +359,10 @@ mod deadline_tests;
 mod truncated_tests;
 
 #[cfg(test)]
+#[path = "act_scan_tests.rs"]
+mod scan_tests;
+
+#[cfg(test)]
 #[path = "act_drag_tests.rs"]
 mod drag_tests;
 

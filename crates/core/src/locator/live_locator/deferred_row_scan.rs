@@ -1,4 +1,5 @@
-use crate::{Anchor, EngineLocator, Target};
+use super::scan_candidate::{ScanCandidate, admits_candidate};
+use crate::{Anchor, EngineLocator, RoleWord, Target};
 use std::sync::Arc;
 
 /// Platform-neutral evidence a deferred-row scan must gather for one locate or
@@ -12,7 +13,7 @@ pub struct DeferredRowScan {
     pub(crate) text: Option<String>,
     pub(crate) block_label: Option<String>,
     pub(crate) scope_texts: Vec<String>,
-    pub(crate) within_path: Option<Vec<usize>>,
+    pub(crate) scoped: bool,
     pub(crate) nth: Option<u32>,
 }
 
@@ -26,7 +27,7 @@ impl DeferredRowScan {
                 text: None,
                 block_label: Some(label.clone()),
                 scope_texts: Vec::new(),
-                within_path: None,
+                scoped: false,
                 nth: None,
             })),
             Target::Id { .. } => None,
@@ -59,7 +60,7 @@ impl DeferredRowScan {
             text: text.clone(),
             block_label: None,
             scope_texts,
-            within_path: None,
+            scoped: within.is_some() || after.is_some(),
             nth: nth.or(after.as_ref().map(|_| 1)),
         }))
     }
@@ -84,22 +85,16 @@ impl DeferredRowScan {
         })
     }
 
-    /// Whether a list cannot hold the target because the scoped subtree and
-    /// the list are disjoint. The paths share the platform's child-index
-    /// document order; either may contain the other, but they must meet.
-    pub fn outside_scope(&self, list_path: &[usize]) -> bool {
-        self.within_path.as_deref().is_some_and(|scope| {
-            !path_starts_with(scope, list_path) && !path_starts_with(list_path, scope)
-        })
-    }
-
     /// Sound early exits available before a deferred list is scanned. Tier-0
     /// paths are exact normalized target names already proven in the chrome,
     /// in document order. Without `nth`, two are an ambiguity proof. With
     /// `nth`, matches after the selected document position cannot change it.
     pub fn skips_list(&self, list_path: &[usize], chrome_tier0: &[Vec<usize>]) -> bool {
-        if self.rows_impossible() || self.outside_scope(list_path) {
+        if self.rows_impossible() {
             return true;
+        }
+        if self.scoped {
+            return false;
         }
         if self.nth.is_none() && chrome_tier0.len() >= 2 {
             return true;
@@ -123,10 +118,11 @@ impl DeferredRowScan {
         name: Option<&str>,
         value: Option<&str>,
     ) -> Option<usize> {
-        if let Some(expected) = &self.role
-            && !role.eq_ignore_ascii_case(expected)
-        {
-            return None;
+        if let Some(expected) = &self.role {
+            let actual = RoleWord::from_platform_role(role).as_str();
+            if !actual.eq_ignore_ascii_case(expected) {
+                return None;
+            }
         }
         if let Some(label) = &self.block_label {
             return (name.is_some_and(|name| normalize(name) == normalize(label))).then_some(0);
@@ -146,6 +142,35 @@ impl DeferredRowScan {
         self.matches_target(role, name, value) == Some(0)
     }
 
+    /// Whether resolution may consider this candidate kind for the target.
+    pub fn admits(&self, candidate: ScanCandidate) -> bool {
+        admits_candidate(
+            self.name.as_deref(),
+            self.role.as_deref(),
+            self.text.as_deref(),
+            candidate,
+        )
+    }
+
+    /// Whether containment is part of the target. Until the scan proves the
+    /// scoped subtree's platform path, count-based short-circuiting is unsafe.
+    pub fn scoped(&self) -> bool {
+        self.scoped
+    }
+
+    /// Match evidence only when this candidate kind is one resolution uses.
+    pub fn matches_candidate(
+        &self,
+        candidate: ScanCandidate,
+        role: &str,
+        name: Option<&str>,
+        value: Option<&str>,
+    ) -> Option<usize> {
+        (self.is_block_scan() || self.admits(candidate))
+            .then(|| self.matches_target(role, name, value))
+            .flatten()
+    }
+
     pub fn matches_scope(&self, name: Option<&str>, value: Option<&str>) -> bool {
         !self.scope_texts.is_empty()
             && self
@@ -162,6 +187,17 @@ impl DeferredRowScan {
             .and_then(|nth| usize::try_from(nth).ok())
             .unwrap_or(2)
             .max(1)
+    }
+
+    /// How many scan matches may be retained before hydration decisions.
+    /// Scoped locators keep every match because containment has not yet been
+    /// proven, so an out-of-scope prefix cannot hide the scoped match.
+    pub fn match_cap(&self) -> usize {
+        if self.scoped {
+            usize::MAX
+        } else {
+            self.matches_needed().max(2)
+        }
     }
 }
 
@@ -230,10 +266,6 @@ fn boundary_after(haystack: &str, end: usize) -> bool {
         .chars()
         .next()
         .is_none_or(|c| !c.is_alphanumeric())
-}
-
-fn path_starts_with(path: &[usize], prefix: &[usize]) -> bool {
-    path.len() >= prefix.len() && &path[..prefix.len()] == prefix
 }
 
 fn path_order(left: &[usize], right: &[usize]) -> std::cmp::Ordering {

@@ -3,7 +3,9 @@ use super::{
     deferred_scan_read::{ScanNode, scan_node},
     traversal::LocatorTraversal,
 };
-use agent_desktop_core::{AdapterError, DeferredRowScan, DeferredScanOutcome, ObservedSubtree};
+use agent_desktop_core::{
+    AdapterError, DeferredRowScan, DeferredScanOutcome, ObservedSubtree, ScanCandidate,
+};
 
 impl LocatorTraversal {
     pub(super) fn scan_rows(
@@ -31,18 +33,23 @@ impl LocatorTraversal {
                 complete = false;
                 break;
             }
-            let node = scan_node(row, scan, self.deadline, &mut self.usage);
+            let parent = list
+                .role
+                .as_deref()
+                .map(|role| crate::tree::roles::ax_role_and_subrole_to_str(role, None));
+            let node = scan_node(row, scan, self.deadline, &mut self.usage, parent);
             complete &= node.complete;
             collect_matches(&node, scan, &[row_index], &mut targets, &mut scopes);
             scanned_rows += 1;
             let tier_zero = targets.iter().filter(|(_, rank)| *rank == 0).count();
-            if scan.nth().is_none() && tier_zero >= 2 {
+            if !scan.scoped() && scan.nth().is_none() && tier_zero >= 2 {
                 break;
             }
         }
         let finished = scanned_rows == elements.len();
-        let early_ambiguity =
-            scan.nth().is_none() && targets.iter().filter(|(_, rank)| *rank == 0).count() >= 2;
+        let early_ambiguity = !scan.scoped()
+            && scan.nth().is_none()
+            && targets.iter().filter(|(_, rank)| *rank == 0).count() >= 2;
         complete &= finished || early_ambiguity;
         self.note_scan_outcome(complete, early_ambiguity);
         let targets = decisive_targets(&targets, scan);
@@ -78,7 +85,7 @@ impl LocatorTraversal {
         Ok((children, complete && !omitted, children_count))
     }
 
-    fn note_scan_outcome(&mut self, complete: bool, ambiguous: bool) {
+    pub(super) fn note_scan_outcome(&mut self, complete: bool, ambiguous: bool) {
         let outcome = if !complete {
             DeferredScanOutcome::Incomplete
         } else if ambiguous {
@@ -121,7 +128,8 @@ fn collect_chrome_tier_zero(
         .unwrap_or("");
     let name = node.evidence().name.known().map(String::as_str);
     let value = node.evidence().value.known().map(String::as_str);
-    if scan.is_tier_zero(role, name, value) {
+    let candidate = ScanCandidate::for_role(role);
+    if scan.admits(candidate) && scan.is_tier_zero(role, name, value) {
         matches.push(path.to_vec());
     }
     for (index, child) in node.children().iter().enumerate() {
@@ -141,7 +149,7 @@ fn decisive_targets<'a>(
     targets
         .iter()
         .filter(|(_, rank)| *rank == best)
-        .take(scan.matches_needed().max(2))
+        .take(scan.match_cap())
         .collect()
 }
 
@@ -174,8 +182,14 @@ fn collect_matches(
         .as_deref()
         .map(|role| crate::tree::roles::ax_role_and_subrole_to_str(role, node.subrole.as_deref()))
         .unwrap_or("");
-    if let Some(rank) = scan.matches_target(canonical, node.name.as_deref(), node.value.as_deref())
-        && targets.len() < scan.matches_needed().max(2)
+    let candidate = ScanCandidate::for_role(canonical);
+    let uncapped = scan.scoped() || targets.len() < scan.match_cap();
+    if let Some(rank) = scan.matches_candidate(
+        candidate,
+        canonical,
+        node.name.as_deref(),
+        node.value.as_deref(),
+    ) && uncapped
     {
         targets.push((path.to_vec(), rank));
     }

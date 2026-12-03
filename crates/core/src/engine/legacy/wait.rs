@@ -3,6 +3,7 @@ use super::{
     action_settle::net_changes, legacy_engine::LegacyEngine, locate, model_walk,
     read_window_refresh,
 };
+use crate::locator::live_locator::DeferredRowScan;
 use crate::wait::deadline::{now, sleep};
 use crate::{
     AppId, AppModel, ChangeSet, Deadline, EngineError, PlatformAdapter, RefusalCode, Target,
@@ -73,15 +74,20 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                         .and_then(|model| locate::window_hint(model, &state.descriptions, target)),
                     _ => None,
                 };
+                let scan = match condition {
+                    WaitCondition::Gone { target } => DeferredRowScan::for_target(target),
+                    _ => None,
+                };
                 let model = if matches!(condition, WaitCondition::Text { .. }) {
                     read_window_refresh::refresh_on_screen(&self.adapter, live, state, deadline)?
                 } else {
-                    read_window_refresh::refresh_or_default(
+                    read_window_refresh::refresh_or_default_scanned(
                         &self.adapter,
                         live,
                         state,
                         window,
                         deadline,
+                        scan,
                     )?
                 };
                 state.save(file)?;
@@ -91,7 +97,12 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 let mut current = net_changes(state, base, &model);
                 current.overflow |= overflow;
                 changes = Some(current);
-                met(&model, &state.descriptions, condition)
+                met(
+                    &model,
+                    &state.descriptions,
+                    condition,
+                    state.locator_scan_complete,
+                )
             });
             match model {
                 Ok(true) => {
@@ -117,6 +128,7 @@ fn met(
     model: &AppModel,
     descriptions: &std::collections::BTreeMap<crate::NodeId, LocatorDescription>,
     condition: &WaitCondition,
+    scan_complete: bool,
 ) -> Result<bool, EngineError> {
     Ok(match condition {
         WaitCondition::Text { text } => {
@@ -139,7 +151,8 @@ fn met(
             found
         }
         WaitCondition::Gone { target } => {
-            model.truncated.is_none() && resolve(model, descriptions, target)?.is_none()
+            evidence_complete(model, scan_complete)
+                && resolve(model, descriptions, target)?.is_none()
         }
         WaitCondition::Window { title, kind } => model.windows.iter().any(|window| {
             title
@@ -159,6 +172,10 @@ fn met(
                     .is_some_and(|control| control.state.states.contains(state))
         }
     })
+}
+
+fn evidence_complete(model: &AppModel, scan_complete: bool) -> bool {
+    model.truncated.is_none() || (scan_complete && !super::degraded_inventory::cg_truncated(model))
 }
 
 fn exact_or_complete(model: &AppModel, target: &Target) -> bool {
@@ -217,3 +234,7 @@ fn unchanged(version: u64) -> ChangeSet {
 #[cfg(test)]
 #[path = "wait_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "wait_scan_tests.rs"]
+mod scan_tests;

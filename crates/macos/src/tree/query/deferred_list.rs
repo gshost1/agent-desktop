@@ -11,6 +11,7 @@ use agent_desktop_core::{AdapterError, ObservedSubtree, Rect};
 /// builds exactly the tree it built before.
 pub(crate) struct DeferredList {
     pub(crate) path: Vec<usize>,
+    pub(crate) role: Option<String>,
     pub(crate) children: ChildRead,
     pub(crate) depths: (u8, u8),
     pub(crate) viewport: Option<Rect>,
@@ -49,6 +50,7 @@ impl LocatorTraversal {
                 )
             });
             let (children, complete, children_count) = if skip {
+                self.note_scan_outcome(true, false);
                 self.arena.drop_handles(list.children.elements.len());
                 let total = u32::try_from(list.children.total_count)
                     .ok()
