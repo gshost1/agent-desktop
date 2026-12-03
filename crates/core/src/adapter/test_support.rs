@@ -236,13 +236,11 @@ pub(crate) fn recorded_action_state(requests: &[crate::ActionRequest]) -> crate:
     }
 }
 
-pub(crate) fn observed_tree(
-    root: &crate::locator::live_locator::ObservationRoot<'_>,
+pub(crate) fn observed_subtree(
     node: crate::AccessibilityNode,
-) -> Result<crate::locator::live_locator::ObservedTree, crate::AdapterError> {
+) -> crate::locator::live_locator::ObservedSubtree {
     use crate::locator::live_locator::{
-        IdentifierEvidence, LocatorEvidence, LocatorField, LocatorRefEvidence, LocatorStats,
-        ObservationSource, ObservedSubtree, ObservedTree,
+        IdentifierEvidence, LocatorEvidence, LocatorField, LocatorRefEvidence, ObservedSubtree,
     };
 
     fn field(value: Option<String>) -> LocatorField<String> {
@@ -251,43 +249,47 @@ pub(crate) fn observed_tree(
             .unwrap_or(LocatorField::Absent)
     }
 
-    fn subtree(node: crate::AccessibilityNode) -> ObservedSubtree {
-        let native_id = node.identity.native_id.clone();
-        let retained = node.identity.retained_object.clone();
-        let typed = IdentifierEvidence::typed(native_id, Some(0), true);
-        let evidence = LocatorEvidence {
-            role: LocatorField::Known(node.role),
-            name: field(node.identity.name),
-            description: field(node.identity.description),
-            value: field(node.identity.value),
-            identifiers: match retained {
-                Some(token) => typed.with_retained_object(token),
-                None => typed,
-            },
-            states: LocatorField::Known(node.presentation.states),
-            ref_evidence: LocatorRefEvidence {
-                scrolls_vertically: None,
-                window_bounds: LocatorField::Absent,
-                bounds: node
-                    .presentation
-                    .bounds
-                    .map(LocatorField::Known)
-                    .unwrap_or(LocatorField::Absent),
-                available_actions: LocatorField::Known(node.presentation.available_actions),
-                descriptors: node.presentation.descriptors.clone(),
-            },
-        };
-        let children = node.children.into_iter().map(subtree).collect();
-        ObservedSubtree::new(
-            evidence,
-            children,
-            !node.subtree_truncated,
-            node.children_count,
-        )
-    }
+    let native_id = node.identity.native_id.clone();
+    let retained = node.identity.retained_object.clone();
+    let typed = IdentifierEvidence::typed(native_id, Some(0), true);
+    let evidence = LocatorEvidence {
+        role: LocatorField::Known(node.role),
+        name: field(node.identity.name),
+        description: field(node.identity.description),
+        value: field(node.identity.value),
+        identifiers: match retained {
+            Some(token) => typed.with_retained_object(token),
+            None => typed,
+        },
+        states: LocatorField::Known(node.presentation.states),
+        ref_evidence: LocatorRefEvidence {
+            scrolls_vertically: None,
+            window_bounds: LocatorField::Absent,
+            bounds: node
+                .presentation
+                .bounds
+                .map(LocatorField::Known)
+                .unwrap_or(LocatorField::Absent),
+            available_actions: LocatorField::Known(node.presentation.available_actions),
+            descriptors: node.presentation.descriptors.clone(),
+        },
+    };
+    let children = node.children.into_iter().map(observed_subtree).collect();
+    ObservedSubtree::new(
+        evidence,
+        children,
+        !node.subtree_truncated,
+        node.children_count,
+    )
+}
 
+pub(crate) fn observed_tree(
+    root: &crate::locator::live_locator::ObservationRoot<'_>,
+    node: crate::AccessibilityNode,
+) -> Result<crate::locator::live_locator::ObservedTree, crate::AdapterError> {
+    use crate::locator::live_locator::{LocatorStats, ObservationSource, ObservedTree};
     ObservedTree::from_roots(
-        vec![subtree(node)],
+        vec![observed_subtree(node)],
         ObservationSource::from_root(root, root.surface()),
         LocatorStats::default(),
         true,

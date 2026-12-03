@@ -1,10 +1,12 @@
+use crate::adapter::minimal_accessibility_node as node;
 use crate::engine::legacy::{
-    fake_adapter::{FakeAdapter, tree},
+    fake_adapter::{FakeAdapter, button, tree},
     legacy_engine::LegacyEngine,
     legacy_home::LegacyHome,
 };
 use crate::{
-    Deadline, Engine, EngineAction, EngineError, EngineLocator, PointerButton, RefusalCode, Target,
+    Anchor, Deadline, Engine, EngineAction, EngineError, EngineLocator, PointerButton, RefusalCode,
+    Target,
 };
 
 fn missing_click(engine: &LegacyEngine<FakeAdapter>, deadline: Deadline) -> EngineError {
@@ -144,4 +146,98 @@ fn an_engine_locate_read_still_refreshes_the_menubar() {
             .count,
         1
     );
+}
+
+fn scan_row(name: &str, token: &str, truncated: bool) -> crate::AccessibilityNode {
+    let mut row = node("row", "");
+    row.identity.name = None;
+    row.subtree_truncated = truncated;
+    let mut cell = node("cell", "");
+    cell.identity.name = None;
+    let mut control = button(token);
+    control.identity.name = Some(name.into());
+    cell.children = vec![control];
+    row.children = vec![cell];
+    row
+}
+
+fn scan_window(label: &str, rows: Vec<crate::AccessibilityNode>) -> crate::AccessibilityNode {
+    let mut root = tree(label, "axtok1:run");
+    let mut table = node("table", "Files");
+    table.children = rows;
+    root.children[0].children.push(table);
+    root
+}
+
+#[test]
+fn deferred_scan_transport_error_or_deadline_refuses_locator_incomplete() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let rows = vec![
+        scan_row("Open", "axtok1:row-0", true),
+        scan_row("Move", "axtok1:row-1", false),
+    ];
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), scan_window("Ready", rows));
+
+    let error = engine
+        .locate(
+            &app,
+            &EngineLocator::Match {
+                name: Some("Run".into()),
+                role: None,
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
+            &deadline,
+        )
+        .unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::Timeout);
+    assert_eq!(error.details.unwrap()["kind"], "locator_incomplete");
+}
+
+#[test]
+fn scope_text_duplicate_in_deferred_row_caught_by_scan() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let rows = vec![
+        scan_row("Open", "axtok1:row-0", false),
+        scan_row("Section", "axtok1:row-1", false),
+    ];
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), scan_window("Section", rows));
+
+    let error = engine
+        .locate(
+            &app,
+            &EngineLocator::Match {
+                name: Some("Run".into()),
+                role: None,
+                text: None,
+                within: Some(Anchor::Text {
+                    text: "Section".into(),
+                }),
+                nth: None,
+                after: None,
+            },
+            &deadline,
+        )
+        .unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::LocateAmbiguous);
 }

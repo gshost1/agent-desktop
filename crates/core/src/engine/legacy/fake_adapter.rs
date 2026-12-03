@@ -3,6 +3,7 @@ use crate::actions::{menu_path_request::MenuPathRequest, select_text_request::Se
 use crate::adapter::accessibility_window::AccessibilityWindow;
 use crate::adapter::{
     ActionOps, InputOps, ObservationOps, minimal_accessibility_node, observed_tree,
+    observed_tree_scanned,
 };
 use crate::locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree};
 use crate::{
@@ -181,7 +182,11 @@ impl ObservationOps for FakeAdapter {
                             "Missing fake window tree",
                         )
                     })?;
-                observed_tree(&root, tree)
+                if let Some(scan) = request.observation_mode.deferred_scan.clone() {
+                    observed_tree_scanned(&root, tree, scan)
+                } else {
+                    observed_tree(&root, tree)
+                }
             }
             ObservationRoot::Application {
                 app: owner,

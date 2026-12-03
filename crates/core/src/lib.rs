@@ -114,13 +114,13 @@ pub use input::pointer_observation::PointerObservation;
 pub use locator::containment_predicate::ContainmentPredicate;
 pub use locator::identity_predicate::IdentityPredicate;
 pub use locator::live_locator::{
-    EvidenceRequirements, IdentifierEvidence, LocatorCardinality, LocatorEvidence, LocatorField,
-    LocatorIdentifierStats, LocatorLimitStats, LocatorMaterialization, LocatorReadCounts,
-    LocatorReadHealth, LocatorReadStats, LocatorRefEvidence, LocatorResolution,
-    LocatorResolveRequest, LocatorSelection, LocatorSemanticReadStats, LocatorStats,
-    LocatorTraversalStats, ObservationBudget, ObservationMode, ObservationRequest, ObservationRoot,
-    ObservationSource, ObservedSubtree, ObservedTree, classify_query_result, evaluate_locator_tree,
-    require_unique, resolve_query,
+    DeferredRowScan, DeferredScanOutcome, EvidenceRequirements, IdentifierEvidence,
+    LocatorCardinality, LocatorEvidence, LocatorField, LocatorIdentifierStats, LocatorLimitStats,
+    LocatorMaterialization, LocatorReadCounts, LocatorReadHealth, LocatorReadStats,
+    LocatorRefEvidence, LocatorResolution, LocatorResolveRequest, LocatorSelection,
+    LocatorSemanticReadStats, LocatorStats, LocatorTraversalStats, ObservationBudget,
+    ObservationMode, ObservationRequest, ObservationRoot, ObservationSource, ObservedSubtree,
+    ObservedTree, classify_query_result, evaluate_locator_tree, require_unique, resolve_query,
 };
 pub use locator::state_predicate::StatePredicate;
 pub use locator::{LocatorQuery, accessibility_node_matches};

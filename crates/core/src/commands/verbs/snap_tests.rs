@@ -124,9 +124,9 @@ fn snap_root_locator_reserves_budget_for_locate_and_observe() {
 
     let budgets = engine.budgets.lock().unwrap();
     assert_eq!(budgets.len(), 2);
-    assert_eq!(budgets[0].0, "observe");
-    assert!(budgets[0].1 <= 10_000, "observe budget: {}", budgets[0].1);
-    assert_eq!(budgets[1], ("locate", 5_000));
+    assert_eq!(budgets[0], ("locate", 5_000));
+    assert_eq!(budgets[1].0, "observe");
+    assert!(budgets[1].1 <= 10_000, "observe budget: {}", budgets[1].1);
 }
 
 #[test]
@@ -169,9 +169,9 @@ fn snap_root_locator_leaves_the_png_reserve() {
 
     let budgets = engine.budgets.lock().unwrap();
     assert_eq!(budgets.len(), 3);
-    assert_eq!(budgets[0].0, "observe");
-    assert!(budgets[0].1 <= 8_500, "observe budget: {}", budgets[0].1);
-    assert_eq!(budgets[1], ("locate", 5_000));
+    assert_eq!(budgets[0], ("locate", 5_000));
+    assert_eq!(budgets[1].0, "observe");
+    assert!(budgets[1].1 <= 8_500, "observe budget: {}", budgets[1].1);
     assert_eq!(budgets[2].0, "screenshot");
     assert!(budgets[2].1 >= 1_400, "screenshot budget: {}", budgets[2].1);
     drop(budgets);
@@ -217,8 +217,9 @@ fn snap_root_locator_cannot_spend_the_png_reserve_when_observe_finishes_late() {
 
     let budgets = engine.budgets.lock().unwrap();
     assert_eq!(budgets.len(), 3);
-    assert_eq!(budgets[1], ("locate", 4_500));
-    assert_eq!(budgets[2], ("screenshot", 1_500));
+    assert_eq!(budgets[0], ("locate", 5_000));
+    assert_eq!(budgets[1], ("observe", 8_500));
+    assert_eq!(budgets[2], ("screenshot", 1_000));
     drop(budgets);
     let _ = std::fs::remove_file(png);
 }

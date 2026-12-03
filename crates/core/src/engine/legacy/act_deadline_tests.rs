@@ -190,7 +190,7 @@ fn a_complete_pre_read_inside_the_capped_budget_delivers() {
             seams.effects.on_read = None;
             *seams.effects.reads.window_budgets.last().unwrap()
         };
-        assert_eq!(budget, 5_750, "locate read budget");
+        assert_eq!(budget, 9_750, "locate read budget");
         sleep(Duration::from_millis(budget));
     });
     let (target, action) = click_run();

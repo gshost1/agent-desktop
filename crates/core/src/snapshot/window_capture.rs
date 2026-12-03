@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::{
     AppError, AppInfo, SnapshotOwner, WindowInfo,
     adapter::{PlatformAdapter, TreeOptions},
@@ -49,6 +51,7 @@ pub(crate) fn capture_window(
     window: &WindowInfo,
     deadline: crate::Deadline,
     text_content: bool,
+    scan: Option<Arc<crate::locator::live_locator::DeferredRowScan>>,
 ) -> Result<WindowCapture, AppError> {
     let depth = ObservationRequest::snapshot_logical_depth(opts);
     let shallow = depth < crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH;
@@ -66,7 +69,7 @@ pub(crate) fn capture_window(
             Err(reason) => unproven = Some(reason),
         }
     }
-    let observed = observe_window(adapter, opts, window, deadline, text_content)?;
+    let observed = observe_window(adapter, opts, window, deadline, text_content, scan.clone())?;
     if !needs_whole_window(&observed) {
         return Ok(WindowCapture {
             observed,
@@ -120,6 +123,7 @@ pub(crate) fn capture_application(
     app: &AppInfo,
     surface: crate::SnapshotSurface,
     deadline: crate::Deadline,
+    scan: Option<Arc<crate::locator::live_locator::DeferredRowScan>>,
 ) -> Result<WindowCapture, AppError> {
     let depth = ObservationRequest::snapshot_logical_depth(opts);
     let shallow = depth < crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH;
@@ -137,7 +141,7 @@ pub(crate) fn capture_application(
             Err(reason) => unproven = Some(reason),
         }
     }
-    let observed = observe_application(adapter, opts, app, surface, deadline)?;
+    let observed = observe_application(adapter, opts, app, surface, deadline, scan.clone())?;
     if !needs_whole_window(&observed) {
         return Ok(WindowCapture {
             observed,
@@ -200,9 +204,12 @@ fn observe_application(
     app: &AppInfo,
     surface: crate::SnapshotSurface,
     deadline: crate::Deadline,
+    scan: Option<Arc<crate::locator::live_locator::DeferredRowScan>>,
 ) -> Result<ObservedTree, AppError> {
     let options = opts.with_ref_identity_bounds();
-    let request = ObservationRequest::snapshot(&options, deadline).validate()?;
+    let request = ObservationRequest::snapshot(&options, deadline)
+        .validate()?
+        .scanning_deferred_rows(scan);
     crate::tree::renderer_accessibility::observe_tree(
         adapter,
         ObservationRoot::Application { app, surface },
@@ -237,9 +244,12 @@ fn observe_window(
     window: &WindowInfo,
     deadline: crate::Deadline,
     text_content: bool,
+    scan: Option<Arc<crate::locator::live_locator::DeferredRowScan>>,
 ) -> Result<ObservedTree, AppError> {
     let observation_options = opts.with_ref_identity_bounds();
-    let mut request = ObservationRequest::snapshot(&observation_options, deadline).validate()?;
+    let mut request = ObservationRequest::snapshot(&observation_options, deadline)
+        .validate()?
+        .scanning_deferred_rows(scan);
     request.observation_mode.text_content = text_content;
     crate::tree::renderer_accessibility::observe_tree(
         adapter,

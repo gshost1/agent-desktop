@@ -2,6 +2,7 @@ use super::{
     action_for, app_state::LegacyAppState, live_app::LiveApp, locate, locate_read,
     locator_description::LocatorDescription, model_walk, read_window_refresh,
 };
+use crate::locator::live_locator::DeferredRowScan;
 use crate::refs::ref_identity::element_token;
 use crate::{
     AppModel, Deadline, EngineAction, EngineError, NodeId, PlatformAdapter, RefusalCode, ScrollTo,
@@ -81,14 +82,24 @@ pub(super) fn refresh_target(
             if let EngineAction::Drag { to } = refresh.action
                 && matches!(to, Target::Locate { .. } | Target::Block { .. })
             {
-                ensure_action_evidence(&model, &state.descriptions, to)?;
+                ensure_action_evidence(
+                    &model,
+                    &state.descriptions,
+                    to,
+                    state.locator_scan_complete,
+                )?;
             }
             Ok(model)
         }
         Target::Locate { locator } => {
             let model =
                 locate_read::refresh_action(adapter, live, state, locator, refresh.deadline)?;
-            ensure_action_evidence(&model, &state.descriptions, refresh.target)?;
+            ensure_action_evidence(
+                &model,
+                &state.descriptions,
+                refresh.target,
+                state.locator_scan_complete,
+            )?;
             Ok(model)
         }
         Target::Block { .. } => {
@@ -96,14 +107,20 @@ pub(super) fn refresh_target(
                 .history
                 .latest()
                 .and_then(|model| locate::window_hint(model, &state.descriptions, refresh.target));
-            let model = read_window_refresh::refresh_action_or_default(
+            let model = read_window_refresh::refresh_action_or_default_scanned(
                 adapter,
                 live,
                 state,
                 window,
                 refresh.deadline,
+                DeferredRowScan::for_target(refresh.target),
             )?;
-            ensure_action_evidence(&model, &state.descriptions, refresh.target)?;
+            ensure_action_evidence(
+                &model,
+                &state.descriptions,
+                refresh.target,
+                state.locator_scan_complete,
+            )?;
             Ok(model)
         }
     }
@@ -113,8 +130,11 @@ fn ensure_action_evidence(
     model: &AppModel,
     descriptions: &BTreeMap<NodeId, LocatorDescription>,
     target: &Target,
+    scan_complete: bool,
 ) -> Result<(), EngineError> {
-    if model.truncated.is_none() {
+    if model.truncated.is_none()
+        || (scan_complete && !super::degraded_inventory::cg_truncated(model))
+    {
         return Ok(());
     }
     if let Err(error) = locate::resolve(model, descriptions, target)

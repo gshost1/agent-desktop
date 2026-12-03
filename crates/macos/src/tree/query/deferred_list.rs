@@ -41,7 +41,22 @@ impl LocatorTraversal {
                 continue;
             };
             let path = list.path.clone();
-            let (children, complete, children_count) = self.read_rows(list)?;
+            let scan = self.request.observation_mode.deferred_scan.clone();
+            let skip = scan.as_ref().is_some_and(|scan| {
+                scan.skips_list(
+                    &path,
+                    &super::deferred_scan::chrome_tier_zero(Some(tree), scan),
+                )
+            });
+            let (children, complete, children_count) = if skip {
+                self.arena.drop_handles(list.children.elements.len());
+                let total = u32::try_from(list.children.total_count)
+                    .ok()
+                    .filter(|count| *count > 0);
+                (Vec::new(), false, total)
+            } else {
+                self.read_rows(list)?
+            };
             if !tree.attach_deferred_children(&path, children, complete, children_count) {
                 return Err(AdapterError::internal(
                     "deferred list lost its place in the observed tree",
@@ -55,6 +70,10 @@ impl LocatorTraversal {
         &mut self,
         list: DeferredList,
     ) -> Result<(Vec<ObservedSubtree>, bool, Option<u32>), AdapterError> {
+        let scan = self.request.observation_mode.deferred_scan.clone();
+        if let Some(scan) = scan {
+            return self.scan_rows(list, &scan);
+        }
         let leave_unread = self.request.observation_mode.leave_rows_unread;
         if leave_unread || self.remaining_budget().is_none() {
             if !leave_unread {

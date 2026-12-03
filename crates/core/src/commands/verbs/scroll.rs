@@ -93,7 +93,9 @@ fn search_until_conclusive(
         if ctx.deadline.is_expired() {
             return Err(incomplete_query(ctx, app, incomplete.as_ref()));
         }
-        let result = ctx.engine.search(app, text, None, ctx.deadline);
+        let pass_budget = (ctx.deadline.remaining() / 2).min(Duration::from_secs(3));
+        let pass_deadline = ctx.deadline.capped(pass_budget);
+        let result = ctx.engine.search(app, text, None, &pass_deadline);
         let hits = ctx.result(result, Some(app))?;
         let visible = hits.hits.iter().any(|hit| hit.visible);
         if !hits.hits.is_empty() || hits.truncated.is_none() {

@@ -143,9 +143,9 @@ impl WindowReader<'_> {
     ) -> Result<(AppModel, Option<NodeId>), EngineError> {
         let adapter = self.adapter;
         let app = self.app;
-        let selection = self.selection;
+        let selection = self.selection.clone();
         let deadline = self.deadline;
-        let refresh_menubar = selection.needs_menubar();
+        let refresh_menubar = selection.clone().needs_menubar();
         let force_renderer_accessibility = state.renderer.request_accessibility(
             adapter,
             app,
@@ -155,7 +155,7 @@ impl WindowReader<'_> {
         let snapshots = read_snapshots::read(
             adapter,
             &inventory,
-            selection,
+            selection.clone(),
             if inventory.accessibility_only {
                 before_verification(deadline)
             } else {

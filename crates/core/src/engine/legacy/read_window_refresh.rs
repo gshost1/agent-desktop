@@ -1,9 +1,11 @@
 use super::{
     app_state::LegacyAppState, live_app::LiveApp, locate, read_window, window_read::WindowRead,
 };
+use crate::locator::live_locator::DeferredRowScan;
 use crate::{
     Anchor, AppModel, Deadline, EngineError, EngineLocator, NodeId, PlatformAdapter, RefusalCode,
 };
+use std::sync::Arc;
 
 pub(super) fn refresh_locator(
     adapter: &dyn PlatformAdapter,
@@ -18,7 +20,7 @@ pub(super) fn refresh_locator(
             && let Some(Anchor::Id { id }) = within.as_ref().or(after.as_ref())
             && let Some(window) = state.window_for_node(*id)
         {
-            return refresh_or_default(adapter, app, state, Some(window), deadline);
+            return refresh_or_default_scanned(adapter, app, state, Some(window), deadline, None);
         }
         return read_window::read(adapter, app, state, WindowRead::OnScreen, deadline)
             .map(|(model, _)| model);
@@ -27,7 +29,8 @@ pub(super) fn refresh_locator(
         .history
         .latest()
         .and_then(|model| locate::locator_window_hint(model, &state.descriptions, locator));
-    refresh_or_default(adapter, app, state, window, deadline)
+    let scan = DeferredRowScan::for_locator(locator);
+    refresh_or_default_scanned(adapter, app, state, window, deadline, scan)
 }
 
 pub(super) fn refresh_or_default(
@@ -37,9 +40,20 @@ pub(super) fn refresh_or_default(
     window: Option<NodeId>,
     deadline: Deadline,
 ) -> Result<AppModel, EngineError> {
-    match refresh(adapter, app, state, window, deadline) {
+    refresh_or_default_scanned(adapter, app, state, window, deadline, None)
+}
+
+fn refresh_or_default_scanned(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    window: Option<NodeId>,
+    deadline: Deadline,
+    scan: Option<Arc<DeferredRowScan>>,
+) -> Result<AppModel, EngineError> {
+    match refresh_scanned(adapter, app, state, window, deadline, scan.clone()) {
         Err(error) if window.is_some() && error.code == RefusalCode::WindowNotFound => {
-            refresh(adapter, app, state, None, deadline)
+            refresh_scanned(adapter, app, state, None, deadline, scan)
         }
         result => result,
     }
@@ -52,8 +66,23 @@ pub(super) fn refresh(
     window: Option<NodeId>,
     deadline: Deadline,
 ) -> Result<AppModel, EngineError> {
-    read_window::read(adapter, app, state, WindowRead::One(window), deadline)
-        .map(|(model, _)| model)
+    refresh_scanned(adapter, app, state, window, deadline, None)
+}
+
+fn refresh_scanned(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    window: Option<NodeId>,
+    deadline: Deadline,
+    scan: Option<Arc<DeferredRowScan>>,
+) -> Result<AppModel, EngineError> {
+    let selection = if scan.is_some() {
+        WindowRead::ForLocate { window, scan }
+    } else {
+        WindowRead::One(window)
+    };
+    read_window::read(adapter, app, state, selection, deadline).map(|(model, _)| model)
 }
 
 pub(super) fn refresh_for_action(
@@ -63,6 +92,17 @@ pub(super) fn refresh_for_action(
     window: Option<NodeId>,
     deadline: Deadline,
 ) -> Result<AppModel, EngineError> {
+    refresh_for_action_scanned(adapter, app, state, window, deadline, None)
+}
+
+pub(super) fn refresh_for_action_scanned(
+    adapter: &dyn PlatformAdapter,
+    app: &LiveApp,
+    state: &mut LegacyAppState,
+    window: Option<NodeId>,
+    deadline: Deadline,
+    scan: Option<Arc<DeferredRowScan>>,
+) -> Result<AppModel, EngineError> {
     read_window::read(
         adapter,
         app,
@@ -70,22 +110,24 @@ pub(super) fn refresh_for_action(
         WindowRead::ForAction {
             window,
             needs_menubar: false,
+            scan,
         },
         deadline,
     )
     .map(|(model, _)| model)
 }
 
-pub(super) fn refresh_action_or_default(
+pub(super) fn refresh_action_or_default_scanned(
     adapter: &dyn PlatformAdapter,
     app: &LiveApp,
     state: &mut LegacyAppState,
     window: Option<NodeId>,
     deadline: Deadline,
+    scan: Option<Arc<DeferredRowScan>>,
 ) -> Result<AppModel, EngineError> {
-    match refresh_for_action(adapter, app, state, window, deadline) {
+    match refresh_for_action_scanned(adapter, app, state, window, deadline, scan.clone()) {
         Err(error) if window.is_some() && error.code == RefusalCode::WindowNotFound => {
-            refresh_for_action(adapter, app, state, None, deadline)
+            refresh_for_action_scanned(adapter, app, state, None, deadline, scan)
         }
         result => result,
     }
@@ -105,6 +147,7 @@ pub(super) fn refresh_with_focus(
         WindowRead::ForAction {
             window,
             needs_menubar: true,
+            scan: None,
         },
         deadline,
     )

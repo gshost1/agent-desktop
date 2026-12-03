@@ -1,7 +1,4 @@
-use crate::{
-    Anchor, AppId, AppModel, Block, Control, EngineLocator, Item, NodeId, RefusalCode, Target,
-    VerbError,
-};
+use crate::{Anchor, AppId, EngineLocator, NodeId, RefusalCode, Target, VerbError};
 
 use super::context::VerbContext;
 
@@ -95,23 +92,6 @@ fn locate_one(
             Err(error)
         }
     }
-}
-
-pub(crate) fn control_at(model: &AppModel, id: NodeId) -> Option<&Control> {
-    model
-        .windows
-        .iter()
-        .map(|window| &window.body)
-        .chain(model.menubar.iter())
-        .find_map(|block| control_in(block, id))
-}
-
-fn control_in(block: &Block, id: NodeId) -> Option<&Control> {
-    block.items.iter().find_map(|item| match item {
-        Item::Control(control) if control.id == id => Some(control),
-        Item::Block(inner) => control_in(inner, id),
-        _ => None,
-    })
 }
 
 #[cfg(test)]

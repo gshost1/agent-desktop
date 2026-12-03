@@ -7,19 +7,19 @@ fn only_index_snapshots_request_vertical_bar_enabled_evidence() {
         contents_index: true,
         ..Default::default()
     };
-    assert!(super::reads_contents_index(index));
+    assert!(super::reads_contents_index(&index));
     for mode in [
         ObservationMode::default(),
         ObservationMode {
             identity_only: true,
-            ..index
+            ..index.clone()
         },
         ObservationMode {
             text_content: true,
-            ..index
+            ..index.clone()
         },
     ] {
-        assert!(!super::reads_contents_index(mode));
+        assert!(!super::reads_contents_index(&mode));
     }
 }
 

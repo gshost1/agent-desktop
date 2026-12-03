@@ -111,7 +111,7 @@ pub(crate) fn observe_menu(
     window: &WindowInfo,
     request: &ObservationRequest,
 ) -> Result<ObservedTree, AdapterError> {
-    let request = (*request).validate()?;
+    let request = request.clone().validate()?;
     let completed_reads = std::cell::Cell::new(0);
     let mut pending = crate::system::x11::menu_pending::probe(window.pid.get());
     let popup = super::menu_opening::await_popup(

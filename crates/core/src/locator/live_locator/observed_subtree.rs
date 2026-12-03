@@ -44,6 +44,16 @@ impl ObservedSubtree {
         self
     }
 
+    /// The evidence a platform adapter read for this node.
+    pub fn evidence(&self) -> &LocatorEvidence {
+        &self.evidence
+    }
+
+    /// Children retained in the observed tree.
+    pub fn children(&self) -> &[Self] {
+        &self.children
+    }
+
     pub fn is_complete(&self) -> bool {
         self.completeness.subtree_complete
     }

@@ -1,13 +1,16 @@
+use std::sync::Arc;
+
 use crate::{
     AdapterError, Deadline, ErrorCode, adapter::TreeOptions, locator::LocatorQuery,
     snapshot::snapshot_surface::SnapshotSurface,
 };
 
 use super::{
-    EvidenceRequirements, LocatorResolveRequest, ObservationBudget, evidence_plan::EvidencePlan,
+    DeferredRowScan, EvidenceRequirements, LocatorResolveRequest, ObservationBudget,
+    evidence_plan::EvidencePlan,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObservationRequest {
     pub deadline: Deadline,
     pub max_raw_depth: u8,
@@ -23,7 +26,7 @@ pub struct ObservationRequest {
 /// `force_renderer_accessibility` to decide whether a still-thin post-settle
 /// tree demands the `--force-renderer-accessibility` guidance or a bare tree
 /// back.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ObservationMode {
     /// Collect scroll evidence for the snapshot's contents index.
     pub contents_index: bool,
@@ -44,6 +47,9 @@ pub struct ObservationMode {
     pub leave_rows_unread: bool,
     /// Read text content for a search, rather than only control values.
     pub text_content: bool,
+    /// Locator evidence a deferred-row scan must prove before rows may stay
+    /// only partially hydrated.
+    pub deferred_scan: Option<Arc<DeferredRowScan>>,
 }
 
 impl ObservationRequest {
@@ -93,6 +99,7 @@ impl ObservationRequest {
                 identity_only: false,
                 leave_rows_unread: false,
                 text_content: false,
+                deferred_scan: None,
             },
         }
     }
@@ -128,6 +135,11 @@ impl ObservationRequest {
 
     pub(crate) fn reading_rows(mut self, rows: super::RowReading) -> Self {
         self.observation_mode.leave_rows_unread = rows == super::RowReading::LeaveUnread;
+        self
+    }
+
+    pub(crate) fn scanning_deferred_rows(mut self, scan: Option<Arc<DeferredRowScan>>) -> Self {
+        self.observation_mode.deferred_scan = scan;
         self
     }
 
@@ -175,15 +187,15 @@ impl ObservationRequest {
         }
     }
 
-    pub fn evidence_for_raw_depth(self, raw_depth: u8) -> EvidenceRequirements {
+    pub fn evidence_for_raw_depth(&self, raw_depth: u8) -> EvidenceRequirements {
         self.evidence_plan.for_raw_depth(raw_depth)
     }
 
-    pub fn descendant_evidence(self) -> EvidenceRequirements {
+    pub fn descendant_evidence(&self) -> EvidenceRequirements {
         self.evidence_plan.descendants()
     }
 
-    pub fn hydrates_root_name_from_children(self) -> bool {
+    pub fn hydrates_root_name_from_children(&self) -> bool {
         self.evidence_plan.hydrates_root_name_from_children()
     }
 }

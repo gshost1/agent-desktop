@@ -1,12 +1,19 @@
 use super::window_inventory;
+use crate::locator::live_locator::DeferredRowScan;
 use crate::{AppModel, EngineError, NodeId, WindowSummary};
+use std::sync::Arc;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) enum WindowRead<'a> {
     One(Option<NodeId>),
     ForAction {
         window: Option<NodeId>,
         needs_menubar: bool,
+        scan: Option<Arc<DeferredRowScan>>,
+    },
+    ForLocate {
+        window: Option<NodeId>,
+        scan: Option<Arc<DeferredRowScan>>,
     },
     Observation(Option<NodeId>),
     OnScreen,
@@ -29,9 +36,11 @@ impl WindowRead<'_> {
                     .into_iter()
                     .collect())
             }
-            Self::ForAction { window, .. } => Ok(window_inventory::select(summaries, window)?
-                .into_iter()
-                .collect()),
+            Self::ForAction { window, .. } | Self::ForLocate { window, .. } => {
+                Ok(window_inventory::select(summaries, window)?
+                    .into_iter()
+                    .collect())
+            }
             Self::OnScreen | Self::OnScreenForAction => Ok(summaries
                 .iter()
                 .filter(|summary| summary.on_screen)
@@ -56,10 +65,19 @@ impl WindowRead<'_> {
 impl WindowRead<'_> {
     pub(super) fn needs_menubar(self) -> bool {
         match self {
-            Self::Observation(_) | Self::One(_) | Self::OnScreen => true,
+            Self::Observation(_) | Self::One(_) | Self::ForLocate { .. } | Self::OnScreen => true,
             Self::OnScreenForAction => false,
             Self::ForAction { needs_menubar, .. } => needs_menubar,
             Self::AfterAction { .. } => false,
+        }
+    }
+}
+
+impl WindowRead<'_> {
+    pub(super) fn deferred_scan(&self) -> Option<Arc<DeferredRowScan>> {
+        match self {
+            Self::ForAction { scan, .. } | Self::ForLocate { scan, .. } => scan.clone(),
+            _ => None,
         }
     }
 }

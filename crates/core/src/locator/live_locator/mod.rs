@@ -1,5 +1,7 @@
 mod cardinality;
 mod compiled_clause;
+mod deferred_row_scan;
+mod deferred_scan_outcome;
 mod evaluate;
 mod evaluation_buffers;
 mod evidence_plan;
@@ -54,6 +56,8 @@ mod selection_completeness;
 mod validate;
 
 pub use cardinality::{classify_query_result, require_unique};
+pub use deferred_row_scan::DeferredRowScan;
+pub use deferred_scan_outcome::DeferredScanOutcome;
 pub use evaluate::evaluate_locator_tree;
 pub use evidence_requirements::EvidenceRequirements;
 pub use identifier_evidence::IdentifierEvidence;

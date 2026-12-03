@@ -1,4 +1,4 @@
-pub(crate) fn reads_contents_index(mode: agent_desktop_core::ObservationMode) -> bool {
+pub(crate) fn reads_contents_index(mode: &agent_desktop_core::ObservationMode) -> bool {
     mode.contents_index && !mode.identity_only && !mode.text_content
 }
 

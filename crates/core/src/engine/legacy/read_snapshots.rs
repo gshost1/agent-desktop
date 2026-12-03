@@ -3,7 +3,7 @@ use super::{
     window_inventory::{self, WindowInventory},
     window_read::WindowRead,
 };
-use crate::snapshot::{SnapshotResult, build_for_owners};
+use crate::snapshot::{SnapshotResult, build_for_owners_scanned};
 use crate::wait::deadline::enter_scope;
 use crate::{
     Deadline, EngineError, ErrorCode, NodeId, PlatformAdapter, SURFACE_RESOLUTION_TIMEOUT_KIND,
@@ -18,6 +18,7 @@ pub(super) struct WindowSnapshots<'a> {
     pub(super) captured: Vec<(&'a WindowSummary, &'a str, SnapshotResult)>,
     pub(super) inaccessible: Vec<NodeId>,
     pub(super) truncated: Option<Truncation>,
+    pub(super) locator_scan_complete: bool,
 }
 
 pub(super) fn read<'a>(
@@ -34,6 +35,9 @@ pub(super) fn read<'a>(
     );
     let remaining = deadline.remaining();
     let initial_deadline = deadline.capped(remaining - RETURN_RESERVE.min(remaining / 4));
+    let scan = selection.deferred_scan();
+    let scan_requested = scan.is_some();
+    let mut locator_scan_complete = scan_requested;
     let selected = selection.select(&inventory.summaries)?;
     let options = TreeOptions {
         include_bounds: true,
@@ -64,11 +68,12 @@ pub(super) fn read<'a>(
             "snapshot_retry",
             |attempt| {
                 let _scope = enter_scope(Some(attempt));
-                build_for_owners(
+                build_for_owners_scanned(
                     adapter,
                     &options,
                     vec![SnapshotOwner::Window(owner.clone())],
                     attempt,
+                    scan.clone(),
                 )
                 .map_err(|error| error.into_adapter_error())
             },
@@ -90,7 +95,10 @@ pub(super) fn read<'a>(
             },
         );
         match snapshot {
-            Ok(snapshot) => captured.push((summary, window_id.as_str(), snapshot)),
+            Ok(snapshot) => {
+                locator_scan_complete &= !scan_requested || snapshot.notes.locator_scan_complete;
+                captured.push((summary, window_id.as_str(), snapshot));
+            }
             Err(error)
                 if skip_inaccessible
                     && error.code == ErrorCode::ActionNotSupported
@@ -135,7 +143,8 @@ pub(super) fn read<'a>(
     Ok(WindowSnapshots {
         captured,
         inaccessible,
-        truncated,
+        truncated: truncated.clone(),
+        locator_scan_complete: scan_requested && locator_scan_complete && truncated.is_none(),
     })
 }
 

@@ -74,7 +74,7 @@ impl<P: PlatformAdapter> WebChannelAdapter<P> {
         request: &ObservationRequest,
         app: &str,
     ) -> Result<ObservedTree, AdapterError> {
-        let mut platform_request = *request;
+        let mut platform_request = request.clone();
         platform_request.surface = SnapshotSurface::Window;
         let observed = self.inner.observe_tree(root, &platform_request)?;
         Ok(observed.with_channel(SnapshotChannel {

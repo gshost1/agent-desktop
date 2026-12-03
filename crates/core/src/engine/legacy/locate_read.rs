@@ -2,6 +2,7 @@ use super::{
     app_state::LegacyAppState, degraded_inventory, live_app::LiveApp, locate, read_window,
     read_window_refresh, window_read::WindowRead,
 };
+use crate::locator::live_locator::DeferredRowScan;
 use crate::{
     AdapterError, AppModel, Deadline, EngineError, EngineLocator, PlatformAdapter, RefusalCode,
 };
@@ -26,12 +27,12 @@ pub(super) fn refresh(
     } else {
         model
     };
-    ensure_exhaustive(&model)?;
+    ensure_exhaustive(&model, state.locator_scan_complete)?;
     Ok(model)
 }
 
-pub(super) fn ensure_exhaustive(model: &AppModel) -> Result<(), EngineError> {
-    if model.truncated.is_none() {
+pub(super) fn ensure_exhaustive(model: &AppModel, scan_complete: bool) -> Result<(), EngineError> {
+    if model.truncated.is_none() || (scan_complete && !degraded_inventory::cg_truncated(model)) {
         return Ok(());
     }
     Err(incomplete_evidence(model))
@@ -79,12 +80,13 @@ fn refresh_action_once(
             && let Some(crate::Anchor::Id { id }) = within.as_ref().or(after.as_ref())
             && let Some(window) = state.window_for_node(*id)
         {
-            return read_window_refresh::refresh_action_or_default(
+            return read_window_refresh::refresh_action_or_default_scanned(
                 adapter,
                 app,
                 state,
                 Some(window),
                 deadline,
+                DeferredRowScan::for_locator(locator),
             );
         }
         return read_window::read(adapter, app, state, WindowRead::OnScreenForAction, deadline)
@@ -94,7 +96,14 @@ fn refresh_action_once(
         .history
         .latest()
         .and_then(|model| locate::locator_window_hint(model, &state.descriptions, locator));
-    read_window_refresh::refresh_action_or_default(adapter, app, state, window, deadline)
+    read_window_refresh::refresh_action_or_default_scanned(
+        adapter,
+        app,
+        state,
+        window,
+        deadline,
+        DeferredRowScan::for_locator(locator),
+    )
 }
 
 fn may_be_incomplete(model: &AppModel) -> bool {

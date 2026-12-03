@@ -1,0 +1,245 @@
+use crate::{Anchor, EngineLocator, Target};
+use std::sync::Arc;
+
+/// Platform-neutral evidence a deferred-row scan must gather for one locate or
+/// block target. The scan is an optimisation of the same uniqueness proof: it
+/// may skip work only when the answer is already certain, and otherwise reads
+/// every row it was asked to scan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeferredRowScan {
+    pub(crate) role: Option<String>,
+    pub(crate) name: Option<String>,
+    pub(crate) text: Option<String>,
+    pub(crate) block_label: Option<String>,
+    pub(crate) scope_texts: Vec<String>,
+    pub(crate) within_path: Option<Vec<usize>>,
+    pub(crate) nth: Option<u32>,
+}
+
+impl DeferredRowScan {
+    pub fn for_target(target: &Target) -> Option<Arc<Self>> {
+        match target {
+            Target::Locate { locator } => Self::for_locator(locator),
+            Target::Block { label } => Some(Arc::new(Self {
+                role: None,
+                name: None,
+                text: None,
+                block_label: Some(label.clone()),
+                scope_texts: Vec::new(),
+                within_path: None,
+                nth: None,
+            })),
+            Target::Id { .. } => None,
+        }
+    }
+
+    pub fn for_locator(locator: &EngineLocator) -> Option<Arc<Self>> {
+        let EngineLocator::Match {
+            name,
+            role,
+            text,
+            within,
+            nth,
+            after,
+        } = locator
+        else {
+            return None;
+        };
+        let scope_texts = [within, after]
+            .into_iter()
+            .flatten()
+            .filter_map(|anchor| match anchor {
+                Anchor::Text { text } => Some(text.clone()),
+                Anchor::Id { .. } => None,
+            })
+            .collect();
+        Some(Arc::new(Self {
+            role: role.clone(),
+            name: name.clone(),
+            text: text.clone(),
+            block_label: None,
+            scope_texts,
+            within_path: None,
+            nth: nth.or(after.as_ref().map(|_| 1)),
+        }))
+    }
+
+    /// Whether the scan never needs rows for this target because the role's
+    /// platform vocabulary places it outside deferred tables and lists.
+    pub fn nth(&self) -> Option<u32> {
+        self.nth
+    }
+
+    pub fn reads_text(&self) -> bool {
+        self.text.is_some()
+    }
+
+    pub fn is_block_scan(&self) -> bool {
+        self.block_label.is_some()
+    }
+
+    pub fn rows_impossible(&self) -> bool {
+        self.role.as_deref().is_some_and(|role| {
+            role.eq_ignore_ascii_case("menuitem") || role.eq_ignore_ascii_case("menu_item")
+        })
+    }
+
+    /// Whether a list cannot hold the target because the scoped subtree and
+    /// the list are disjoint. The paths share the platform's child-index
+    /// document order; either may contain the other, but they must meet.
+    pub fn outside_scope(&self, list_path: &[usize]) -> bool {
+        self.within_path.as_deref().is_some_and(|scope| {
+            !path_starts_with(scope, list_path) && !path_starts_with(list_path, scope)
+        })
+    }
+
+    /// Sound early exits available before a deferred list is scanned. Tier-0
+    /// paths are exact normalized target names already proven in the chrome,
+    /// in document order. Without `nth`, two are an ambiguity proof. With
+    /// `nth`, matches after the selected document position cannot change it.
+    pub fn skips_list(&self, list_path: &[usize], chrome_tier0: &[Vec<usize>]) -> bool {
+        if self.rows_impossible() || self.outside_scope(list_path) {
+            return true;
+        }
+        if self.nth.is_none() && chrome_tier0.len() >= 2 {
+            return true;
+        }
+        if let Some(nth) = self.nth {
+            let needed = usize::try_from(nth).unwrap_or(usize::MAX);
+            return needed > 0
+                && chrome_tier0.len() >= needed
+                && chrome_tier0[..needed]
+                    .iter()
+                    .all(|path| path_order(path, list_path).is_lt());
+        }
+        false
+    }
+
+    /// The best locator rank this node's resolved accessible evidence gives
+    /// the target, using the same normalization and ranking as engine locate.
+    pub fn matches_target(
+        &self,
+        role: &str,
+        name: Option<&str>,
+        value: Option<&str>,
+    ) -> Option<usize> {
+        if let Some(expected) = &self.role
+            && !role.eq_ignore_ascii_case(expected)
+        {
+            return None;
+        }
+        if let Some(label) = &self.block_label {
+            return (name.is_some_and(|name| normalize(name) == normalize(label))).then_some(0);
+        }
+        if let Some(text) = &self.text
+            && scope_rank(name.unwrap_or_default(), value, &normalize(text)).is_none()
+        {
+            return None;
+        }
+        match &self.name {
+            Some(query) => rank(name.unwrap_or_default(), None, &normalize(query)),
+            None => Some(0),
+        }
+    }
+
+    pub fn is_tier_zero(&self, role: &str, name: Option<&str>, value: Option<&str>) -> bool {
+        self.matches_target(role, name, value) == Some(0)
+    }
+
+    pub fn matches_scope(&self, name: Option<&str>, value: Option<&str>) -> bool {
+        !self.scope_texts.is_empty()
+            && self
+                .scope_texts
+                .iter()
+                .any(|text| scope_rank(name.unwrap_or_default(), value, &normalize(text)).is_some())
+    }
+
+    /// How many target matches a scan must retain for the model resolver to
+    /// reach the same verdict. A plain target needs two to prove ambiguity;
+    /// `nth` needs only the selected document position.
+    pub fn matches_needed(&self) -> usize {
+        self.nth
+            .and_then(|nth| usize::try_from(nth).ok())
+            .unwrap_or(2)
+            .max(1)
+    }
+}
+
+pub fn normalize(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .trim_end_matches([':', '*'])
+        .trim_end()
+        .to_owned()
+}
+
+pub fn rank(name: &str, description: Option<&str>, query: &str) -> Option<usize> {
+    if query.is_empty() {
+        return None;
+    }
+    let name = normalize(name);
+    let description = description.map(normalize).unwrap_or_default();
+    if name == query {
+        Some(0)
+    } else if description == query {
+        Some(1)
+    } else if name.starts_with(query) && boundary_after(&name, query.len()) {
+        Some(2)
+    } else if contains_words(&name, query) {
+        Some(3)
+    } else if contains_words(&description, query) {
+        Some(4)
+    } else {
+        None
+    }
+}
+
+pub fn scope_rank(name: &str, value: Option<&str>, query: &str) -> Option<u8> {
+    if query.is_empty() {
+        return None;
+    }
+    [Some(name), value]
+        .into_iter()
+        .flatten()
+        .map(normalize)
+        .filter_map(|text| {
+            if text == query {
+                Some(1)
+            } else if contains_words(&text, query) {
+                Some(2)
+            } else if text.contains(query) {
+                Some(3)
+            } else {
+                None
+            }
+        })
+        .min()
+}
+
+fn contains_words(haystack: &str, query: &str) -> bool {
+    haystack.match_indices(query).any(|(start, _)| {
+        let before = haystack[..start].chars().next_back();
+        before.is_none_or(|c| !c.is_alphanumeric()) && boundary_after(haystack, start + query.len())
+    })
+}
+
+fn boundary_after(haystack: &str, end: usize) -> bool {
+    haystack[end..]
+        .chars()
+        .next()
+        .is_none_or(|c| !c.is_alphanumeric())
+}
+
+fn path_starts_with(path: &[usize], prefix: &[usize]) -> bool {
+    path.len() >= prefix.len() && &path[..prefix.len()] == prefix
+}
+
+fn path_order(left: &[usize], right: &[usize]) -> std::cmp::Ordering {
+    left.cmp(right)
+}
+
+#[cfg(test)]
+#[path = "deferred_row_scan_tests.rs"]
+mod tests;

@@ -15,7 +15,7 @@ use crate::{
     SCROLL_ACTION_UNAVAILABLE_KIND, ScrollTo, Target,
 };
 
-const LOCATE_READ_CAP: Duration = Duration::from_secs(6);
+const LOCATE_READ_CAP: Duration = Duration::from_secs(10);
 const DELIVERY_RESERVE_CAP: Duration = Duration::from_millis(1_500);
 
 impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
@@ -256,7 +256,7 @@ fn deadline_before_send(error: EngineError, input_sent: bool) -> EngineError {
 
 fn action_locate_deadline(deadline: Deadline) -> Deadline {
     let remaining = deadline.remaining();
-    deadline.capped((remaining / 2).min(LOCATE_READ_CAP))
+    deadline.capped((remaining * 2 / 3).min(LOCATE_READ_CAP))
 }
 
 fn action_delivery_deadline(deadline: Deadline) -> Deadline {

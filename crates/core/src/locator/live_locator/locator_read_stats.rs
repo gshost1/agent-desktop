@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use super::{LocatorReadCounts, LocatorReadHealth};
+use super::{DeferredScanOutcome, LocatorReadCounts, LocatorReadHealth};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct LocatorReadStats {
@@ -8,4 +8,6 @@ pub struct LocatorReadStats {
     pub counts: LocatorReadCounts,
     #[serde(flatten)]
     pub health: LocatorReadHealth,
+    #[serde(skip)]
+    pub locator_scan: DeferredScanOutcome,
 }

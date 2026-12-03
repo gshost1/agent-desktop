@@ -78,7 +78,7 @@ impl<P: PlatformAdapter> ObservationOps for WebChannelAdapter<P> {
             }
             _ => {}
         }
-        let mut platform_request = *request;
+        let mut platform_request = request.clone();
         platform_request.surface = Self::platform_surface(request.surface);
         match root {
             ObservationRoot::Element {

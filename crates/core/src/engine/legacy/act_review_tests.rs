@@ -214,7 +214,10 @@ fn directional_block_scroll_uses_its_first_actionable_descendant() {
     let mut block = node("list", "Messages");
     let mut first = button("axtok1:first");
     first.identity.name = Some("First".into());
-    block.children = vec![node("statictext", "Label"), first, button("axtok1:later")];
+    let mut row = node("row", "");
+    row.identity.name = None;
+    row.children = vec![node("statictext", "Label"), first, button("axtok1:later")];
+    block.children = vec![row];
     root.children = vec![button("axtok1:outside"), block];
     engine
         .adapter

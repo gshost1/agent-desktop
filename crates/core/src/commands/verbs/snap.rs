@@ -25,13 +25,6 @@ fn snap_png_reserve(deadline: Deadline, needs_png: bool) -> Duration {
     }
 }
 
-fn snap_observe_deadline(deadline: Deadline, needs_locate: bool, needs_png: bool) -> Deadline {
-    let remaining = deadline.remaining();
-    let reserve = snap_locate_reserve(deadline, needs_locate)
-        .saturating_add(snap_png_reserve(deadline, needs_png));
-    deadline.capped(remaining.saturating_sub(reserve))
-}
-
 fn node_in_budget(
     ctx: &mut VerbContext<'_>,
     app: &AppId,
@@ -66,16 +59,17 @@ pub fn execute(ctx: &mut VerbContext<'_>, options: SnapOptions) -> Result<Reply,
         None
     };
     let needs_locate = matches!(root_target, Some(crate::Target::Locate { .. }));
-    let locate_reserve = snap_locate_reserve(*ctx.deadline, needs_locate);
     let png_reserve = snap_png_reserve(*ctx.deadline, options.png.is_some());
-    let observe_deadline =
-        snap_observe_deadline(*ctx.deadline, needs_locate, options.png.is_some());
-    let result = ctx.engine.observe(&app, selected, None, &observe_deadline);
-    let observation = ctx.result(result, Some(&app))?;
-    let locate_budget = locate_reserve.min(ctx.deadline.remaining().saturating_sub(png_reserve));
+    let locate_budget = snap_locate_reserve(*ctx.deadline, needs_locate)
+        .min(ctx.deadline.remaining().saturating_sub(png_reserve));
     let root = root_target
         .map(|target| node_in_budget(ctx, &app, target, selected, locate_budget))
         .transpose()?;
+    let observe_deadline = ctx
+        .deadline
+        .capped(ctx.deadline.remaining().saturating_sub(png_reserve));
+    let result = ctx.engine.observe(&app, selected, None, &observe_deadline);
+    let observation = ctx.result(result, Some(&app))?;
     let render_options = options.render(selected, root);
     picture::validate_root(&observation.model, render_options)?;
     if let Some(path) = &options.png {

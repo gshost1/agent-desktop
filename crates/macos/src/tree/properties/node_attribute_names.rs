@@ -2,9 +2,9 @@ mod imp {
     use std::{cell::RefCell, collections::HashMap};
 
     use accessibility_sys::{
-        kAXDescriptionAttribute, kAXEnabledAttribute, kAXPlaceholderValueAttribute,
-        kAXPositionAttribute, kAXRoleAttribute, kAXSizeAttribute, kAXSubroleAttribute,
-        kAXTitleAttribute, kAXTitleUIElementAttribute, kAXValueAttribute,
+        kAXChildrenAttribute, kAXDescriptionAttribute, kAXEnabledAttribute,
+        kAXPlaceholderValueAttribute, kAXPositionAttribute, kAXRoleAttribute, kAXSizeAttribute,
+        kAXSubroleAttribute, kAXTitleAttribute, kAXTitleUIElementAttribute, kAXValueAttribute,
     };
     use agent_desktop_core::EvidenceRequirements;
     use core_foundation::{
@@ -13,7 +13,7 @@ mod imp {
         string::{CFString, CFStringRef},
     };
 
-    pub(crate) const NODE_ATTRIBUTE_COUNT: u64 = 23;
+    pub(crate) const NODE_ATTRIBUTE_COUNT: u64 = 24;
     const NAMES: [&str; NODE_ATTRIBUTE_COUNT as usize] = [
         kAXRoleAttribute,
         kAXTitleAttribute,
@@ -38,6 +38,7 @@ mod imp {
         "AXVerticalScrollBar",
         "AXHorizontalScrollBar",
         kAXSubroleAttribute,
+        kAXChildrenAttribute,
     ];
 
     struct AttributeNames {
@@ -136,6 +137,34 @@ mod imp {
         mask
     }
 
+    /// The one batched read a deferred-row locator scan may make for a node.
+    /// `AXValue` is deliberately absent: the scan reads it only after the role
+    /// proves the node is not a secure text field.
+    pub(crate) fn scan_attribute_mask() -> u32 {
+        use crate::tree::properties::node_attribute_status::{
+            CHILDREN, DESCRIPTION, LABEL, PLACEHOLDER, ROLE, SUBROLE, TITLE, TITLE_ELEMENT,
+            attribute_bit,
+        };
+        [
+            ROLE,
+            TITLE,
+            DESCRIPTION,
+            LABEL,
+            PLACEHOLDER,
+            TITLE_ELEMENT,
+            SUBROLE,
+            CHILDREN,
+        ]
+        .into_iter()
+        .fold(0, |mask, index| mask | attribute_bit(index))
+    }
+
+    pub(crate) fn scan_value_mask() -> u32 {
+        crate::tree::properties::node_attribute_status::attribute_bit(
+            crate::tree::properties::node_attribute_status::VALUE,
+        )
+    }
+
     pub(crate) fn safe_attribute_mask(requirements: EvidenceRequirements) -> u32 {
         use crate::tree::properties::node_attribute_status::{VALUE, attribute_bit};
         attribute_mask(requirements) & !attribute_bit(VALUE)
@@ -174,7 +203,8 @@ pub(crate) use imp::NODE_ATTRIBUTE_COUNT;
 #[cfg(test)]
 pub(crate) use imp::attribute_mask;
 pub(crate) use imp::{
-    copy_node_attribute_values, requested_indices, safe_attribute_mask, should_read_value,
+    copy_node_attribute_values, requested_indices, safe_attribute_mask, scan_attribute_mask,
+    scan_value_mask, should_read_value,
 };
 
 #[cfg(test)]
@@ -196,7 +226,7 @@ mod tests {
         assert_eq!(attribute_mask(requirements).count_ones(), 2);
         assert_eq!(
             attribute_mask(EvidenceRequirements::snapshot()).count_ones(),
-            NODE_ATTRIBUTE_COUNT as u32
+            NODE_ATTRIBUTE_COUNT as u32 - 1
         );
     }
 

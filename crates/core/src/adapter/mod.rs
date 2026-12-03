@@ -7,6 +7,8 @@ pub mod live_element;
 pub(crate) mod live_identity;
 pub mod native_handle;
 pub(crate) mod observation;
+#[cfg(test)]
+mod observed_tree_scan;
 mod optional_live_read;
 #[cfg(test)]
 mod saved_ref_test_support;
@@ -18,6 +20,8 @@ pub(crate) mod window_key_delivery;
 pub(crate) use actions::ActionOps;
 pub(crate) use input::InputOps;
 pub(crate) use observation::ObservationOps;
+#[cfg(test)]
+pub(crate) use observed_tree_scan::observed_tree as observed_tree_scanned;
 pub(crate) use optional_live_read::optional_live_read;
 #[cfg(test)]
 pub(crate) use saved_ref_test_support::{

@@ -10,4 +10,7 @@ pub struct SnapshotNotes {
     /// Set when the refs the tree needed did not fit the stored refmap cap, so
     /// the tree was cut after the last ref that fit.
     pub refmap_capped: bool,
+    /// A locator scan of deferred rows finished with complete role, name and
+    /// child evidence, even though those rows were not fully hydrated.
+    pub locator_scan_complete: bool,
 }

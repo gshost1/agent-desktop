@@ -42,12 +42,12 @@ fn a_snap_root_with_a_chosen_window_is_looked_for_only_inside_that_window() {
     let app = app(1, "Editor");
     let engine = replay(vec![
         windows(&app),
+        locate(save(Some(Anchor::Id { id: NodeId(10) }), None), vec![12]),
         observed(
             &app,
             Some(NodeId(10)),
             vec![control(12, "Save", RoleWord::Button)],
         ),
-        locate(save(Some(Anchor::Id { id: NodeId(10) }), None), vec![12]),
     ]);
     let mut state = MemorySessionState::new();
     state.set_current_app(&app);
@@ -109,9 +109,12 @@ fn menu_paths_and_bare_blocks_are_refused_without_asking_the_engine() {
 fn check_by_name_stops_before_reading_the_model_when_locate_refuses() {
     let app = app(1, "Editor");
     let engine = replay(vec![RecordedCall {
-        call: EngineCall::Locate {
+        call: EngineCall::Act {
             app: app.clone(),
-            locator: save(None, None),
+            target: Target::Locate {
+                locator: save(None, None),
+            },
+            action: crate::EngineAction::SetChecked { checked: true },
         },
         result: RecordedResult::Err {
             error: EngineError {

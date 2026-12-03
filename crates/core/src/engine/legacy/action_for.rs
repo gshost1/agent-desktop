@@ -1,7 +1,8 @@
 use super::{app_state::LegacyAppState, legacy_engine::refusal, locate, model_walk};
 use crate::{
     Action, AppModel, Deadline, Direction, DragParams, EngineAction, EngineError, KeyCombo,
-    Modifier, NodeId, PlatformAdapter, Point, PointerButton, RefEntry, RefusalCode, ScrollTo,
+    Modifier, NodeId, PlatformAdapter, Point, PointerButton, RefEntry, RefusalCode, RoleWord,
+    ScrollTo,
 };
 
 pub(super) fn action(
@@ -11,6 +12,9 @@ pub(super) fn action(
     id: NodeId,
     request: &EngineAction,
 ) -> Result<(NodeId, Action), EngineError> {
+    let expand_as_check = matches!(request, EngineAction::SetChecked { .. })
+        && model_walk::control(model, id)
+            .is_some_and(|control| matches!(control.role, RoleWord::Disclosure | RoleWord::Row));
     let mapped = match request {
         EngineAction::Click { count, button } => match (count, button) {
             (1, PointerButton::Left) => Action::Click,
@@ -26,6 +30,8 @@ pub(super) fn action(
         EngineAction::Fill { text } => Action::SetValue(text.clone()),
         EngineAction::Type { text } => Action::TypeText(text.clone()),
         EngineAction::Select { option } => Action::Select(option.clone()),
+        EngineAction::SetChecked { checked: true } if expand_as_check => Action::Expand,
+        EngineAction::SetChecked { checked: false } if expand_as_check => Action::Collapse,
         EngineAction::SetChecked { checked: true } => Action::Check,
         EngineAction::SetChecked { checked: false } => Action::Uncheck,
         EngineAction::Expand { expanded: true } => Action::Expand,

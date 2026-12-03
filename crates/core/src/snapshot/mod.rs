@@ -10,6 +10,7 @@ use crate::{
     trace::trace_artifacts,
 };
 use serde_json::json;
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct SnapshotResult {
@@ -65,7 +66,17 @@ pub(crate) fn build_for_owners(
     owners: Vec<SnapshotOwner>,
     deadline: crate::Deadline,
 ) -> Result<SnapshotResult, AppError> {
-    build_for_owners_with_text(adapter, opts, owners, deadline, false)
+    build_for_owners_with_text(adapter, opts, owners, deadline, false, None)
+}
+
+pub(crate) fn build_for_owners_scanned(
+    adapter: &dyn PlatformAdapter,
+    opts: &TreeOptions,
+    owners: Vec<SnapshotOwner>,
+    deadline: crate::Deadline,
+    scan: Option<Arc<crate::locator::live_locator::DeferredRowScan>>,
+) -> Result<SnapshotResult, AppError> {
+    build_for_owners_with_text(adapter, opts, owners, deadline, false, scan)
 }
 
 pub(crate) fn build_text_search(
@@ -75,7 +86,7 @@ pub(crate) fn build_text_search(
     deadline: crate::Deadline,
 ) -> Result<SnapshotResult, AppError> {
     let owners = surface_target::resolve_owners(adapter, app_name, None, opts.surface, deadline)?;
-    build_for_owners_with_text(adapter, opts, owners, deadline, true)
+    build_for_owners_with_text(adapter, opts, owners, deadline, true, None)
 }
 
 fn build_for_owners_with_text(
@@ -84,21 +95,33 @@ fn build_for_owners_with_text(
     owners: Vec<SnapshotOwner>,
     deadline: crate::Deadline,
     text_content: bool,
+    scan: Option<Arc<crate::locator::live_locator::DeferredRowScan>>,
 ) -> Result<SnapshotResult, AppError> {
     let _timing = crate::EngineTiming::start("snapshot", deadline);
     let (owner, capture) = window_capture::first_surface_owner(owners, |owner| match owner {
-        SnapshotOwner::Application(app) => {
-            window_capture::capture_application(adapter, opts, app, opts.surface, deadline)
-        }
-        SnapshotOwner::Window(window) => {
-            window_capture::capture_window(adapter, opts, window, deadline, text_content)
-        }
+        SnapshotOwner::Application(app) => window_capture::capture_application(
+            adapter,
+            opts,
+            app,
+            opts.surface,
+            deadline,
+            scan.clone(),
+        ),
+        SnapshotOwner::Window(window) => window_capture::capture_window(
+            adapter,
+            opts,
+            window,
+            deadline,
+            text_content,
+            scan.clone(),
+        ),
     })?;
     let identity_unproven = capture.identity_unproven.clone();
     let (raw_tree, complete, nodes_observed, observed) = capture.into_parts()?;
     let notes = crate::SnapshotNotes {
         identity_unproven,
         channel: observed.channel().cloned(),
+        locator_scan_complete: observed.stats.reads.locator_scan.complete(),
         ..crate::SnapshotNotes::default()
     };
     let capture_proof = crate::refs::ref_capture_proof::CaptureProof::new(&observed);
