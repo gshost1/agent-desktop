@@ -1,6 +1,7 @@
 use super::super::{
     fake_adapter::{FakeAdapter, tree},
     legacy_engine::LegacyEngine,
+    locate,
     model_walk::{self, ModelNode},
 };
 use crate::adapter::minimal_accessibility_node as node;
@@ -101,6 +102,67 @@ fn text_id(model: &AppModel, label: &str) -> NodeId {
         }
     });
     result.unwrap()
+}
+
+#[test]
+fn observing_a_located_root_reads_its_subtree_not_the_whole_window() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::standard().unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut renamed = tree("Ready", "axtok1:run");
+    renamed.children[0].children[1].identity.name = Some("Old root".into());
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), renamed);
+    let before = engine.model(&app, None, &deadline).unwrap();
+    let root = locate::resolve(
+        &before,
+        &Default::default(),
+        &crate::Target::Locate {
+            locator: crate::EngineLocator::Match {
+                name: Some("Old root".into()),
+                role: Some("button".into()),
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
+        },
+    )
+    .unwrap();
+    let reads_before = engine.adapter.reads.lock().unwrap().clone();
+
+    let observed = engine.observe(&app, Some(root), None, &deadline).unwrap();
+
+    assert_eq!(
+        engine.adapter.reads.lock().unwrap().as_slice(),
+        reads_before.as_slice(),
+        "a whole-window read would append to the fake adapter read log"
+    );
+    assert!(
+        model_walk::control(&observed.model, root).is_some(),
+        "the located root must keep its engine id"
+    );
+    let window = observed
+        .model
+        .windows
+        .iter()
+        .find(|window| window.id == before.windows[0].id)
+        .unwrap();
+    let mut names = Vec::new();
+    model_walk::visit(&observed.model, |owner, _, node| {
+        if owner == Some(window.id)
+            && let model_walk::ModelNode::Control(control) = node
+        {
+            names.push(control.name.as_str());
+        }
+    });
+    assert!(names.contains(&"Run"), "{names:?}");
+    assert!(!names.contains(&"Old root"), "{names:?}");
 }
 
 #[test]

@@ -6,7 +6,7 @@ use super::{
 use crate::engine::model::{
     project::project, project_request::ProjectRequest, window_source::WindowSource,
 };
-use crate::locator::live_locator::{ObservationRequest, ObservationRoot};
+use crate::locator::live_locator::{ObservationRequest, ObservationRoot, materialize_refmap};
 use crate::snapshot::{SnapshotResult, build_for_owners_scanned};
 use crate::wait::deadline::enter_scope;
 use crate::{
@@ -14,6 +14,7 @@ use crate::{
     SURFACE_RESOLUTION_TIMEOUT_KIND, SnapshotOwner, TreeOptions, Truncation, WindowKind,
     WindowSummary,
 };
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 const BUSY_READ_CAP: Duration = Duration::from_secs(3);
@@ -178,14 +179,17 @@ pub(super) fn read_root_subtree(
         root_ref: None,
     };
     let request = ObservationRequest::snapshot(&options, deadline).validate()?;
-    let observed = crate::tree::renderer_accessibility::observe_tree(
+    let mut observed = crate::tree::renderer_accessibility::observe_tree(
         adapter,
         observation_root,
         &request,
         None,
     )
     .map_err(|error| crate::AdapterError::internal(error.to_string()))?;
-    let (tree, complete, nodes_read) = observed.into_accessibility_tree_partial()?;
+    let (refmap, refs_complete) =
+        materialize_refmap(&mut observed, &crate::LocatorQuery::default(), None)?;
+    let (tree, mut complete, nodes_read) = observed.into_accessibility_tree_partial()?;
+    complete &= refs_complete;
     if !complete {
         return Err(EngineError {
             code: crate::RefusalCode::Timeout,
@@ -231,10 +235,6 @@ pub(super) fn read_root_subtree(
             root_assigned: false,
         },
     )?;
-    let mut model = projection.model;
-    model.version = previous.map_or(0, |model| model.version).saturating_add(1);
-    state.locator_scan_complete = true;
-    state.history.push(model.clone());
     if nodes_read == 0 {
         return Err(EngineError {
             code: crate::RefusalCode::Timeout,
@@ -243,7 +243,91 @@ pub(super) fn read_root_subtree(
             details: None,
         });
     }
+    let mut model = previous.cloned().unwrap_or(projection.model.clone());
+    if model.windows.is_empty() {
+        model = projection.model.clone();
+    } else if let Some(position) = model.windows.iter().position(|known| known.id == window) {
+        model.windows[position] = projection.model.windows[0].clone();
+    } else {
+        model.windows.push(projection.model.windows[0].clone());
+    }
+    model.version = previous.map_or(0, |model| model.version).saturating_add(1);
+    let mut bindings = Vec::new();
+    let mut descriptions = BTreeMap::new();
+    collect_root_bindings(
+        &projection,
+        &refmap,
+        &wrapper.children[0],
+        &mut bindings,
+        &mut descriptions,
+    );
+    super::merge_refs::update(
+        state,
+        &model,
+        &super::merge_refs::RootFreshness {
+            refreshed: HashSet::new(),
+            incomplete: HashSet::from([window]),
+        },
+        bindings,
+        descriptions,
+    );
+    state.locator_scan_complete = true;
+    state.history.push(model.clone());
     Ok(model)
+}
+
+fn collect_root_bindings(
+    projection: &crate::engine::model::projection::Projection,
+    refmap: &crate::RefMap,
+    tree: &AccessibilityNode,
+    bindings: &mut Vec<super::ref_binding::RefBinding>,
+    descriptions: &mut BTreeMap<NodeId, super::locator_description::LocatorDescription>,
+) {
+    let mut nodes = HashMap::new();
+    index_root_references(tree, &mut nodes);
+    let mut supplies_names = HashSet::new();
+    for (id, reference) in &projection.refs {
+        let Some(node) = nodes.get(reference.as_str()) else {
+            continue;
+        };
+        if super::locator_description::uses_fallback_name(node) {
+            supplies_names.insert(*id);
+        }
+        if let Some(entry) = refmap.get(reference) {
+            let mut entry = entry.clone();
+            entry.identity.name = entry.identity.name.filter(|_| node.identity.name.is_some());
+            entry.identity.description = entry
+                .identity
+                .description
+                .filter(|_| node.identity.description.is_some());
+            entry.identity.value = entry
+                .identity
+                .value
+                .filter(|_| node.identity.value.is_some());
+            bindings.push(super::ref_binding::RefBinding { id: *id, entry });
+        }
+    }
+    descriptions.extend(projection.descriptions.iter().map(|(id, text)| {
+        (
+            *id,
+            super::locator_description::LocatorDescription {
+                text: text.clone(),
+                supplies_name: supplies_names.contains(id),
+            },
+        )
+    }));
+}
+
+fn index_root_references<'a>(
+    node: &'a AccessibilityNode,
+    nodes: &mut HashMap<&'a str, &'a AccessibilityNode>,
+) {
+    if let Some(reference) = node.ref_id.as_deref() {
+        nodes.insert(reference, node);
+    }
+    for child in &node.children {
+        index_root_references(child, nodes);
+    }
 }
 
 #[cfg(test)]
