@@ -24,10 +24,10 @@ use super::stable_key::StableKey;
 use super::target::Target;
 use super::text_item::TextItem;
 use super::wait_condition::WaitCondition;
+use super::wait_outcome::WaitOutcome;
 use super::window_kind::WindowKind;
 use super::window_model::WindowModel;
 use crate::{AdapterError, Deadline, ErrorCode};
-
 fn save_button() -> Control {
     Control {
         id: NodeId(7),
@@ -47,7 +47,6 @@ fn save_button() -> Control {
         rebound: false,
     }
 }
-
 fn app() -> AppId {
     AppId {
         pid: 42,
@@ -190,6 +189,40 @@ fn every_change_record_round_trips_through_json() {
     assert_eq!(back, answer);
     let gone: ChangesSince = serde_json::from_str(r#"{"type":"gone"}"#).unwrap();
     assert_eq!(gone, ChangesSince::Gone);
+}
+
+#[test]
+fn carried_outcome_models_stay_out_of_the_contract_wire_format() {
+    let changes = ChangeSet {
+        from: 3,
+        to: 4,
+        records: vec![],
+        churn: vec![],
+        overflow: false,
+    };
+    let action = ActionOutcome {
+        target: NodeId(7),
+        delivery: Delivery::Delivered,
+        settle: Settle::Quiet { ms: 1 },
+        changes: changes.clone(),
+        model: Some(model()),
+        readback: None,
+    };
+    assert_eq!(
+        serde_json::to_string(&action).unwrap(),
+        r#"{"target":7,"delivery":{"type":"delivered"},"settle":{"type":"quiet","ms":1},"changes":{"from":3,"to":4,"records":[]}}"#
+    );
+    let wait = WaitOutcome {
+        met: true,
+        version: 4,
+        elapsed_ms: 25,
+        changes,
+        model: Some(model()),
+    };
+    assert_eq!(
+        serde_json::to_string(&wait).unwrap(),
+        r#"{"met":true,"version":4,"elapsed_ms":25,"changes":{"from":3,"to":4,"records":[]}}"#
+    );
 }
 
 #[test]

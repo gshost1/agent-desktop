@@ -9,7 +9,7 @@ pub struct WaitOutcome {
     pub elapsed_ms: u64,
     /// The net change from the model version the wait started at to `version`.
     pub changes: ChangeSet,
-    /// The exact model at `version`, when the wait's final read produced one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The exact in-process model at `version`, when the wait's final read produced one.
+    #[serde(skip)]
     pub model: Option<AppModel>,
 }

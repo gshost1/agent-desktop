@@ -176,12 +176,14 @@ fn carried_observation(
             }
         }
     }
+    let (records, capped) =
+        crate::engine::model::cap_records(crate::engine::model::diff(&start, model));
     let changes = ChangeSet {
         from: cursor,
         to: model.version,
-        records: crate::engine::model::diff(&start, model),
+        records,
         churn,
-        overflow: outcomes.iter().any(|outcome| outcome.changes.overflow),
+        overflow: capped || outcomes.iter().any(|outcome| outcome.changes.overflow),
     };
     Some(Observation {
         model: model.clone(),
@@ -209,12 +211,14 @@ fn fallback_changes(
             }
         }
     }
+    let (records, capped) =
+        crate::engine::model::cap_records(crate::engine::model::diff(before, after));
     Some(ChangeSet {
         from: before.version,
         to: after.version,
-        records: crate::engine::model::diff(before, after),
+        records,
         churn,
-        overflow: outcomes.iter().any(|outcome| outcome.changes.overflow),
+        overflow: capped || outcomes.iter().any(|outcome| outcome.changes.overflow),
     })
 }
 

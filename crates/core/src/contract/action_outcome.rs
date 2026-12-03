@@ -12,8 +12,8 @@ pub struct ActionOutcome {
     pub delivery: Delivery,
     pub settle: Settle,
     pub changes: ChangeSet,
-    /// The exact model at `changes.to`, when the action's final read produced one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The exact in-process model at `changes.to`, when the action's final read produced one.
+    #[serde(skip)]
     pub model: Option<AppModel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub readback: Option<Readback>,

@@ -197,6 +197,7 @@ pub(super) fn action(
 
 pub(super) struct ReadCountEngine {
     before: AppModel,
+    after: AppModel,
     action: ActionOutcome,
     wait: WaitOutcome,
     reads: Mutex<Vec<&'static str>>,
@@ -222,6 +223,7 @@ pub(super) fn counting_engine(before: &AppModel, after: &AppModel) -> ReadCountE
     };
     ReadCountEngine {
         before: before.clone(),
+        after: after.clone(),
         action: ActionOutcome {
             target: NodeId(12),
             delivery: Delivery::Delivered,
@@ -239,6 +241,16 @@ pub(super) fn counting_engine(before: &AppModel, after: &AppModel) -> ReadCountE
         },
         reads: Mutex::new(vec![]),
     }
+}
+
+pub(super) fn counting_engine_without_models(
+    before: &AppModel,
+    after: &AppModel,
+) -> ReadCountEngine {
+    let mut engine = counting_engine(before, after);
+    engine.action.model = None;
+    engine.wait.model = None;
+    engine
 }
 
 impl Engine for ReadCountEngine {
@@ -261,7 +273,7 @@ impl Engine for ReadCountEngine {
     ) -> Result<Observation, EngineError> {
         self.reads.lock().unwrap().push("observe");
         Ok(Observation {
-            model: self.action.model.clone().unwrap(),
+            model: self.after.clone(),
             changes: None,
         })
     }

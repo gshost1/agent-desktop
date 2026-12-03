@@ -15,6 +15,7 @@ pub(super) enum WindowRead<'a> {
         target: Option<NodeId>,
         before: &'a AppModel,
         final_read: bool,
+        refresh_menubar: bool,
     },
 }
 
@@ -59,7 +60,11 @@ impl WindowRead<'_> {
             Self::Observation(_) | Self::One(_) | Self::OnScreen => true,
             Self::OnScreenForAction => false,
             Self::ForAction { needs_menubar, .. } => needs_menubar,
-            Self::AfterAction { .. } => false,
+            Self::AfterAction {
+                final_read,
+                refresh_menubar,
+                ..
+            } => final_read || refresh_menubar,
         }
     }
 }

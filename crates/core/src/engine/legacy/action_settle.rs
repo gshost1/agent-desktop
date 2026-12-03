@@ -56,17 +56,31 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         let mut latest = None;
         let mut loop_failed = false;
         let mut cg_stalled = false;
-        let selection = |final_read| WindowRead::AfterAction {
+        let selection = |final_read, refresh_menubar| WindowRead::AfterAction {
             target: request.window,
             before: request.before,
             final_read,
+            refresh_menubar,
         };
         let settle = loop {
             if let Some(settle) = machine.capped(now().saturating_duration_since(started)) {
                 break settle;
             }
             let poll = deadline.capped(POLL_READ_CAP.min(deadline.remaining()));
-            match read_window::read(&self.adapter, live, state, selection(false), poll) {
+            let refresh_menubar = machine
+                .observe(
+                    now().saturating_duration_since(started),
+                    HashSet::new(),
+                    request.verified,
+                )
+                .is_some();
+            match read_window::read(
+                &self.adapter,
+                live,
+                state,
+                selection(false, refresh_menubar),
+                poll,
+            ) {
                 Ok((model, focused)) => {
                     cg_stalled |= degraded_inventory::cg_truncated(&model);
                     let previous = latest.as_ref().unwrap_or(request.before);
@@ -105,7 +119,13 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                 remaining * 3 / 4
             };
             let final_probe = final_deadline.capped(probe_share);
-            match read_window::read(&self.adapter, live, state, selection(true), final_probe) {
+            match read_window::read(
+                &self.adapter,
+                live,
+                state,
+                selection(true, false),
+                final_probe,
+            ) {
                 Ok((model, _)) => latest = Some(model),
                 Err(error) => {
                     final_read_failed = true;

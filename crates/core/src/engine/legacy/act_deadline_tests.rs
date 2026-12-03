@@ -35,6 +35,10 @@ fn click_run() -> (Target, EngineAction) {
     )
 }
 
+fn assert_no_menubar_read(adapter: &FakeAdapter) {
+    assert_eq!(adapter.seams.lock().unwrap().effects.reads.menubar.count, 0);
+}
+
 #[test]
 fn a_pre_action_read_keeps_the_return_reserve_and_still_delivers() {
     let _home = LegacyHome::new();
@@ -77,12 +81,13 @@ fn a_non_menu_action_pre_read_does_not_read_the_menubar() {
         .lock()
         .unwrap()
         .insert("menubar".into(), menubar);
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(assert_no_menubar_read);
     let (target, action) = click_run();
 
     engine.act(&app, &target, &action, &deadline).unwrap();
 
     let seams = engine.adapter.seams.lock().unwrap();
-    assert_eq!(seams.effects.reads.menubar.count, 0);
+    assert_eq!(seams.effects.reads.menubar.count, 1);
 }
 
 #[test]
@@ -113,12 +118,13 @@ fn a_busy_non_menu_action_pre_read_still_skips_the_menubar() {
             state.save(file)
         })
         .unwrap();
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(assert_no_menubar_read);
     let (target, action) = click_run();
 
     engine.act(&app, &target, &action, &deadline).unwrap();
 
     let seams = engine.adapter.seams.lock().unwrap();
-    assert_eq!(seams.effects.reads.menubar.count, 0);
+    assert_eq!(seams.effects.reads.menubar.count, 1);
 }
 
 #[test]
