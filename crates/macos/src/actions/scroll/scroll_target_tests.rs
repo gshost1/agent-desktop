@@ -139,7 +139,7 @@ fn a_scan_enters_scroll_area_groups_without_walking_dense_items() {
     };
     let role = |id: &usize| match id {
         1 | 3 => Some("AXScrollArea"),
-        10 => Some("AXList"),
+        10 => Some("AXCollection"),
         11 => Some("AXGroup"),
         _ => Some("AXWindow"),
     };
@@ -150,6 +150,24 @@ fn a_scan_enters_scroll_area_groups_without_walking_dense_items() {
         child_reads.borrow().iter().copied().collect::<Vec<_>>(),
         [0, 1, 11, 3]
     );
+}
+
+#[test]
+fn every_dense_collection_role_is_pruned() {
+    for role in [
+        "AXBrowser",
+        "AXCollection",
+        "AXGrid",
+        "AXList",
+        "AXOutline",
+        "AXOutlineRow",
+        "AXRow",
+        "AXTable",
+        "AXTableRow",
+        "AXWebArea",
+    ] {
+        assert_eq!(scan_decision(Some(role)), (false, false));
+    }
 }
 
 #[test]

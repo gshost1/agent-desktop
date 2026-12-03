@@ -11,6 +11,7 @@ const UNKNOWN: u8 = 1;
 const PROVEN_MOVABLE: u8 = 2;
 const SCAN_PRUNE_ROLES: &[&str] = &[
     "AXBrowser",
+    "AXCollection",
     "AXGrid",
     "AXList",
     "AXOutline",
