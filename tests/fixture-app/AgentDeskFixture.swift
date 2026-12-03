@@ -96,7 +96,8 @@ struct ContentView: View {
         [
             "ready": true, "clickCount": clickCount, "double": doubleStatus, "right": rightStatus,
             "triple": tripleStatus, "hover": hoverStatus, "twin": twinStatus, "text": textValue,
-            "secureHasText": !secureValue.isEmpty, "multiline": multilineValue, "toggle": toggleOn,
+            "secureHasText": !secureValue.isEmpty, "secureLength": secureValue.count,
+            "multiline": multilineValue, "toggle": toggleOn,
             "picker": pickerChoice, "radio": radioChoice, "disclosure": disclosureExpanded,
             "tab": tabSelection, "tableSelection": tableSelection as Any? ?? NSNull(),
             "delayedEnabled": delayedEnabled, "delayedActionCount": delayedActionCount,

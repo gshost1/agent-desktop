@@ -79,6 +79,15 @@ class HarnessContract(unittest.TestCase):
                     self.assertTrue(following)
                     self.assertRegex(following[0], r"^oracle_(fixture|ax|resident_stopped)\b")
 
+    def test_secure_type_modes_have_independently_observable_lengths(self):
+        source = (HERE / "scenarios" / "secure.sh").read_text()
+        fixture = (HERE.parent / "fixture-app" / "AgentDeskFixture.swift").read_text()
+        self.assertIn('oracle_fixture secureLength 0', source)
+        self.assertIn('oracle_fixture secureLength ${#canary}', source)
+        self.assertIn('secure_expected=$(( ${#canary} * 2 ))', source)
+        self.assertIn('oracle_fixture secureLength "$secure_expected"', source)
+        self.assertIn('"secureLength": secureValue.count', fixture)
+
     def test_ax_oracle_scroll_offsets_identify_the_owning_scroll_area(self):
         source = (HERE / "oracle" / "ax_oracle.swift").read_text()
         self.assertIn('var offsets: [[String: Any]] = []', source)
