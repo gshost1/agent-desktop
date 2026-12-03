@@ -1,4 +1,6 @@
 use super::menu_level::{MenuLevel, submenu_of};
+use super::menu_open_gate::{MenuOpenStep, next_step};
+use super::menu_open_state::{self, MenuOpenState};
 use super::menu_path_errors as errors;
 use super::menu_segment_walk::{SegmentLevel, walk_segments};
 use crate::actions::ax_helpers::try_ax_action_or_err;
@@ -62,7 +64,7 @@ fn walk(
     walk_segments(
         top,
         segments,
-        |item| open_level(&root, item, deadline, opened),
+        |item, parent_index| open_level(&root, item, parent_index, deadline, opened),
         |item, segment| reread_after_open(item, segment, deadline),
     )
 }
@@ -89,22 +91,97 @@ fn read_level(
 fn open_level(
     root: &AXElement,
     item: &AXElement,
+    parent_index: usize,
     deadline: Deadline,
     opened: &mut Option<AXElement>,
 ) -> Result<bool, AdapterError> {
-    if submenu_of(item, until(deadline))?.is_none() {
+    let Some(menu) = submenu_of(item, until(deadline))? else {
+        return Ok(false);
+    };
+    let menu_bar_item = crate::tree::same_element(root, item);
+    let started = Instant::now();
+    let mut pressed = false;
+    loop {
+        let state = read_open_state(item, &menu, menu_bar_item, deadline)
+            .map_err(|error| after_open_press(error, pressed))?;
+        match next_step(state, pressed, open_wait_expired(started, deadline)) {
+            MenuOpenStep::ReadItems => return Ok(true),
+            MenuOpenStep::Press => {
+                if !press_level(root, item, menu_bar_item, deadline, opened)? {
+                    return Ok(false);
+                }
+                pressed = true;
+            }
+            MenuOpenStep::Wait => {
+                pause(deadline).map_err(|error| after_open_press(error, pressed))?
+            }
+            MenuOpenStep::Refuse => {
+                if started.elapsed() >= OPEN_WAIT {
+                    return Err(errors::menu_open_timeout(parent_index, pressed));
+                }
+                return Err(after_open_press(deadline.timeout_error(), pressed));
+            }
+        }
+    }
+}
+
+fn read_open_state(
+    item: &AXElement,
+    menu: &AXElement,
+    menu_bar_item: bool,
+    deadline: Deadline,
+) -> Result<MenuOpenState, AdapterError> {
+    let end = until(deadline);
+    let selected = if menu_bar_item {
+        surface_read::boolean(item, "AXSelected", end)?
+    } else {
+        None
+    };
+    let visible = surface_read::boolean(menu, "AXVisible", end)?;
+    let hidden = surface_read::boolean(menu, "AXHidden", end)?;
+    let positive_bounds = crate::tree::element_bounds::read_bounds_with_deadline(menu, end)?
+        .map(|bounds| bounds.width > 0.0 && bounds.height > 0.0);
+    Ok(menu_open_state::evidence(
+        menu_bar_item,
+        selected,
+        visible,
+        hidden,
+        positive_bounds,
+    ))
+}
+
+fn press_level(
+    root: &AXElement,
+    item: &AXElement,
+    menu_bar_item: bool,
+    deadline: Deadline,
+    opened: &mut Option<AXElement>,
+) -> Result<bool, AdapterError> {
+    if !menu_bar_item {
+        return try_ax_action_or_err(item, "AXPress", deadline);
+    }
+    if !try_ax_action_or_err(root, "AXPress", deadline)? {
         return Ok(false);
     }
-    if opened.is_none() {
-        if !try_ax_action_or_err(root, "AXPress", deadline)? {
-            return Ok(false);
-        }
-        *opened = Some(root.clone());
+    *opened = Some(root.clone());
+    Ok(true)
+}
+
+fn after_open_press(error: AdapterError, pressed: bool) -> AdapterError {
+    if pressed && error.disposition == DeliverySemantics::unknown() {
+        error.with_disposition(DeliverySemantics::uncertain())
+    } else {
+        error
     }
-    if crate::tree::same_element(root, item) {
-        return Ok(true);
-    }
-    try_ax_action_or_err(item, "AXPress", deadline)
+}
+
+fn open_wait_expired(started: Instant, deadline: Deadline) -> bool {
+    started.elapsed() >= OPEN_WAIT || deadline.remaining() <= OPEN_POLL
+}
+
+fn pause(deadline: Deadline) -> Result<(), AdapterError> {
+    std::thread::sleep(deadline.remaining_slice(OPEN_POLL)?);
+    Ok(())
 }
 
 fn pick(level: &MenuLevel, index: usize, segment: &str) -> Result<AXElement, AdapterError> {

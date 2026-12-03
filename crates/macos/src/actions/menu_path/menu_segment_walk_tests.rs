@@ -23,7 +23,7 @@ fn each_level_is_opened_and_hydrated_before_the_next_segment_is_matched() {
     let target = walk_segments(
         Stub(1),
         &["File".into(), "Fixture Actions".into(), "Run".into()],
-        |Stub(id)| {
+        |Stub(id), _| {
             assert!(closed.contains_key(id));
             opened.borrow_mut().insert(*id);
             Ok(true)
@@ -47,7 +47,7 @@ fn an_opened_duplicate_is_refused_even_when_the_closed_menu_had_one_match() {
     let error = walk_segments(
         Stub(1),
         &["File".into(), "Export".into()],
-        |_| Ok(true),
+        |_, _| Ok(true),
         |_, _| Ok(level(&opened)),
     )
     .unwrap_err();
@@ -78,7 +78,7 @@ fn an_opened_disabled_item_is_refused_even_when_the_closed_menu_had_it_enabled()
     let error = walk_segments(
         Stub(1),
         &["File".into(), "Export".into()],
-        |_| Ok(true),
+        |_, _| Ok(true),
         |_, _| {
             Ok(SegmentLevel {
                 items: opened.items.clone(),
@@ -108,7 +108,7 @@ fn an_unopened_lazy_level_reports_the_next_level_as_missing() {
     let error = walk_segments(
         Stub(1),
         &["File".into(), "Fixture Actions".into()],
-        |_| Ok(false),
+        |_, _| Ok(false),
         |_, _| Ok(level(&[])),
     )
     .unwrap_err();
@@ -126,7 +126,7 @@ fn a_disabled_nested_segment_is_refused_before_delivery() {
     let error = walk_segments(
         Stub(1),
         &["File".into(), "Fixture Actions".into()],
-        |_| Ok(true),
+        |_, _| Ok(true),
         |_, _| Ok(disabled()),
     )
     .unwrap_err();

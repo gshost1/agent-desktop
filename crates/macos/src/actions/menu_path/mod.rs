@@ -3,6 +3,8 @@
 //! again when the path turns out not to resolve.
 
 pub(crate) mod menu_level;
+pub(crate) mod menu_open_gate;
+pub(crate) mod menu_open_state;
 pub(crate) mod menu_path_errors;
 pub(crate) mod menu_path_press;
 pub(crate) mod menu_path_walk;

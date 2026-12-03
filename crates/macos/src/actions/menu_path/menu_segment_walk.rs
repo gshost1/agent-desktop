@@ -25,13 +25,13 @@ pub(crate) fn walk_segments<T, O, H>(
 ) -> Result<T, AdapterError>
 where
     T: Clone,
-    O: FnMut(&T) -> Result<bool, AdapterError>,
+    O: FnMut(&T, usize) -> Result<bool, AdapterError>,
     H: FnMut(&T, &str) -> Result<SegmentLevel<T>, AdapterError>,
 {
     let mut item = first;
     for (index, segment) in segments.iter().enumerate().skip(1) {
         let previous = &segments[index - 1];
-        let level = if open(&item)? {
+        let level = if open(&item, index - 1)? {
             hydrate(&item, segment)?
         } else {
             SegmentLevel {
