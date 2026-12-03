@@ -17,6 +17,7 @@ pub(crate) struct ScanRead {
     pub(crate) subtree: ObservedSubtree,
     pub(crate) text_fields: Vec<AXElement>,
     pub(crate) secure_fields: usize,
+    pub(crate) label_parts: Vec<String>,
 }
 
 pub(crate) fn read_scan_subtree(
@@ -37,6 +38,7 @@ fn failed_read() -> ScanRead {
         subtree: ObservedSubtree::new(unknown_evidence(), Vec::new(), false, None),
         text_fields: Vec::new(),
         secure_fields: 0,
+        label_parts: Vec::new(),
     }
 }
 
@@ -152,7 +154,7 @@ fn read_scan_node(
     }
     children_complete &= children.iter().all(|child| child.subtree.is_complete());
     hard_complete &= children_complete;
-    let (evidence, text_fields, secure_fields, derived) = scan_evidence(
+    let (evidence, text_fields, secure_fields, derived, label_parts) = scan_evidence(
         element,
         &texts,
         role.as_deref(),
@@ -211,6 +213,7 @@ fn read_scan_node(
         subtree: ObservedSubtree::new(evidence, children_subtrees(children), hard_complete, None),
         text_fields,
         secure_fields,
+        label_parts,
     }
 }
 
@@ -244,7 +247,13 @@ fn scan_evidence(
     value: Option<&str>,
     children: &[ScanRead],
     context: &mut ScanContext<'_>,
-) -> (NameEvidence, Vec<AXElement>, usize, Option<String>) {
+) -> (
+    NameEvidence,
+    Vec<AXElement>,
+    usize,
+    Option<String>,
+    Vec<String>,
+) {
     use crate::tree::properties::node_attribute_status as slots;
     let (child_label, mut text_fields, mut secure_fields) = child_label_parts(children, context);
     if role == Some("AXTextField") {
@@ -273,7 +282,24 @@ fn scan_evidence(
         child_label_none(&evidence),
         context,
     );
-    (evidence, text_fields, secure_fields, derived)
+    let mut label_parts = Vec::new();
+    if let Some(part) = crate::tree::child_labels::child_label_part(
+        role,
+        (role == Some("AXStaticText"))
+            .then(|| value.map(str::to_owned))
+            .flatten(),
+        texts[slots::TITLE].clone(),
+    ) {
+        label_parts.push(part);
+    }
+    if matches!(role, Some("AXCell") | Some("AXGroup")) {
+        for child in children.iter().filter(|child| {
+            child.subtree.evidence().role.known().map(String::as_str) == Some("statictext")
+        }) {
+            label_parts.extend(child.label_parts.iter().cloned());
+        }
+    }
+    (evidence, text_fields, secure_fields, derived, label_parts)
 }
 
 fn child_label_none(evidence: &NameEvidence) -> bool {
@@ -291,33 +317,12 @@ fn child_label_parts(
         .iter()
         .take(crate::tree::child_labels::MAX_LABEL_ELEMENTS)
     {
-        collect_label_parts(child, &mut labels, &mut text_fields, &mut secure_fields);
+        secure_fields += child.secure_fields;
+        text_fields.extend(child.text_fields.iter().cloned());
+        labels.extend(child.label_parts.iter().cloned());
     }
     let (label, _) = crate::tree::child_labels::join_unique_labels(labels, context.usage);
     (label, text_fields, secure_fields)
-}
-
-fn collect_label_parts(
-    child: &ScanRead,
-    labels: &mut Vec<String>,
-    text_fields: &mut Vec<AXElement>,
-    secure_fields: &mut usize,
-) {
-    *secure_fields += child.secure_fields;
-    text_fields.extend(child.text_fields.iter().cloned());
-    let role = child.subtree.evidence().role.known().map(String::as_str);
-    let text = child
-        .subtree
-        .evidence()
-        .name
-        .known()
-        .map(String::as_str)
-        .or_else(|| child.subtree.evidence().value.known().map(String::as_str));
-    if matches!(role, Some("statictext" | "cell" | "group"))
-        && let Some(text) = text.filter(|text| !text.trim().is_empty())
-    {
-        labels.push(text.to_owned());
-    }
 }
 
 fn sole_text_field_name(

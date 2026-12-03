@@ -2,6 +2,23 @@ use crate::tree::AXElement;
 
 pub(crate) const MAX_LABEL_ELEMENTS: usize = 5;
 
+/// The text one child contributes when a row, cell or group is named from its
+/// content. Static text contributes its value, falling back to its title;
+/// cells and groups contribute only their own title. Nested static text is
+/// contributed by the enclosing cell or group, never through the enclosing
+/// element's resolved accessible name.
+pub(crate) fn child_label_part(
+    role: Option<&str>,
+    value: Option<String>,
+    title: Option<String>,
+) -> Option<String> {
+    match role {
+        Some("AXStaticText") => value.or(title),
+        Some("AXCell") | Some("AXGroup") => title,
+        _ => None,
+    }
+}
+
 pub(crate) struct NameEvidenceSinks<'a> {
     pub(crate) stats: &'a mut agent_desktop_core::LocatorStats,
     pub(crate) usage: &'a mut crate::tree::observation_usage::ObservationUsage,
@@ -81,8 +98,8 @@ fn label_from_children(
             Some("AXCell") | Some("AXGroup") => {
                 let (title, title_complete) = timed_string(child, "AXTitle", deadline, sinks)?;
                 reads_complete &= title_complete;
-                if let Some(title) = title {
-                    labels.push(title);
+                if let Some(part) = child_label_part(role.as_deref(), None, title) {
+                    labels.push(part);
                 }
                 let grandchildren = crate::tree::query::child_read::read_children(
                     child,
@@ -173,14 +190,15 @@ fn push_static_text(
                 .map(|(_, complete)| complete);
         }
     };
-    let (mut text, mut complete) = complete_text(value, sinks.stats);
+    let (text, mut complete) = complete_text(value, sinks.stats);
+    let mut title = None;
     if text.is_none() && complete {
-        let (title, title_complete) = timed_string(element, "AXTitle", deadline, sinks)?;
-        text = title;
+        let (read_title, title_complete) = timed_string(element, "AXTitle", deadline, sinks)?;
+        title = read_title;
         complete &= title_complete;
     }
-    if let Some(text) = text {
-        labels.push(text);
+    if let Some(part) = child_label_part(Some("AXStaticText"), text, title) {
+        labels.push(part);
     }
     Ok(complete)
 }

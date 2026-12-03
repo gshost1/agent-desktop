@@ -221,6 +221,14 @@ impl ObservationOps for FakeAdapter {
         super::fake_strict::resolve(self, entry)
     }
 
+    fn resolve_locator_anchor(
+        &self,
+        entry: &RefEntry,
+        deadline: Deadline,
+    ) -> Result<NativeHandle, AdapterError> {
+        self.resolve_element_strict(entry, deadline)
+    }
+
     fn get_live_element(
         &self,
         handle: &NativeHandle,

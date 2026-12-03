@@ -36,6 +36,8 @@ impl LocatorTraversal {
         &mut self,
         mut root: Option<ObservedSubtree>,
     ) -> Result<Option<ObservedSubtree>, AdapterError> {
+        let chrome_complete = self.arena.structurally_complete
+            && root.as_ref().is_some_and(ObservedSubtree::is_complete);
         while let Some(list) = self.deferred.pop_front() {
             let Some(tree) = root.as_mut() else {
                 self.arena.drop_handles(list.children.elements.len());
@@ -51,14 +53,14 @@ impl LocatorTraversal {
             });
             let (children, complete, children_count) = if skip_outcome.is_some() {
                 self.rows_unread |= list.children.total_count > 0 || !list.children.complete;
-                self.note_scan_outcome(true, false);
+                self.note_scan_outcome(chrome_complete, false);
                 self.arena.drop_handles(list.children.elements.len());
                 let total = u32::try_from(list.children.total_count)
                     .ok()
                     .filter(|count| *count > 0);
                 (Vec::new(), false, total)
             } else {
-                self.read_rows(list, chrome.as_deref().unwrap_or(&[]))?
+                self.read_rows(list, chrome.as_deref().unwrap_or(&[]), chrome_complete)?
             };
             if !tree.attach_deferred_children(&path, children, complete, children_count) {
                 return Err(AdapterError::internal(
@@ -73,10 +75,11 @@ impl LocatorTraversal {
         &mut self,
         list: DeferredList,
         chrome: &[(Vec<usize>, usize, bool)],
+        chrome_complete: bool,
     ) -> Result<(Vec<ObservedSubtree>, bool, Option<u32>), AdapterError> {
         let scan = self.request.observation_mode.deferred_scan.clone();
         if let Some(scan) = scan {
-            return self.scan_rows(list, &scan, chrome);
+            return self.scan_rows(list, &scan, chrome, chrome_complete);
         }
         let leave_unread = self.request.observation_mode.leave_rows_unread;
         if leave_unread || self.remaining_budget().is_none() {

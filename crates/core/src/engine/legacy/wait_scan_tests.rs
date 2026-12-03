@@ -5,7 +5,7 @@ use crate::engine::legacy::{
     legacy_engine::LegacyEngine,
 };
 use crate::wait::deadline::VirtualClock;
-use crate::{AppId, Deadline, Engine, EngineLocator, Target, WaitCondition};
+use crate::{Anchor, AppId, Deadline, Engine, EngineLocator, RefusalCode, Target, WaitCondition};
 
 fn named(name: &str) -> EngineLocator {
     EngineLocator::Match {
@@ -276,4 +276,36 @@ fn cold_wait_baseline_is_never_upgraded_from_a_later_committed_read() {
     assert!(outcome.met);
     assert!(outcome.changes.overflow);
     assert_eq!(outcome.changes.from, outcome.changes.to);
+}
+
+#[test]
+fn gone_with_a_missing_scope_refuses_when_scan_evidence_is_complete() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let (engine, app, deadline) = fixture();
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), without_run(scan_window_without_run(false)));
+    let mut locator = named("Save");
+    let EngineLocator::Match { within, .. } = &mut locator else {
+        unreachable!()
+    };
+    *within = Some(Anchor::Text {
+        text: "MissingScope".into(),
+    });
+
+    let error = engine
+        .wait(
+            &app,
+            &WaitCondition::Gone {
+                target: Target::Locate { locator },
+            },
+            &deadline,
+        )
+        .unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::LocateScopeNotFound);
 }

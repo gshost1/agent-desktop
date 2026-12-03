@@ -539,7 +539,7 @@
             "name": "Editor",
             "started_ms": 1700000000000
           },
-          "window": null
+          "window": 14
         },
         "result": "ok",
         "value": {
@@ -760,7 +760,7 @@
             "name": "Editor",
             "started_ms": 1700000000000
           },
-          "window": null
+          "window": 15
         },
         "result": "ok",
         "value": {
@@ -980,7 +980,7 @@
             "name": "Editor",
             "started_ms": 1700000000000
           },
-          "window": null
+          "window": 15
         },
         "result": "ok",
         "value": {

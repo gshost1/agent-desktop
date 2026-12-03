@@ -9,6 +9,7 @@ fn scan_for(name: &str, nth: Option<u32>) -> DeferredRowScan {
         mode: ScanMode::Unique,
         nth,
         within_token: None,
+        scoped: false,
     }
 }
 
@@ -78,4 +79,33 @@ fn search_scans_need_values_and_enumerate() {
     let scan = DeferredRowScan::for_search("Save", None);
     assert!(scan.needs_value());
     assert_eq!(scan.mode(), ScanMode::Enumerate);
+}
+
+#[test]
+fn id_anchors_make_a_locator_scoped_even_without_scope_text() {
+    for anchor in [
+        Some(crate::Anchor::Id {
+            id: crate::NodeId(9),
+        }),
+        None,
+    ] {
+        let locator = crate::EngineLocator::Match {
+            name: Some("Run".into()),
+            role: None,
+            text: None,
+            within: anchor.clone(),
+            nth: None,
+            after: if anchor.is_none() {
+                Some(crate::Anchor::Id {
+                    id: crate::NodeId(9),
+                })
+            } else {
+                None
+            },
+        };
+        let scan = DeferredRowScan::for_locator(&locator).unwrap();
+        assert!(scan.scoped());
+        let matches = vec![(vec![0], 0, true), (vec![1], 0, true)];
+        assert!(!scan.skips_list(&[2], &matches));
+    }
 }

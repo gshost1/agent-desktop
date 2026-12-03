@@ -241,3 +241,93 @@ fn scope_text_duplicate_in_deferred_row_caught_by_scan() {
 
     assert_eq!(error.code, RefusalCode::LocateAmbiguous);
 }
+
+#[test]
+fn after_id_anchor_keeps_the_deferred_scan_scoped() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut targeted = scan_row("Run", "axtok1:row-run", false);
+    targeted.identity.retained_object = Some("axtok1:row-run:row".into());
+    targeted.children[0].identity.retained_object = Some("axtok1:row-run:cell".into());
+    targeted.children[0].presentation.available_actions =
+        vec![crate::actions::capability::CLICK.into()];
+    let mut root = scan_window("Ready", vec![targeted]);
+    let mut anchor = button("axtok1:anchor");
+    anchor.identity.name = Some("Anchor".into());
+    root.children[0].children.insert(2, button("axtok1:dupe"));
+    root.children[0].children.insert(3, anchor);
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), root);
+    let model = engine.model(&app, None, &deadline).unwrap();
+    let anchor = super::super::query::search(&model, "Anchor", None)[0]
+        .id
+        .unwrap();
+    let target = Target::Locate {
+        locator: EngineLocator::Match {
+            name: Some("Run".into()),
+            role: None,
+            text: None,
+            within: None,
+            nth: None,
+            after: Some(Anchor::Id { id: anchor }),
+        },
+    };
+    let action = EngineAction::Click {
+        count: 1,
+        button: PointerButton::Left,
+    };
+    let outcome = engine.act(&app, &target, &action, &deadline).unwrap();
+
+    assert_eq!(outcome.delivery, crate::Delivery::Delivered);
+    assert_eq!(
+        engine
+            .adapter
+            .seams
+            .lock()
+            .unwrap()
+            .effects
+            .last_token
+            .as_deref(),
+        Some("axtok1:row-run:cell")
+    );
+}
+
+#[test]
+fn truncated_chrome_fails_closed_even_when_deferred_rows_scan_cleanly() {
+    let _home = LegacyHome::new();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(5_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut root = scan_window("Ready", vec![scan_row("Open", "axtok1:row-open", false)]);
+    root.children[0].children[0].subtree_truncated = true;
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("w-1".into(), root);
+
+    let error = engine
+        .locate(
+            &app,
+            &EngineLocator::Match {
+                name: Some("Run".into()),
+                role: None,
+                text: None,
+                within: None,
+                nth: None,
+                after: None,
+            },
+            &deadline,
+        )
+        .unwrap_err();
+
+    assert_eq!(error.code, RefusalCode::Timeout);
+    assert_eq!(error.details.unwrap()["kind"], "locator_incomplete");
+}

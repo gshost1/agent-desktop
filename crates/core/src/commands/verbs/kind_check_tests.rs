@@ -11,7 +11,7 @@ fn select_refuses_a_button_before_any_input_is_delivered() {
     let engine = replay(vec![record(
         EngineCall::Model {
             app: app.clone(),
-            window: None,
+            window: Some(NodeId(12)),
         },
         observation(&app, vec![control(12, "Save", RoleWord::Button)]).model,
     )]);
@@ -43,7 +43,7 @@ fn check_and_uncheck_refuse_a_button_before_any_input_is_delivered() {
         let engine = replay(vec![record(
             EngineCall::Model {
                 app: app.clone(),
-                window: None,
+                window: Some(NodeId(12)),
             },
             observation(&app, vec![control(12, "Save", RoleWord::Button)]).model,
         )]);
@@ -97,7 +97,7 @@ fn an_plain_menuitem_is_refused_before_check_input_is_delivered() {
     let engine = replay(vec![record(
         EngineCall::Model {
             app: app.clone(),
-            window: None,
+            window: Some(NodeId(12)),
         },
         observation(&app, vec![control(12, "Quit", RoleWord::Menuitem)]).model,
     )]);
@@ -130,7 +130,7 @@ fn a_menuitem_with_positive_checkability_evidence_is_checked() {
     let mut calls = vec![record(
         EngineCall::Model {
             app: app.clone(),
-            window: None,
+            window: Some(NodeId(12)),
         },
         observation(&app, vec![item]).model,
     )];
@@ -177,7 +177,7 @@ fn a_named_control_absent_from_the_model_is_not_sent_input() {
         record(
             EngineCall::Model {
                 app: app.clone(),
-                window: None,
+                window: Some(NodeId(12)),
             },
             observation(&app, vec![]).model,
         ),
@@ -207,7 +207,7 @@ fn a_ref_absent_from_the_model_is_stale_and_not_sent_input() {
         record(
             EngineCall::Model {
                 app: app.clone(),
-                window: None,
+                window: Some(NodeId(12)),
             },
             observation(&app, vec![]).model,
         ),

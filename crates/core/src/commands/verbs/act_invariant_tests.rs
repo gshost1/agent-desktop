@@ -288,7 +288,7 @@ fn stale_ref_all_paths_attach_was_identity_and_view() {
         record(
             EngineCall::Model {
                 app: app.clone(),
-                window: None,
+                window: Some(NodeId(12)),
             },
             after.model.clone(),
         ),

@@ -12,6 +12,7 @@ pub struct DeferredRowScan {
     pub(crate) mode: ScanMode,
     pub(crate) nth: Option<u32>,
     pub(crate) within_token: Option<Vec<u8>>,
+    pub(crate) scoped: bool,
 }
 
 impl DeferredRowScan {
@@ -26,6 +27,7 @@ impl DeferredRowScan {
                 mode: ScanMode::Unique,
                 nth: None,
                 within_token: None,
+                scoped: false,
             })),
             Target::Id { .. } => None,
         }
@@ -70,6 +72,7 @@ impl DeferredRowScan {
             mode,
             nth: nth.or(after.as_ref().map(|_| 1)),
             within_token,
+            scoped: within.is_some() || after.is_some(),
         }))
     }
 
@@ -83,6 +86,7 @@ impl DeferredRowScan {
             mode: ScanMode::Enumerate,
             nth: None,
             within_token: None,
+            scoped: false,
         })
     }
 
@@ -124,7 +128,7 @@ impl DeferredRowScan {
     }
 
     pub fn scoped(&self) -> bool {
-        self.within_token.is_some() || !self.query.scope_texts.is_empty()
+        self.scoped || self.within_token.is_some() || !self.query.scope_texts.is_empty()
     }
 
     pub fn rows_impossible(&self) -> bool {

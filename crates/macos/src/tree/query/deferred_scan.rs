@@ -14,6 +14,7 @@ impl LocatorTraversal {
         mut list: DeferredList,
         scan: &DeferredRowScan,
         chrome: &[(Vec<usize>, usize, bool)],
+        chrome_complete: bool,
     ) -> Result<(Vec<ObservedSubtree>, bool, Option<u32>), AdapterError> {
         if self.remaining_budget().is_none() {
             self.note_deadline_exhausted();
@@ -123,7 +124,7 @@ impl LocatorTraversal {
         self.context.window_bounds = saved_viewport;
         self.arena.replace_ancestor_path(saved_ancestors);
         self.note_scan_outcome(
-            scan_evidence_complete && hydration_complete && !capped,
+            scan_evidence_complete && hydration_complete && !capped && chrome_complete,
             false,
         );
         let omitted =

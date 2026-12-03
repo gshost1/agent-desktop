@@ -160,7 +160,7 @@ fn scroll_until_fails_retryably_when_search_stays_truncated_to_the_deadline() {
 }
 
 #[test]
-fn scroll_until_keeps_scrolling_when_a_truncated_search_finds_a_hidden_hit() {
+fn scroll_until_retries_a_truncated_search_before_trusting_a_hidden_hit() {
     let _clock = VirtualClock::freeze();
     let app = app(1, "Editor");
     let engine = SearchSequenceEngine::new(
@@ -173,9 +173,27 @@ fn scroll_until_keeps_scrolling_when_a_truncated_search_finds_a_hidden_hit() {
     let reply = scroll_until(&engine, &app, &deadline).unwrap();
 
     assert!(reply.data()["outcome"].is_object());
+    assert_eq!(engine.actions(), 1);
+    assert_eq!(engine.search_calls(), 2);
+    assert_eq!(_clock.elapsed(), Duration::from_millis(50));
+}
+
+#[test]
+fn scroll_until_keeps_scrolling_when_a_complete_search_proves_only_a_hidden_hit() {
+    let _clock = VirtualClock::freeze();
+    let app = app(1, "Editor");
+    let engine = SearchSequenceEngine::new(
+        vec![complete_hidden_hit(), visible_hit()],
+        visible_hit(),
+        true,
+    );
+    let deadline = Deadline::after(110).unwrap();
+
+    let reply = scroll_until(&engine, &app, &deadline).unwrap();
+
+    assert!(reply.data()["outcome"].is_object());
     assert_eq!(engine.actions(), 2);
     assert_eq!(engine.search_calls(), 2);
-    assert_eq!(_clock.elapsed(), Duration::ZERO);
 }
 
 #[test]
@@ -286,12 +304,17 @@ fn truncated_empty_with_reason(reason: &str) -> SearchOut {
 }
 
 fn truncated_hidden_hit() -> SearchOut {
-    let mut out = visible_hit();
-    out.hits[0].visible = false;
+    let mut out = complete_hidden_hit();
     out.truncated = Some(Truncation {
         nodes_read: 37,
         reason: "core_graphics_window_inventory_stalled".into(),
     });
+    out
+}
+
+fn complete_hidden_hit() -> SearchOut {
+    let mut out = visible_hit();
+    out.hits[0].visible = false;
     out
 }
 

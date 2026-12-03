@@ -207,3 +207,25 @@ fn invalid_child_list_degrades_instead_of_aborting() {
 
     assert!(record_child_read(&read, &mut stats).is_ok());
 }
+
+#[test]
+fn child_label_parts_use_static_text_value_before_title_not_accessible_name() {
+    assert_eq!(
+        super::child_label_part(
+            Some("AXStaticText"),
+            Some("Foo".into()),
+            Some("Title".into()),
+        )
+        .as_deref(),
+        Some("Foo")
+    );
+    assert_eq!(
+        super::child_label_part(Some("AXStaticText"), None, Some("Title".into())).as_deref(),
+        Some("Title")
+    );
+    assert_eq!(
+        super::child_label_part(Some("AXCell"), Some("Ignored".into()), Some("Cell".into()))
+            .as_deref(),
+        Some("Cell")
+    );
+}

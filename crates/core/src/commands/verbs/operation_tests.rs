@@ -49,7 +49,7 @@ fn check_uses_expand_for_disclosure_and_row_but_not_checkbox() {
         calls.push(record(
             EngineCall::Model {
                 app: app.clone(),
-                window: None,
+                window: Some(NodeId(12)),
             },
             observation(&app, vec![control(12, "Option", *control_role)]).model,
         ));
@@ -137,7 +137,7 @@ fn replay_model_check_pair(role: RoleWord, target: TargetSpec) {
         calls.push(record(
             EngineCall::Model {
                 app: app.clone(),
-                window: None,
+                window: Some(id),
             },
             &model,
         ));

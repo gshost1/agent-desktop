@@ -235,7 +235,7 @@ fn met(
         }
         WaitCondition::Gone { target } => {
             evidence_complete(model, scan_complete)
-                && resolve(model, descriptions, target)?.is_none()
+                && resolve(model, descriptions, target, scan_complete)?.is_none()
         }
         WaitCondition::Window { title, kind } => model.windows.iter().any(|window| {
             title
@@ -244,11 +244,11 @@ fn met(
                 && kind.is_none_or(|kind| window.kind == kind)
         }),
         WaitCondition::Focus { target } => {
-            let id = resolve(model, descriptions, target)?;
+            let id = resolve(model, descriptions, target, scan_complete)?;
             exact_or_complete(model, target) && id.is_some_and(|id| model.focused == Some(id))
         }
         WaitCondition::State { target, state } => {
-            let id = resolve(model, descriptions, target)?;
+            let id = resolve(model, descriptions, target, scan_complete)?;
             exact_or_complete(model, target)
                 && id
                     .and_then(|id| model_walk::control(model, id))
@@ -269,6 +269,7 @@ fn resolve(
     model: &AppModel,
     descriptions: &std::collections::BTreeMap<crate::NodeId, LocatorDescription>,
     target: &Target,
+    scan_complete: bool,
 ) -> Result<Option<crate::NodeId>, EngineError> {
     match locate::resolve(model, descriptions, target) {
         Ok(id) => Ok(Some(id)),
@@ -276,7 +277,7 @@ fn resolve(
             if matches!(
                 error.code,
                 RefusalCode::StaleRef | RefusalCode::LocateNotFound
-            ) || (model.truncated.is_some()
+            ) || (!evidence_complete(model, scan_complete)
                 && matches!(
                     error.code,
                     RefusalCode::LocateScopeNotFound | RefusalCode::LocateNthOutOfRange

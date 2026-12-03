@@ -71,7 +71,7 @@ pub(crate) fn resolve_control(
     let app = ctx.current_app()?;
     let resolved = target::resolve(ctx, &app, spec)?;
     let id = model_target::node_id(ctx, &app, resolved.clone())?;
-    let result = ctx.engine.model(&app, None, ctx.deadline);
+    let result = ctx.engine.model(&app, Some(id), ctx.deadline);
     let model = ctx.result(result, Some(&app))?;
     let Some(control) = model_target::control_at(&model, id) else {
         return Err(missing_control(ctx, spec));

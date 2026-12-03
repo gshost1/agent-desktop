@@ -13,7 +13,11 @@ pub(crate) fn observed_tree(
 ) -> Result<ObservedTree, crate::AdapterError> {
     let mut stats = LocatorStats::default();
     let chrome = chrome_matches(&super::test_support::observed_subtree(node.clone()), &scan);
+    let chrome_complete = chrome_complete(&node);
     let scanned = scan_node(node, &scan, &mut stats, &[], &chrome);
+    if !chrome_complete {
+        stats.reads.locator_scan = DeferredScanOutcome::Incomplete;
+    }
     if stats.reads.locator_scan == DeferredScanOutcome::NotRequested {
         stats.reads.locator_scan = if scanned.is_complete() {
             DeferredScanOutcome::Complete
@@ -38,6 +42,13 @@ fn has_unread_rows(node: &ObservedSubtree) -> bool {
     node.children_count
         .is_some_and(|count| usize::try_from(count).unwrap_or(usize::MAX) > node.children().len())
         || node.children().iter().any(has_unread_rows)
+}
+
+fn chrome_complete(node: &crate::AccessibilityNode) -> bool {
+    if deferred_role(&node.role) {
+        return !node.subtree_truncated;
+    }
+    !node.subtree_truncated && node.children.iter().all(chrome_complete)
 }
 
 fn scan_node(

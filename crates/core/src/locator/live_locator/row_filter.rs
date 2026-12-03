@@ -1,6 +1,6 @@
 use super::{
-    DeferredRowScan, LocatorField, ObservedSubtree, RowAssessment, ScanMatch,
-    deferred_role_for_scan,
+    DeferredRowScan, LocatorField, ObservedSubtree, RowAssessment, ScanCandidate, ScanMatch,
+    admits_candidate, deferred_role_for_scan,
 };
 use crate::AccessibilityNode;
 use crate::engine::legacy::scroll_target;
@@ -98,20 +98,44 @@ impl<'a> RowFilter<'a> {
     }
 
     fn possible_rank(&self, node: &AccessibilityNode, uncertain: bool) -> Option<usize> {
-        if uncertain {
-            return self
-                .control_rank(node)
-                .or_else(|| self.text_rank(node))
-                .or_else(|| self.block_rank(node))
-                .or(Some(0));
+        let candidate = if uncertain {
+            ScanCandidate::for_role(&node.role)
+        } else {
+            ScanCandidate::for_role_actions(&node.role, &node.presentation.available_actions)
+        };
+        let query = self.scan.query();
+        if self.scan.is_block_scan() {
+            return self.block_rank(node);
         }
-        self.control_rank(node)
-            .or_else(|| self.text_rank(node))
-            .or_else(|| self.block_rank(node))
+        if !admits_candidate(
+            query.name.as_deref(),
+            query.role.as_deref(),
+            query.text.as_deref(),
+            candidate,
+        ) {
+            return None;
+        }
+        match candidate {
+            ScanCandidate::Control | ScanCandidate::PotentialControl => self.control_rank(node),
+            ScanCandidate::Text => self.text_rank(node),
+            ScanCandidate::Other => None,
+        }
     }
 
-    fn scope_possible(&self, _node: &AccessibilityNode) -> bool {
-        !self.scan.query().scope_texts.is_empty()
+    fn scope_possible(&self, node: &AccessibilityNode) -> bool {
+        if self.scan.query().scope_texts.is_empty() {
+            return false;
+        }
+        let control = self.scope_rank(
+            node_text::control_name(node).as_str(),
+            node_text::shown_value(node),
+        );
+        let own = self.scope_rank(
+            node_text::own_label(node).unwrap_or_default(),
+            node_text::shown_value(node),
+        );
+        let text = node_text::leaf_text(node).and_then(|text| self.scope_rank(&text, None));
+        control.is_some() || own.is_some() || text.is_some()
     }
 
     fn known_assessment(
@@ -146,14 +170,7 @@ impl<'a> RowFilter<'a> {
             }
             return;
         }
-        if let Some(rank) = self.text_rank(node) {
-            assessment.target_matches.push(ScanMatch {
-                path: path.to_vec(),
-                rank,
-                definite: true,
-            });
-        }
-        if let Some(rank) = self.block_rank(node) {
+        if let Some(rank) = self.possible_rank(node, false) {
             assessment.target_matches.push(ScanMatch {
                 path: path.to_vec(),
                 rank,
@@ -366,3 +383,7 @@ fn projected_node(observed: &ObservedSubtree) -> AccessibilityNode {
         children: observed.children().iter().map(projected_node).collect(),
     }
 }
+
+#[cfg(test)]
+#[path = "row_filter_tests.rs"]
+mod tests;
