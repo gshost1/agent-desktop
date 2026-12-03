@@ -116,7 +116,24 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
         let mut final_read_failed = false;
         if !clean || cg_stalled || !latest_refreshed_menubar {
             let final_deadline = request.deadline.capped(reserve);
-            if !clean || cg_stalled {
+            let mut full_read = !clean || cg_stalled;
+            if !full_read {
+                let refreshed = latest.as_ref().map(|committed| {
+                    refresh_menubar_model(&self.adapter, live, state, final_deadline, committed)
+                });
+                match refreshed {
+                    Some(Ok(Some(model))) => {
+                        latest_refreshed_menubar = true;
+                        latest = Some(model);
+                    }
+                    Some(Ok(None)) | None => full_read = true,
+                    Some(Err(error)) => {
+                        final_read_failed = true;
+                        terminal_read_failed |= terminal_post_action_failure(&error);
+                    }
+                }
+            }
+            if full_read {
                 let remaining = final_deadline.remaining();
                 let probe_share = if cg_stalled {
                     remaining / 2
@@ -147,17 +164,6 @@ impl<A: PlatformAdapter + Send + Sync> LegacyEngine<A> {
                                 latest = Some(model);
                             }
                         }
-                    }
-                }
-            } else {
-                match refresh_menubar_model(&self.adapter, live, state, final_deadline) {
-                    Ok(model) => {
-                        latest_refreshed_menubar = true;
-                        latest = Some(model);
-                    }
-                    Err(error) => {
-                        final_read_failed = true;
-                        terminal_read_failed |= terminal_post_action_failure(&error);
                     }
                 }
             }
@@ -195,10 +201,18 @@ fn refresh_menubar_model(
     live: &LiveApp,
     state: &mut LegacyAppState,
     deadline: Deadline,
-) -> Result<AppModel, EngineError> {
+    committed: &AppModel,
+) -> Result<Option<AppModel>, EngineError> {
     let infos =
         window_inventory::list_for_model(adapter, &live.info, before_verification(deadline))?;
     let inventory = window_inventory::bind(adapter, &mut state.table, &live.info, infos, deadline)?;
+    let committed_is_latest = state
+        .history
+        .latest()
+        .is_some_and(|model| model.version == committed.version);
+    if !committed_is_latest || !same_windows(&inventory, committed) {
+        return Ok(None);
+    }
     let force_renderer_accessibility = state.renderer.request_accessibility(
         adapter,
         live,
@@ -214,10 +228,6 @@ fn refresh_menubar_model(
         force_renderer_accessibility,
     )?;
     live.verify(adapter, deadline)?;
-    let truncated = state
-        .history
-        .latest()
-        .and_then(|model| model.truncated.clone());
     let snapshots = read_snapshots::WindowSnapshots {
         captured: Vec::new(),
         inaccessible: Vec::new(),
@@ -225,9 +235,19 @@ fn refresh_menubar_model(
     };
     let mut model =
         read_reconcile::reconcile(state, live.id.clone(), &inventory, snapshots, Some(menubar))?;
-    model.truncated = truncated;
+    model.truncated = committed.truncated.clone();
     state.history.push(model.clone());
-    Ok(model)
+    Ok(Some(model))
+}
+
+fn same_windows(inventory: &window_inventory::WindowInventory, model: &AppModel) -> bool {
+    inventory.summaries.len() == model.windows.len()
+        && inventory.summaries.iter().all(|summary| {
+            model
+                .windows
+                .iter()
+                .any(|window| window.id == summary.id && window.kind == summary.kind)
+        })
 }
 
 fn terminal_post_action_failure(error: &EngineError) -> bool {

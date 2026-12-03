@@ -1,7 +1,7 @@
 use super::*;
 use crate::adapter::minimal_accessibility_node as node;
 use crate::engine::legacy::{
-    fake_adapter::{FakeAdapter, tree},
+    fake_adapter::{FakeAdapter, tree, window},
     legacy_home::LegacyHome,
 };
 use crate::wait::deadline::VirtualClock;
@@ -113,6 +113,97 @@ fn verify_click(engine: &LegacyEngine<FakeAdapter>) {
         "click",
     )
     .with_verified_delivery()));
+}
+
+fn slow_first_post_action_read_then_open_window(adapter: &FakeAdapter) {
+    let action_reads = adapter
+        .seams
+        .lock()
+        .unwrap()
+        .effects
+        .reads_at_action
+        .unwrap_or(0);
+    let post_action_reads = adapter
+        .reads
+        .lock()
+        .unwrap()
+        .len()
+        .saturating_sub(action_reads);
+    if post_action_reads == 1 {
+        sleep(Duration::from_millis(150));
+        adapter
+            .windows
+            .lock()
+            .unwrap()
+            .push(window("w-3", "Late", false));
+        adapter
+            .trees
+            .lock()
+            .unwrap()
+            .insert("w-3".into(), tree("Late body", "axtok1:late"));
+        adapter.seams.lock().unwrap().effects.on_read = None;
+    }
+}
+
+#[test]
+fn a_window_opened_before_the_menubar_refresh_gets_a_full_final_read() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    let deadline = Deadline::after(30_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let mut menubar = crate::adapter::minimal_accessibility_node("menubar", "Menu bar");
+    menubar
+        .children
+        .push(crate::adapter::minimal_accessibility_node(
+            "menuitem", "File",
+        ));
+    engine
+        .adapter
+        .trees
+        .lock()
+        .unwrap()
+        .insert("menubar".into(), menubar);
+    *engine.adapter.next_action.lock().unwrap() = Some(Ok(ActionResult::delivered_unverified(
+        "click",
+    )
+    .with_verified_delivery()));
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|adapter| {
+        adapter.seams.lock().unwrap().effects.on_read =
+            Some(slow_first_post_action_read_then_open_window);
+    });
+
+    let outcome = engine
+        .act(
+            &app,
+            &Target::Locate {
+                locator: EngineLocator::Match {
+                    name: Some("Run".into()),
+                    role: None,
+                    text: None,
+                    within: None,
+                    nth: None,
+                    after: None,
+                },
+            },
+            &EngineAction::Click {
+                count: 1,
+                button: PointerButton::Left,
+            },
+            &deadline,
+        )
+        .unwrap();
+
+    let reads = engine.adapter.reads.lock().unwrap();
+    assert!(reads.iter().any(|read| read == "w-3"), "{reads:?}");
+    let model = outcome.model.expect("the outcome carries its final model");
+    let late = model
+        .windows
+        .iter()
+        .find(|window| window.title == "Late")
+        .expect("the late window is in the model");
+    let body = serde_json::to_string(&late.body).unwrap();
+    assert!(body.contains("Late body"), "{body}");
 }
 
 #[test]
