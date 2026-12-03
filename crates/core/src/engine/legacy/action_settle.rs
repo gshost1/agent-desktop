@@ -217,7 +217,7 @@ fn refresh_menubar_model(
         .is_some_and(|model| model.version == committed.version);
     if !committed_is_latest
         || !same_windows(&inventory, committed)
-        || !carry_committed_focus(&mut inventory, committed)
+        || !prepare_carried_windows(&mut inventory, committed)
     {
         return Ok(None);
     }
@@ -248,12 +248,18 @@ fn refresh_menubar_model(
     Ok(Some(model))
 }
 
-fn carry_committed_focus(inventory: &mut WindowInventory, committed: &AppModel) -> bool {
-    let window = committed
-        .focused
-        .and_then(|focused| model_walk::window_of(committed, focused));
-    let Some(window) = window else {
-        return committed.focused.is_none();
+fn prepare_carried_windows(inventory: &mut WindowInventory, committed: &AppModel) -> bool {
+    inventory.summaries.sort_by_key(|summary| {
+        committed
+            .windows
+            .iter()
+            .position(|window| window.id == summary.id)
+    });
+    let Some(focused) = committed.focused else {
+        return true;
+    };
+    let Some(window) = model_walk::window_of(committed, focused) else {
+        return false;
     };
     for summary in &mut inventory.summaries {
         summary.focused = summary.id == window;
@@ -270,7 +276,6 @@ fn same_windows(inventory: &WindowInventory, model: &AppModel) -> bool {
                 .any(|window| window.id == summary.id && window.kind == summary.kind)
         })
 }
-
 fn terminal_post_action_failure(error: &EngineError) -> bool {
     matches!(
         error.code,
@@ -292,16 +297,13 @@ fn final_accessibility_windows(
         })
         .unwrap_or_default()
 }
-
 fn final_read_reserve(deadline: Deadline) -> Duration {
     FINAL_READ_RESERVE.min(deadline.remaining().saturating_add(deadline.elapsed()) / 4)
 }
-
 fn settle_deadline(deadline: Deadline, reserve: Duration) -> Deadline {
     let remaining = deadline.remaining();
     deadline.capped(HARD_CAP.min(remaining.saturating_sub(reserve)))
 }
-
 #[cfg(test)]
 #[path = "action_settle_final_tests.rs"]
 mod final_tests;
@@ -311,7 +313,6 @@ mod refresh_tests;
 #[cfg(test)]
 #[path = "action_settle_tests.rs"]
 mod tests;
-
 /// The net change from `before` to `after`, from history when it still holds `before`, else from the two models.
 pub(super) fn net_changes(
     state: &LegacyAppState,
@@ -335,7 +336,6 @@ pub(super) fn net_changes(
         },
     }
 }
-
 fn changed_ids(
     before: &AppModel,
     after: &AppModel,

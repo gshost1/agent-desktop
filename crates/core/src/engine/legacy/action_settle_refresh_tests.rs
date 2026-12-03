@@ -80,6 +80,14 @@ fn slow_first_post_action_read_then_unfocus_windows(adapter: &FakeAdapter) {
     }
 }
 
+fn slow_first_post_action_read_then_reverse_windows(adapter: &FakeAdapter) {
+    if post_action_reads(adapter) == 1 {
+        sleep(Duration::from_millis(150));
+        adapter.windows.lock().unwrap().reverse();
+        adapter.seams.lock().unwrap().effects.on_read = None;
+    }
+}
+
 fn slow_first_post_action_read_then_stall_inventory(adapter: &FakeAdapter) {
     if post_action_reads(adapter) == 1 {
         sleep(Duration::from_millis(150));
@@ -204,6 +212,45 @@ fn a_false_window_focus_bit_does_not_drop_the_carried_element_focus() {
             .iter()
             .any(|record| matches!(record, Change::Focus { .. }))
     );
+}
+
+#[test]
+fn a_reordered_inventory_does_not_reorder_the_carried_windows() {
+    let _home = LegacyHome::new();
+    let _clock = VirtualClock::freeze();
+    let engine = LegacyEngine::new(FakeAdapter::new());
+    install_menubar(&engine);
+    let deadline = Deadline::after(30_000).unwrap();
+    let app = engine.apps(&deadline).unwrap().remove(0);
+    let before = engine.model(&app, None, &deadline).unwrap();
+    let titles: Vec<_> = before
+        .windows
+        .iter()
+        .map(|window| window.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Main", "Extra"]);
+    verified_action(&engine, "click");
+    engine.adapter.seams.lock().unwrap().effects.on_action = Some(|adapter| {
+        adapter.seams.lock().unwrap().effects.on_read =
+            Some(slow_first_post_action_read_then_reverse_windows);
+    });
+
+    let outcome = engine
+        .act(&app, &locate("Run"), &click(), &deadline)
+        .unwrap();
+
+    assert_eq!(outcome.settle, Settle::Quiet { ms: 150 });
+    assert_eq!(outcome.changes.to, before.version);
+    let model = outcome.model.expect("the outcome carries its final model");
+    let titles: Vec<_> = model
+        .windows
+        .iter()
+        .map(|window| window.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Main", "Extra"]);
+    let replayed =
+        crate::engine::model::apply(&before, &outcome.changes.records, outcome.changes.to).unwrap();
+    assert_eq!(replayed, model);
 }
 
 #[test]
