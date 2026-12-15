@@ -253,6 +253,37 @@ fn partial_open_failure_closes_center_and_restores_previous_app() {
 }
 
 #[test]
+fn listing_from_closed_center_tags_cleanup_after_open_failure() {
+    use crate::{MacOSAdapter, input::event_tag};
+
+    let adapter = MacOSAdapter::new().with_synthetic_event_tag(42);
+    let mut closed = false;
+    let result = crate::notifications::list::list_with_session(
+        &adapter,
+        || {
+            NcSession::open_with(
+                None,
+                agent_desktop_core::Deadline::after(1_000).unwrap(),
+                NcSessionOps {
+                    open: |_| Ok(()),
+                    wait_until_ready: |_| Err(AdapterError::timeout("readiness failed")),
+                    close: |_| {
+                        closed = true;
+                        assert_eq!(event_tag::current(), Some(42));
+                        Ok(())
+                    },
+                    reactivate: |_, _| Ok(()),
+                },
+            )
+        },
+        |_| -> Result<(), AdapterError> { panic!("must not read after open failed") },
+    );
+    assert_eq!(result.unwrap_err().code, ErrorCode::Timeout);
+    assert!(closed);
+    assert_eq!(event_tag::current(), None);
+}
+
+#[test]
 fn close_delay_does_not_consume_focus_restoration_budget() {
     let mut session = NcSession {
         pid: 7,

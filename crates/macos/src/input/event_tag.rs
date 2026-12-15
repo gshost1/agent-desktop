@@ -20,9 +20,13 @@ pub(crate) fn with<T>(tag: Option<i64>, emit: impl FnOnce() -> T) -> T {
 }
 
 pub(crate) fn stamp(event: &CGEvent) {
-    if let Some(tag) = TAG.get() {
+    if let Some(tag) = current() {
         event.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, tag);
     }
+}
+
+pub(crate) fn current() -> Option<i64> {
+    TAG.get()
 }
 
 #[cfg(test)]

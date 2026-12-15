@@ -2,16 +2,32 @@ use agent_desktop_core::{
     AdapterError, Deadline, InteractionPolicy, NotificationFilter, NotificationInfo,
 };
 
+use crate::MacOSAdapter;
+
 use super::nc_session::{NcSession, close_session};
 
 pub fn list_notifications(
+    adapter: &MacOSAdapter,
     filter: &NotificationFilter,
     policy: InteractionPolicy,
     deadline: Deadline,
 ) -> Result<Vec<NotificationInfo>, AdapterError> {
-    let session = NcSession::open(policy, deadline)?;
-    let result = list_from_nc(filter, session.pid(), deadline);
-    close_session(session, result)
+    list_with_session(
+        adapter,
+        || NcSession::open(policy, deadline),
+        |session| {
+            let result = list_from_nc(filter, session.pid(), deadline);
+            close_session(session, result)
+        },
+    )
+}
+
+pub(super) fn list_with_session<T>(
+    adapter: &MacOSAdapter,
+    open: impl FnOnce() -> Result<NcSession, AdapterError>,
+    read_and_close: impl FnOnce(NcSession) -> Result<T, AdapterError>,
+) -> Result<T, AdapterError> {
+    adapter.tag_synthetic_events(|| open().and_then(read_and_close))
 }
 
 fn list_from_nc(

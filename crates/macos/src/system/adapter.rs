@@ -284,7 +284,7 @@ impl SystemOps for MacOSAdapter {
                 "Headed notification observation requires an interaction lease",
             ));
         }
-        crate::notifications::list::list_notifications(filter, policy, deadline)
+        crate::notifications::list::list_notifications(self, filter, policy, deadline)
     }
 
     fn dismiss_notification(
