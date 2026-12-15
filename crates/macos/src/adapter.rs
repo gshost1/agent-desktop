@@ -1,8 +1,22 @@
-pub struct MacOSAdapter;
+pub struct MacOSAdapter {
+    synthetic_event_tag: Option<i64>,
+}
 
 impl MacOSAdapter {
     pub fn new() -> Self {
-        Self
+        Self {
+            synthetic_event_tag: None,
+        }
+    }
+
+    /// Sets `kCGEventSourceUserData` on CGEvents synthesized by this adapter.
+    pub fn with_synthetic_event_tag(mut self, tag: i64) -> Self {
+        self.synthetic_event_tag = Some(tag);
+        self
+    }
+
+    pub(crate) fn tag_synthetic_events<T>(&self, emit: impl FnOnce() -> T) -> T {
+        crate::input::event_tag::with(self.synthetic_event_tag, emit)
     }
 }
 

@@ -35,10 +35,12 @@ impl ActionOps for MacOSAdapter {
         request: ActionRequest,
         lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
-        if handle.is_null() {
-            return execute_global_action(request, lease);
-        }
-        crate::actions::perform_action(ax_element(handle)?, &request, lease.deadline())
+        self.tag_synthetic_events(|| {
+            if handle.is_null() {
+                return execute_global_action(request, lease);
+            }
+            crate::actions::perform_action(ax_element(handle)?, &request, lease.deadline())
+        })
     }
 
     fn scroll_into_view(
@@ -46,10 +48,12 @@ impl ActionOps for MacOSAdapter {
         handle: &NativeHandle,
         lease: &InteractionLease,
     ) -> Result<(), AdapterError> {
-        crate::actions::scroll::scroll_into_view::scroll_into_view_impl(
-            ax_element(handle)?,
-            lease.deadline(),
-        )
+        self.tag_synthetic_events(|| {
+            crate::actions::scroll::scroll_into_view::scroll_into_view_impl(
+                ax_element(handle)?,
+                lease.deadline(),
+            )
+        })
     }
 
     fn scroll_page(
@@ -58,11 +62,13 @@ impl ActionOps for MacOSAdapter {
         direction: &agent_desktop_core::Direction,
         lease: &InteractionLease,
     ) -> Result<agent_desktop_core::ScrollPage, AdapterError> {
-        crate::actions::scroll::scroll_search::page_scroll_area(
-            ax_element(handle)?,
-            direction,
-            lease.deadline(),
-        )
+        self.tag_synthetic_events(|| {
+            crate::actions::scroll::scroll_search::page_scroll_area(
+                ax_element(handle)?,
+                direction,
+                lease.deadline(),
+            )
+        })
     }
 }
 

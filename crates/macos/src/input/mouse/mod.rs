@@ -206,6 +206,7 @@ mod imp {
         let event = CGEvent::new_mouse_event(source.clone(), event_type, point, button)
             .map_err(|()| AdapterError::internal("CGEvent::new_mouse_event failed"))?;
         event.set_flags(flags);
+        crate::input::event_tag::stamp(&event);
         Ok(event)
     }
 

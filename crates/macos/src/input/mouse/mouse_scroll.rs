@@ -32,6 +32,7 @@ pub(crate) fn synthesize_scroll_at(
             .map_err(|error| delivery.annotate(error))?;
         event.set_location(CGPoint::new(point.x, point.y));
         event.set_flags(flags);
+        crate::input::event_tag::stamp(&event);
         event.post(CGEventTapLocation::HID);
         delivery.mark_delivered();
         if index + 1 < chunks.len() {
