@@ -117,6 +117,7 @@ fn create_key_event(
 ) -> Result<CGEvent, AdapterError> {
     let event = unattributed_key_event(key_code, down)?;
     event.set_flags(flags);
+    crate::input::event_tag::stamp(&event);
     Ok(event)
 }
 

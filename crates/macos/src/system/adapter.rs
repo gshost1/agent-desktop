@@ -230,7 +230,14 @@ impl SystemOps for MacOSAdapter {
         policy: agent_desktop_core::InteractionPolicy,
         lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
-        crate::system::key_dispatch::press_for_app_impl(process, combo, policy, lease.deadline())
+        self.tag_synthetic_events(|| {
+            crate::system::key_dispatch::press_for_app_impl(
+                process,
+                combo,
+                policy,
+                lease.deadline(),
+            )
+        })
     }
 
     fn wait_for_menu(
@@ -277,7 +284,7 @@ impl SystemOps for MacOSAdapter {
                 "Headed notification observation requires an interaction lease",
             ));
         }
-        crate::notifications::list::list_notifications(filter, policy, deadline)
+        crate::notifications::list::list_notifications(self, filter, policy, deadline)
     }
 
     fn dismiss_notification(
@@ -303,11 +310,13 @@ impl SystemOps for MacOSAdapter {
         request: DismissNotificationRequest<'_>,
         lease: &InteractionLease,
     ) -> Result<NotificationOutcome<NotificationInfo>, AdapterError> {
-        crate::notifications::actions::dismiss_notification(
-            request.target,
-            request.policy,
-            lease.deadline(),
-        )
+        self.tag_synthetic_events(|| {
+            crate::notifications::actions::dismiss_notification(
+                request.target,
+                request.policy,
+                lease.deadline(),
+            )
+        })
     }
 
     fn dismiss_all_notifications_reported(
@@ -315,11 +324,13 @@ impl SystemOps for MacOSAdapter {
         request: DismissAllNotificationsRequest<'_>,
         lease: &InteractionLease,
     ) -> Result<DismissAllOutcome, AdapterError> {
-        crate::notifications::actions::dismiss_all(
-            request.app_filter,
-            request.policy,
-            lease.deadline(),
-        )
+        self.tag_synthetic_events(|| {
+            crate::notifications::actions::dismiss_all(
+                request.app_filter,
+                request.policy,
+                lease.deadline(),
+            )
+        })
     }
 
     fn notification_action(
@@ -327,11 +338,13 @@ impl SystemOps for MacOSAdapter {
         request: NotificationActionRequest<'_>,
         lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
-        crate::notifications::actions::notification_action(
-            request.target,
-            request.action_name,
-            request.policy,
-            lease.deadline(),
-        )
+        self.tag_synthetic_events(|| {
+            crate::notifications::actions::notification_action(
+                request.target,
+                request.action_name,
+                request.policy,
+                lease.deadline(),
+            )
+        })
     }
 }

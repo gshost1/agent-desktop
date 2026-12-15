@@ -80,7 +80,7 @@ fn wheel_line_conversion_rejects_non_finite_input() {
 fn native_cg_event_contract_is_bounded() {
     use super::create_event;
     use crate::input::interactive_test::{is_worker, run_bounded};
-    use core_graphics::event::{CGEventType, CGMouseButton};
+    use core_graphics::event::{CGEventType, CGMouseButton, EventField};
     use core_graphics::geometry::CGPoint;
     use std::time::Duration;
 
@@ -103,6 +103,25 @@ fn native_cg_event_contract_is_bounded() {
         )
         .expect("second CGEvent construction succeeds");
         assert_eq!(plain.get_flags(), CGEventFlags::empty());
+        assert_eq!(
+            plain.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA),
+            0
+        );
+        let tagged = crate::adapter::MacOSAdapter::new()
+            .with_synthetic_event_tag(42)
+            .tag_synthetic_events(|| {
+                create_event(
+                    CGEventType::LeftMouseUp,
+                    CGPoint::new(0.0, 0.0),
+                    CGMouseButton::Left,
+                    CGEventFlags::empty(),
+                )
+            })
+            .expect("tagged CGEvent construction succeeds");
+        assert_eq!(
+            tagged.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA),
+            42
+        );
     } else {
         run_bounded(
             "native_cg_event_contract_is_bounded",

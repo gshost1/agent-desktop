@@ -16,7 +16,9 @@ impl InputOps for MacOSAdapter {
         lease: &InteractionLease,
     ) -> Result<OperationReport, AdapterError> {
         let report = crate::input::pointer_report::pointer_report(&event);
-        crate::input::mouse::synthesize_mouse(event, lease.deadline())?;
+        self.tag_synthetic_events(|| {
+            crate::input::mouse::synthesize_mouse(event, lease.deadline())
+        })?;
         Ok(report)
     }
 
@@ -35,7 +37,9 @@ impl InputOps for MacOSAdapter {
         lease: &InteractionLease,
     ) -> Result<OperationReport, AdapterError> {
         let report = OperationReport::drag_dispatched(&params);
-        crate::input::mouse::synthesize_drag(params, lease.deadline())?;
+        self.tag_synthetic_events(|| {
+            crate::input::mouse::synthesize_drag(params, lease.deadline())
+        })?;
         Ok(report)
     }
 
